@@ -53,7 +53,6 @@ import {
   UserCheck,
   Target,
   Trophy,
-  Sparkles,
   HelpCircle,
   Activity,
   Award,  
@@ -529,7 +528,6 @@ export function PerformancePage() {
               Visual Analytics
             </TabsTrigger>
             <TabsTrigger value="ai_insights" className="rounded-lg text-xs font-medium px-4 flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-brand animate-pulse" />
               AI Talent Insights
             </TabsTrigger>
           </TabsList>

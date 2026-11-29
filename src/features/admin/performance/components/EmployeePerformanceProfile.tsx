@@ -35,7 +35,6 @@ import {
   BookOpen,
   LineChart,
   Award,
-  Sparkles,
   Zap,
   Target,
   FileText,
@@ -322,7 +321,7 @@ export function EmployeePerformanceProfile({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-4 space-y-1.5">
                     <h5 className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 flex items-center gap-1">
-                      <Sparkles className="h-3.5 w-3.5" /> Strengths
+                      Strengths
                     </h5>
                     <ul className="text-xs text-foreground/80 list-disc pl-4 space-y-0.5">
                       {strengths.map((str, idx) => (
