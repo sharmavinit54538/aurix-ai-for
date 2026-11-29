@@ -199,6 +199,22 @@ export function PayrollPeriodsPage() {
   const [selectedDetailsPeriod, setSelectedDetailsPeriod] =
     useState<PayrollPeriod | null>(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState<boolean>(false);
+  const [runCountLabel, setRunCountLabel] = useState("Loading…");
+  useEffect(() => {
+    if (!detailsModalOpen || !selectedDetailsPeriod || selectedDetailsPeriod.employeeCount != null) return;
+    const controller = new AbortController();
+    setRunCountLabel("Loading…");
+    payrollApi.getPeriodRunCounts(selectedDetailsPeriod.id, controller.signal).then((runs) => {
+      if (controller.signal.aborted) return;
+      const counts = runs.map((run) => run.total_employees == null ? "Not recorded" : formatCount(run.total_employees));
+      if (!runs.length) setRunCountLabel("No payroll run");
+      else if (runs.length === 1) setRunCountLabel(counts[0]);
+      else setRunCountLabel(runs.map((run, i) => `${run.run_number}: ${counts[i]}`).join(" · "));
+    }).catch(() => {
+      if (!controller.signal.aborted) setRunCountLabel("Unable to load count");
+    });
+    return () => controller.abort();
+  }, [detailsModalOpen, selectedDetailsPeriod]);
 
   // Lock / Action In-Flight State
   const [actionInProgressId, setActionInProgressId] = useState<string | null>(null);
@@ -1156,7 +1172,7 @@ export function PayrollPeriodsPage() {
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Employee Count:</span>
                   <span className="font-medium">
-                    {formatCount(selectedDetailsPeriod.employeeCount)}
+                    {selectedDetailsPeriod.employeeCount == null ? runCountLabel : formatCount(selectedDetailsPeriod.employeeCount)}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -1165,7 +1181,7 @@ export function PayrollPeriodsPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Updated At:</span>
-                  <span>{formatDate(selectedDetailsPeriod.updatedAt)}</span>
+                  <span>{selectedDetailsPeriod.updatedAt ? formatDate(selectedDetailsPeriod.updatedAt) : "Not recorded"}</span>
                 </div>
                 {selectedDetailsPeriod.remarks ? (
                   <div className="pt-2 border-t border-border">

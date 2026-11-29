@@ -139,7 +139,7 @@ export default function PayrollRegisterReport() {
     if (!monthlyTrend.length && rows.length > 0) {
       const byPeriod = new Map<string, { gross: number; deductions: number; net: number }>();
       for (const r of rows) {
-        const period = pickStr(r as RawRow, "payrollPeriod", "payroll_period", "periodName") || "Current";
+        const period = pickStr(r as RawRow, "payrollPeriod", "payroll_period", "periodName", "period") || "Current";
         const curr = byPeriod.get(period) || { gross: 0, deductions: 0, net: 0 };
         curr.gross += pickMoneyRupees(r as RawRow, ["grossEarnings", "gross_earnings"]) ?? 0;
         curr.deductions += pickMoneyRupees(r as RawRow, ["totalDeductions", "total_deductions"]) ?? 0;
@@ -310,16 +310,16 @@ export default function PayrollRegisterReport() {
     () =>
       rows.map((r) => ({
         ...r,
-        employeeCode: pickStr(r as RawRow, "employeeCode", "employee_code") ?? "—",
+        employeeCode: pickStr(r as RawRow, "employeeCode", "employee_code", "employee_id") ?? "—",
         employeeName: pickStr(r as RawRow, "employeeName", "employee_name", "name") ?? "—",
         department: pickStr(r as RawRow, "department") ?? "—",
         designation: pickStr(r as RawRow, "designation") ?? "—",
         employmentType: pickStr(r as RawRow, "employmentType", "employment_type") ?? "—",
-        payrollPeriod: pickStr(r as RawRow, "payrollPeriod", "payroll_period", "periodName") ?? (data?.periodLabel || "—"),
+        payrollPeriod: pickStr(r as RawRow, "payrollPeriod", "payroll_period", "periodName", "period") ?? (data?.periodLabel || "—"),
         workingDays: pickNum(r as RawRow, "workingDays", "working_days"),
         paidDays: pickNum(r as RawRow, "paidDays", "paid_days"),
         lwpDays: pickNum(r as RawRow, "lwpDays", "lwp_days", "leaveWithoutPay", "leave_without_pay"),
-        basicPay: pickMoneyRupees(r as RawRow, ["basicPay", "basic_pay", "basicSalary", "basic_salary"]),
+        basicPay: pickMoneyRupees(r as RawRow, ["basicPay", "basic_pay", "basicSalary", "basic_salary", "basic"]),
         hra: pickMoneyRupees(r as RawRow, ["hra"]),
         allowances: pickMoneyRupees(r as RawRow, ["allowances", "specialAllowance", "special_allowance"]),
         overtime: pickMoneyRupees(r as RawRow, ["overtime"]),
@@ -327,16 +327,16 @@ export default function PayrollRegisterReport() {
         incentives: pickMoneyRupees(r as RawRow, ["incentives"]),
         arrears: pickMoneyRupees(r as RawRow, ["arrears"]),
         grossEarnings: pickMoneyRupees(r as RawRow, ["grossEarnings", "gross_earnings"]),
-        pfDeduction: pickMoneyRupees(r as RawRow, ["pfDeduction", "pf_deduction", "employeePf", "employee_pf"]),
-        esiDeduction: pickMoneyRupees(r as RawRow, ["esiDeduction", "esi_deduction", "employeeEsi", "employee_esi"]),
-        ptDeduction: pickMoneyRupees(r as RawRow, ["ptDeduction", "pt_deduction", "professionalTax", "professional_tax"]),
+        pfDeduction: pickMoneyRupees(r as RawRow, ["pfDeduction", "pf_deduction", "employeePf", "employee_pf", "pf"]),
+        esiDeduction: pickMoneyRupees(r as RawRow, ["esiDeduction", "esi_deduction", "employeeEsi", "employee_esi", "esi"]),
+        ptDeduction: pickMoneyRupees(r as RawRow, ["ptDeduction", "pt_deduction", "professionalTax", "professional_tax", "pt"]),
         tdsDeduction: pickMoneyRupees(r as RawRow, ["tdsDeduction", "tds_deduction", "tds"]),
         otherDeductions: pickMoneyRupees(r as RawRow, ["otherDeductions", "other_deductions"]),
         totalDeductions: pickMoneyRupees(r as RawRow, ["totalDeductions", "total_deductions"]),
         netPay: pickMoneyRupees(r as RawRow, ["netPay", "net_pay", "netSalary", "net_salary"]),
         employerPfEsi: pickMoneyRupees(r as RawRow, ["employerPfEsi", "employer_pf_esi", "employerContributions", "employer_contributions"]),
         totalEmployerCost: pickMoneyRupees(r as RawRow, ["totalEmployerCost", "total_employer_cost"]),
-        payrollStatus: pickStr(r as RawRow, "payrollStatus", "payroll_status", "status") ?? "—",
+        payrollStatus: pickStr(r as RawRow, "payrollStatus", "payroll_status", "payment_status", "status") ?? "—",
       })),
     [rows, data?.periodLabel]
   );

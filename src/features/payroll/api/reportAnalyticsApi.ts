@@ -600,6 +600,32 @@ export const reportAnalyticsApi = {
     employeeId: string,
     options?: { runId?: string; row?: Record<string, unknown>; periodLabel?: string }
   ): Promise<EmployeePayrollDetail> {
+    const row = options?.row;
+    const key = pickStr(row, "employeeId", "employee_id") ?? employeeId;
+    const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(key);
+    const reported = (...keys: string[]) => {
+      const value = pickStr(row, ...keys);
+      return value && !["—", "-"].includes(value) ? value : null;
+    };
+    let code = reported("employeeCode", "employee_code") ??
+      (!uuid && row?.employee_id === key ? key : null);
+    let type = reported("employmentType", "employment_type");
+    let unavailable = "Not recorded";
+    if ((!code || !type) && key) {
+      try {
+        type Profile = { employee_id: string; employment_type: string | null };
+        const profile = uuid
+          ? (await apiInstance.get<{ data: Profile }>(`/api/v1/employees/${key}`)).data.data
+          : (await apiInstance.get<{ data: { items: Profile[] } }>("/api/v1/employees", {
+              params: { search: code ?? key },
+            })).data.data.items.find((item) => item.employee_id === (code ?? key));
+        code ??= profile?.employee_id ?? null;
+        type ??= profile?.employment_type ?? null;
+      } catch (err) {
+        const status = getHttpStatus(err);
+        unavailable = status ? `Unavailable (HTTP ${status})` : "Profile unavailable";
+      }
+    }
     if (options?.runId && employeeId) {
       try {
         const emp = await payrollApi.getRunEmployeeDetail(options.runId, employeeId);
@@ -659,8 +685,6 @@ export const reportAnalyticsApi = {
             ? emp.grossEarnings + empCost
             : emp.grossEarnings;
 
-        const empRaw = emp as unknown as RawRecord;
-        const rowFallback = (options?.row || {}) as RawRecord;
         const bankRaw = emp.bankInfo as unknown as RawRecord | null | undefined;
         const rawAcct = emp.bankInfo?.accountNumber ?? undefined;
         const safeBankAcct =
@@ -668,15 +692,11 @@ export const reportAnalyticsApi = {
 
         return {
           employeeId: emp.employeeId || employeeId,
-          employeeCode:
-            pickStr(empRaw, "employeeCode", "employee_code") ??
-            pickStr(rowFallback, "employeeCode", "employee_code") ??
-            emp.employeeId ??
-            "—",
+          employeeCode: code ?? unavailable,
           employeeName: emp.name || "—",
           department: emp.department || "—",
           designation: emp.designation || "—",
-          employmentType: String(emp.employmentStatus || "full_time"),
+          employmentType: type ?? unavailable,
           salaryStructure: emp.salaryStructure?.name ?? undefined,
           periodLabel: emp.periodName || options.periodLabel || "—",
           runId: options.runId,
@@ -827,13 +847,13 @@ export const reportAnalyticsApi = {
 
     return {
       employeeId: pickStr(r, "employeeId", "employee_id") || employeeId,
-      employeeCode: pickStr(r, "employeeCode", "employee_code") || "—",
+      employeeCode: code ?? unavailable,
       employeeName:
         pickStr(r, "employeeName", "employee_name", "beneficiaryName", "beneficiary_name", "name") ||
         "—",
       department: pickStr(r, "department", "departmentName", "department_name") || "—",
       designation: pickStr(r, "designation") || "—",
-      employmentType: pickStr(r, "employmentType", "employment_type") || "—",
+      employmentType: type ?? unavailable,
       salaryStructure: pickStr(r, "salaryStructure", "salary_structure") ?? undefined,
       periodLabel:
         pickStr(r, "payrollPeriod", "payroll_period", "periodName", "period_name") ||

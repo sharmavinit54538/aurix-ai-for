@@ -130,6 +130,7 @@ function normalizePeriod(raw: any): PayrollPeriod {
     runId: toNullableString(pickFirst(raw?.runId, raw?.run_id)),
     remarks: toNullableString(raw?.remarks),
     createdAt: toNullableString(pickFirst(raw?.createdAt, raw?.created_at)),
+    updatedAt: toNullableString(pickFirst(raw?.updatedAt, raw?.updated_at)),
   };
 }
 
@@ -348,6 +349,11 @@ export const payrollApi = {
   getDashboard: getPayrollDashboard,
   getPayrollPeriods,
   getPeriods: getPayrollPeriods,
+  async getPeriodRunCounts(periodId: string, signal: AbortSignal) {
+    const response = await apiInstance.get("/api/v2/payroll/runs", { signal });
+    const runs = unwrapPayload<Array<{ period_id: string; run_number: string; total_employees: number | null }>>(response);
+    return runs.filter((run) => run.period_id === periodId);
+  },
   getPeriodsList,
 
   /**

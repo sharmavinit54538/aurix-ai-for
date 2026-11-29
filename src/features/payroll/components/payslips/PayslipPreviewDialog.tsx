@@ -62,11 +62,13 @@ export function PayslipPreviewDialog({
     try {
       const blob = await payrollApi.downloadPayslip(runId, employeeId);
       if (request !== requestRef.current) return;
-      if (blob.type && !blob.type.includes("application/pdf")) {
+      const signature = await blob.slice(0, 5).text();
+      if (request !== requestRef.current) return;
+      if (signature !== "%PDF-") {
         setPdfError("Invalid response: Expected PDF document.");
         return;
       }
-      const url = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(blob.slice(0, blob.size, "application/pdf"));
       pdfUrlRef.current = url;
       setPdfBlobUrl(url);
     } catch (err) {
@@ -366,7 +368,6 @@ export function PayslipPreviewDialog({
                 width: `${100 / scale}%`,
               }}
               title={`Payslip - ${payslip?.periodName || "Preview"}`}
-              sandbox="allow-scripts allow-same-origin allow-forms"
             />
           ) : (
             <div className="flex items-center justify-center h-full">
