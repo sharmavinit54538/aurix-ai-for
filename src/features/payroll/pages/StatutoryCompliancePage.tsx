@@ -202,6 +202,13 @@ export default function StatutoryCompliancePage() {
           </AlertDescription>
         </Alert>
       )}
+      {loadError && !backendUnavailable && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Statutory compliance request failed</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
 
       {/* ── Statutory Summary Stat Cards ────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

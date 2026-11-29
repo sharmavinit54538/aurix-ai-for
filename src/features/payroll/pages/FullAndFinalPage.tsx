@@ -170,6 +170,21 @@ export default function FullAndFinalPage() {
     }
   };
 
+  const handleSettle = async () => {
+    if (!selectedRecord || selectedRecord.status !== "finalized") return;
+    setFinalizing(true);
+    try {
+      await fnfApi.settleFnf(selectedRecord.id);
+      toast.success("F&F settlement paid and exit documents generated.");
+      setDetailModalOpen(false);
+      void loadRecords();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || err?.response?.data?.message || "Failed to settle F&F. Check clearance and retry.");
+    } finally {
+      setFinalizing(false);
+    }
+  };
+
   const handleDownloadStatement = async (fnfId: string) => {
     try {
       const { blob, filename, mimeType } = await fnfApi.downloadFnfStatement(fnfId);
@@ -269,6 +284,13 @@ export default function FullAndFinalPage() {
               Retry or contact your administrator if the error persists.
             </p>
           </AlertDescription>
+        </Alert>
+      )}
+      {loadError && !backendUnavailable && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Full & Final request failed</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
         </Alert>
       )}
 
@@ -644,6 +666,11 @@ export default function FullAndFinalPage() {
                 className="rounded-xl text-xs"
               >
                 {finalizing ? "Finalizing..." : "Finalize & Seal F&F"}
+              </Button>
+            )}
+            {selectedRecord?.status === "finalized" && (
+              <Button size="sm" disabled={finalizing} onClick={handleSettle} className="rounded-xl text-xs">
+                {finalizing ? "Settling..." : "Settle F&F"}
               </Button>
             )}
           </DialogFooter>

@@ -109,6 +109,15 @@ export const fnfApi = {
     return res.data.data;
   },
 
+  async settleFnf(fnfId: string): Promise<FnfRecord> {
+    const res = await apiInstance.post<{ success: boolean; data: FnfRecord }>(
+      `/api/v2/payroll/full-and-final/${fnfId}/settle`,
+      {},
+      { headers: { "Idempotency-Key": generateIdempotencyKey(), "Cache-Control": "no-store" } }
+    );
+    return res.data.data;
+  },
+
   async downloadFnfStatement(fnfId: string): Promise<{ blob: Blob; filename: string; mimeType: string }> {
     const res = await apiInstance.get(
       `/api/v2/payroll/full-and-final/${fnfId}/statement/download`,

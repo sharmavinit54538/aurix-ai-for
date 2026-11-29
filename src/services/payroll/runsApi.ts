@@ -6,10 +6,10 @@ import { isConflictError } from "./errors";
 import type {
   RunPayrollResult,
   PayrollRunStatus,
-  PayrollRunValidationIssue,
   CancelRunResponse,
   RetryRunResponse,
 } from "./types";
+import type { PayrollRunValidationIssue } from "./types/runTypes";
 
 /**
  * Trigger provisional payroll calculation for the given period.

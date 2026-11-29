@@ -699,7 +699,7 @@ export default function EmployeeCompensationPage() {
     } catch (err: unknown) {
       const status = getHttpStatus(err);
       if (status === 404 || status === 501) {
-        toast.error("Bulk compensation service unavailable — backend pending");
+        toast.error(`Bulk compensation request failed (HTTP ${status}).`);
       } else {
         toast.error(getErrorMessage(err, "Failed to validate bulk compensation CSV"));
       }

@@ -525,7 +525,7 @@ export default function VariableInputsPage() {
     } catch (err: unknown) {
       const status = getHttpStatus(err);
       if (status === 404 || status === 501) {
-        toast.error("Bulk variable input service unavailable — backend pending");
+        toast.error(`Bulk variable input request failed (HTTP ${status}).`);
       } else {
         toast.error(getErrorMessage(err, "Failed to parse variable inputs spreadsheet"));
       }
