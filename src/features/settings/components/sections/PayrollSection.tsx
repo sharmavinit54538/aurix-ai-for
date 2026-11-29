@@ -64,6 +64,7 @@ export function PayrollSection({ canEdit, onDirtyChange }: PayrollSectionProps) 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statutoryError, setStatutoryError] = useState<string | null>(null);
 
   const [initialData, setInitialData] = useState<PayrollSettingsForm | null>(null);
   const [formData, setFormData] = useState<PayrollSettingsForm>(INITIAL_NEUTRAL_STATE);
@@ -77,13 +78,18 @@ export function PayrollSection({ canEdit, onDirtyChange }: PayrollSectionProps) 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setStatutoryError(null);
     try {
       const [settingsData, statConfig] = await Promise.all([
         fetchPayrollSettings().catch((err: unknown) => {
           if (isMissingApiError(err)) return null;
           throw err;
         }),
-        statutoryApi.getStatutoryConfig().catch(() => null),
+        statutoryApi.getStatutoryConfig().catch((err: unknown) => {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          setStatutoryError(`Statutory configuration could not be loaded${status ? ` (HTTP ${status})` : ""}. Check the rates before saving.`);
+          return null;
+        }),
       ]);
 
       const base = settingsData || INITIAL_NEUTRAL_STATE;
@@ -190,6 +196,16 @@ export function PayrollSection({ canEdit, onDirtyChange }: PayrollSectionProps) 
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
+      {statutoryError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Statutory rates unavailable</AlertTitle>
+          <AlertDescription className="flex items-center justify-between gap-2">
+            <span>{statutoryError}</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => void loadData()}>Retry</Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {/* Salary Structure & Frequency Card */}
       <div className="rounded-2xl border border-border bg-card/60 p-6 backdrop-blur-xl shadow-xs">
         <div className="mb-5 flex items-center justify-between border-b border-border/60 pb-4">

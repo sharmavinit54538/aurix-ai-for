@@ -4,7 +4,6 @@ import { extractData } from "./utils";
 import { normalizePayrollRunStatus } from "./normalizers";
 import { isConflictError } from "./errors";
 import type {
-  RunPayrollResponse,
   RunPayrollResult,
   PayrollRunStatus,
   PayrollRunValidationIssue,
@@ -14,13 +13,13 @@ import type {
 
 /**
  * Trigger provisional payroll calculation for the given period.
- * POST /api/v1/payroll/run
+ * POST /api/v2/payroll/runs
  * Note: Running payroll produces provisional results and does NOT finalize payroll or initiate payments.
  */
 export async function runPayroll(periodId: string): Promise<RunPayrollResult> {
   try {
     const res = await apiInstance.post(
-      "/payroll/run",
+      "/api/v2/payroll/runs",
       { periodId },
       {
         headers: {
@@ -34,7 +33,7 @@ export async function runPayroll(periodId: string): Promise<RunPayrollResult> {
     const data = extractData<Record<string, unknown>>(res);
     
     // Read runId from various possible field names in the unwrapped data
-    const runId = String(data?.runId ?? data?.run_id ?? data?.id ?? data?.cycleId ?? data?.cycle_id ?? "");
+    const runId = String(data?.runId ?? data?.run_id ?? data?.id ?? "");
     const jobId = data?.jobId ?? data?.job_id ?? data?.id ?? null;
     const status = String(data?.status ?? data?.run_status ?? data?.state ?? "Processing");
     const message = String(data?.message ?? "Provisional payroll processing initiated successfully.");
@@ -95,14 +94,14 @@ export async function cancelPayrollRun(runId: string): Promise<CancelRunResponse
 
 /**
  * Retry a failed payroll calculation run.
- * POST /api/v2/payroll/runs/{runId}/process
+ * POST /api/v2/payroll/runs/{runId}/retry
  */
 export async function retryPayrollRun(runId: string): Promise<RetryRunResponse> {
   const headers = {
     "Idempotency-Key": generateIdempotencyKey(),
     "Cache-Control": "no-cache",
   };
-  const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/process`, {}, { headers });
+  const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/retry`, {}, { headers });
   const data = extractData<RetryRunResponse>(res);
   return {
     ...data,
@@ -132,8 +131,11 @@ export async function getPayrollRunValidationIssues(runId: string): Promise<Payr
 
 /**
  * Trigger recalculation of a payroll run.
- * POST /api/v2/payroll/runs/{runId}/process
+ * POST /api/v2/payroll/runs/{runId}/recalculate
  */
 export async function recalculatePayroll(runId: string): Promise<{ success: boolean; message?: string }> {
-  return retryPayrollRun(runId);
+  const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/recalculate`, {}, {
+    headers: { "Idempotency-Key": generateIdempotencyKey() },
+  });
+  return extractData<{ success: boolean; message?: string }>(res);
 }

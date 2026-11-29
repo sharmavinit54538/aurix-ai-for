@@ -32,6 +32,7 @@ const formatPaiseOrDash = (paise?: number | null) =>
 export default function EmployeeSelfServicePayrollPage() {
   const [loading, setLoading] = useState(false);
   const [backendUnavailable, setBackendUnavailable] = useState(false);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [data, setData] = useState<EmployeeSelfServiceData | null>(null);
 
   // Payslips list state
@@ -51,14 +52,17 @@ export default function EmployeeSelfServicePayrollPage() {
   const loadDashboard = async () => {
     setLoading(true);
     setBackendUnavailable(false);
+    setDashboardError(null);
     try {
       const res = await essApi.getMyPayrollDashboard();
       setData(res);
     } catch (err: any) {
-      if (err?.response?.status === 404 || err?.response?.status === 501) {
+      const status = err?.response?.status;
+      if (status === 404 || status === 501) {
         setBackendUnavailable(true);
+        setDashboardError(`Payroll dashboard request failed (HTTP ${status}).`);
       } else {
-        toast.error("Failed to load your payroll details.");
+        setDashboardError(status ? `Payroll dashboard request failed (HTTP ${status}).` : "Failed to load your payroll details. Check your connection.");
       }
     } finally {
       setLoading(false);
@@ -148,12 +152,14 @@ export default function EmployeeSelfServicePayrollPage() {
       {backendUnavailable && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Backend Endpoint Pending</AlertTitle>
+          <AlertTitle>Payroll dashboard unavailable</AlertTitle>
           <AlertDescription>
-            The Employee Self-Service API endpoint (`/api/v2/payroll/employee/dashboard`) is not yet deployed on this environment.
-            Refer to `docs/PAYROLL_BACKEND_TODO.md` for the required contract specification.
+            {dashboardError}
           </AlertDescription>
         </Alert>
+      )}
+      {dashboardError && !backendUnavailable && (
+        <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Payroll dashboard unavailable</AlertTitle><AlertDescription>{dashboardError}</AlertDescription></Alert>
       )}
 
       {/* Employee Identity Card */}

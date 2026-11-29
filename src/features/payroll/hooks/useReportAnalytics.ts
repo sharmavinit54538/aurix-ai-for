@@ -362,7 +362,7 @@ export function useReportData(reportKey: ReportKey, filters: ExtendedReportFilte
       const status = getHttpStatus(err);
       if (status === 404 || status === 501) {
         setBackendUnavailable(true);
-        setError(`Report endpoint GET /api/v2/payroll/reports/${reportKey} is not available yet`);
+        setError(`Report request GET /api/v2/payroll/reports/${reportKey} failed (HTTP ${status}).`);
       } else if (status === 401 || status === 403) {
         setError("You do not have permission to view this payroll report");
       } else {

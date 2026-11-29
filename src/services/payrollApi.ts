@@ -349,7 +349,7 @@ export const payrollApi = {
   getPeriodsList,
 
   /**
-   * UNVERIFIED IN OPENAPI: `POST /api/v2/payroll/cycles` is not declared in `/openapi.json`.
+   * `POST /api/v2/payroll/cycles` (app/api/v2/payroll/cycles.py).
    */
   createPeriod: async (data: {
     name: string;
@@ -360,15 +360,19 @@ export const payrollApi = {
     periodYear?: number;
     remarks?: string;
   }): Promise<PayrollPeriod> => {
-    const res = await apiInstance.post("/api/v2/payroll/cycles", data);
+    const res = await apiInstance.post("/api/v2/payroll/cycles", data, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
     return normalizePeriod(unwrapPayload(res));
   },
 
   /**
-   * UNVERIFIED IN OPENAPI: `POST /api/v2/payroll/cycles/{cycleId}/lock` is not declared in `/openapi.json`.
+   * `POST /api/v2/payroll/cycles/{cycleId}/lock` (app/api/v2/payroll/cycles.py).
    */
   lockPeriod: async (cycleId: string, reason?: string) => {
-    const res = await apiInstance.post(`/api/v2/payroll/cycles/${cycleId}/lock`, { reason });
+    const res = await apiInstance.post(`/api/v2/payroll/cycles/${cycleId}/lock`, { reason }, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
     return unwrapPayload(res);
   },
 
@@ -405,7 +409,7 @@ export const payrollApi = {
     const baseKey = options?.idempotencyKey || generateIdempotencyKey();
     const res = await apiInstance.post(
       "/api/v2/payroll/runs",
-      { cycle_id: periodId, cycleId: periodId, periodId },
+      { periodId },
       {
         headers: {
           "Idempotency-Key": baseKey,
@@ -447,12 +451,7 @@ export const payrollApi = {
     };
   },
 
-  startRun: async (periodId: string) => payrollApi.runPayroll(periodId),
-
-  /**
-   * Verified in OpenAPI: `GET /api/v2/payroll/runs/{runId}/generation-status`
-   * Resolved from undeclared `/api/v2/payroll/runs/{runId}/status`.
-   */
+  /** GET /api/v2/payroll/runs/{runId}/generation-status for async calculation progress. */
   getPayrollRunStatus: async (runId: string, jobId?: string): Promise<PayrollRunStatus> => {
     const res = await apiInstance.get(`/api/v2/payroll/runs/${runId}/generation-status`, {
       params: jobId ? { job_id: jobId } : undefined,
@@ -472,22 +471,24 @@ export const payrollApi = {
   },
 
   /**
-   * UNVERIFIED IN OPENAPI: `POST /api/v2/payroll/runs/{runId}/retry`
+   * `POST /api/v2/payroll/runs/{runId}/retry` (app/api/v2/payroll/runs.py).
    */
   retryPayrollRun: async (runId: string): Promise<{ message?: string }> => {
-    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/retry`, {});
+    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/retry`, {}, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
     return unwrapPayload(res) ?? {};
   },
 
   /**
-   * UNVERIFIED IN OPENAPI: `POST /api/v2/payroll/runs/{runId}/recalculate`
+   * `POST /api/v2/payroll/runs/{runId}/recalculate` (app/api/v2/payroll/runs.py).
    */
   recalculatePayroll: async (runId: string): Promise<{ message?: string }> => {
-    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/recalculate`, {});
+    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/recalculate`, {}, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
     return unwrapPayload(res) ?? {};
   },
-
-  recalculateRun: async (runId: string) => payrollApi.recalculatePayroll(runId),
 
   /**
    * Verified in OpenAPI: `GET /api/v2/payroll/runs/{runId}/preview`
@@ -599,8 +600,6 @@ export const payrollApi = {
     };
   },
 
-  getReviewData: async (runId: string) => payrollApi.getPayrollReview(runId),
-
   /**
    * Verified in OpenAPI: `POST /api/v2/payroll/runs/{runId}/approve`
    */
@@ -618,8 +617,6 @@ export const payrollApi = {
     invalidatePayrollDashboardCache();
     return unwrapPayload(res) ?? {};
   },
-
-  approveRun: async (runId: string) => payrollApi.approvePayroll(runId),
 
   /**
    * Verified in OpenAPI: `POST /api/v2/payroll/runs/{runId}/reject`
@@ -674,8 +671,6 @@ export const payrollApi = {
     invalidatePayrollDashboardCache();
     return unwrapPayload(res) ?? {};
   },
-
-  finalizeRun: async (runId: string) => payrollApi.finalizePayroll(runId),
 
   /**
    * Verified in OpenAPI: `GET /api/v2/payroll/payslips/{runId}/{employeeId}`
@@ -745,48 +740,6 @@ export const payrollApi = {
 
   getPaymentBatches,
 
-  /**
-   * Verified in OpenAPI: `GET /api/v2/payroll/payment-batches/{batchId}`
-   */
-  getPaymentBatchById: async (batchId: string) => {
-    const res = await apiInstance.get(`/api/v2/payroll/payment-batches/${batchId}`);
-    return unwrapPayload(res);
-  },
-
-  /**
-   * Verified in OpenAPI: `POST /api/v2/payroll/runs/{runId}/payment-batches`
-   */
-  createPaymentBatch: async (runId: string) => {
-    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/payment-batches`, {
-      run_id: runId,
-    });
-    invalidatePayrollDashboardCache();
-    return unwrapPayload(res);
-  },
-
-  /**
-   * Verified in OpenAPI: `POST /api/v2/payroll/payment-batches/{batchId}/approve`
-   */
-  approvePaymentBatch: async (batchId: string) => {
-    const res = await apiInstance.post(
-      `/api/v2/payroll/payment-batches/${batchId}/approve`,
-      {}
-    );
-    invalidatePayrollDashboardCache();
-    return unwrapPayload(res);
-  },
-
-  /**
-   * Verified in OpenAPI: `POST /api/v2/payroll/payment-batches/{batchId}/submit`
-   */
-  processPaymentBatch: async (batchId: string) => {
-    const res = await apiInstance.post(
-      `/api/v2/payroll/payment-batches/${batchId}/submit`,
-      {}
-    );
-    invalidatePayrollDashboardCache();
-    return unwrapPayload(res);
-  },
 };
 
 export default payrollApi;

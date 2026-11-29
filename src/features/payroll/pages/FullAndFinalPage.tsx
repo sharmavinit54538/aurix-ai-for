@@ -50,6 +50,7 @@ export default function FullAndFinalPage() {
 
   const [loading, setLoading] = useState(false);
   const [backendUnavailable, setBackendUnavailable] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [records, setRecords] = useState<FnfRecord[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -77,6 +78,7 @@ export default function FullAndFinalPage() {
   const loadRecords = async () => {
     setLoading(true);
     setBackendUnavailable(false);
+    setLoadError(null);
     try {
       const res = await fnfApi.getFnfRecords({
         page,
@@ -86,10 +88,12 @@ export default function FullAndFinalPage() {
       setRecords(res?.items || []);
       setTotalCount(res?.total || 0);
     } catch (err: any) {
-      if (err?.response?.status === 404 || err?.response?.status === 501) {
+      const status = err?.response?.status;
+      if (status === 404 || status === 501) {
         setBackendUnavailable(true);
+        setLoadError(`Full & Final request failed (HTTP ${status}).`);
       } else {
-        toast.error("Failed to load F&F settlement records");
+        setLoadError(status ? `Full & Final request failed (HTTP ${status}).` : "Failed to load F&F settlement records. Check your connection.");
       }
     } finally {
       setLoading(false);
@@ -255,15 +259,14 @@ export default function FullAndFinalPage() {
         <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
           <AlertCircle className="h-4 w-4" />
           <AlertTitle className="font-semibold text-sm">
-            Feature unavailable — backend pending
+            Full & Final records unavailable
           </AlertTitle>
           <AlertDescription className="text-xs mt-1 space-y-1">
             <p>
-              The Full & Final Settlement API endpoint (<code>/api/v2/payroll/full-and-final</code>) is awaiting backend deployment.
-              Severance preview tables and maker-checker sign-off structures are ready.
+              {loadError}
             </p>
             <p className="font-mono text-[11px] opacity-80">
-              Contract reference: <code>docs/PAYROLL_BACKEND_CONTRACT.md</code> • Requirements: <code>docs/PAYROLL_BACKEND_TODO.md</code>
+              Retry or contact your administrator if the error persists.
             </p>
           </AlertDescription>
         </Alert>
@@ -352,7 +355,7 @@ export default function FullAndFinalPage() {
                     <p className="font-semibold text-foreground text-sm">No F&F Cases Found</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {backendUnavailable
-                        ? "F&F endpoint pending backend deployment."
+                        ? loadError
                         : "Click 'Initiate F&F' to begin exit settlement processing for a separating employee."}
                     </p>
                   </td>

@@ -32,6 +32,7 @@ export default function StatutoryCompliancePage() {
   const [activeTab, setActiveTab] = useState<"overview" | "pf" | "esi" | "pt" | "tds">("overview");
   const [loading, setLoading] = useState(false);
   const [backendUnavailable, setBackendUnavailable] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState<string>("");
@@ -46,7 +47,9 @@ export default function StatutoryCompliancePage() {
       .getStatutorySummary(periodId || undefined)
       .catch((err: unknown) => {
         const axiosErr = err as { response?: { status?: number } };
-        if (axiosErr.response?.status === 404 || axiosErr.response?.status === 501) {
+        const status = axiosErr.response?.status;
+        setLoadError(status ? `Statutory summary request failed (HTTP ${status}).` : "Statutory summary request failed. Check your connection.");
+        if (status === 404 || status === 501) {
           setBackendUnavailable(true);
         }
         return null;
@@ -57,11 +60,14 @@ export default function StatutoryCompliancePage() {
   const loadData = useCallback(async (explicitPeriodId?: string) => {
     setLoading(true);
     setBackendUnavailable(false);
+    setLoadError(null);
     try {
       const [cfgRes, periodsList] = await Promise.all([
         statutoryApi.getStatutoryConfig().catch((err: unknown) => {
           const axiosErr = err as { response?: { status?: number } };
-          if (axiosErr.response?.status === 404 || axiosErr.response?.status === 501) {
+          const status = axiosErr.response?.status;
+          setLoadError(status ? `Statutory configuration request failed (HTTP ${status}).` : "Statutory configuration request failed. Check your connection.");
+          if (status === 404 || status === 501) {
             setBackendUnavailable(true);
           }
           return null;
@@ -123,7 +129,7 @@ export default function StatutoryCompliancePage() {
       const axiosErr = err as { response?: { status?: number } };
       if (axiosErr.response?.status === 404 || axiosErr.response?.status === 501) {
         setBackendUnavailable(true);
-        toast.error("Statutory return service unavailable — backend pending");
+        toast.error(`Statutory return request failed (HTTP ${axiosErr.response.status}).`);
       } else {
         toast.error(`Failed to download ${comp} report`);
       }
@@ -184,15 +190,14 @@ export default function StatutoryCompliancePage() {
         <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
           <AlertCircle className="h-4 w-4" />
           <AlertTitle className="font-semibold text-sm">
-            Feature unavailable — backend pending
+            Statutory compliance unavailable
           </AlertTitle>
           <AlertDescription className="text-xs mt-1 space-y-1">
             <p>
-              Statutory Compliance API endpoints (<code>/api/v2/payroll/statutory/*</code>) are awaiting backend deployment.
-              Regulatory rule models and ECR return export pipelines are ready.
+              {loadError}
             </p>
             <p className="font-mono text-[11px] opacity-80">
-              Contract reference: <code>docs/PAYROLL_BACKEND_CONTRACT.md</code> • Requirements: <code>docs/PAYROLL_BACKEND_TODO.md</code>
+              Retry or contact your administrator if the error persists.
             </p>
           </AlertDescription>
         </Alert>
@@ -299,7 +304,7 @@ export default function StatutoryCompliancePage() {
                         <p className="font-semibold text-foreground text-sm">No Statutory Records Available</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {backendUnavailable
-                            ? "Statutory summary endpoint pending backend deployment."
+                            ? loadError
                             : "Run payroll calculation to generate official statutory withholdings."}
                         </p>
                       </td>

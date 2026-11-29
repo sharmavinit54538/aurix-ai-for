@@ -1766,12 +1766,11 @@ export function BackendUnavailableBanner({
     <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200 print:hidden">
       <AlertCircle className="h-4 w-4" />
       <AlertTitle className="text-sm font-semibold">
-        Feature unavailable — awaiting backend dataset
+        Payroll report unavailable
       </AlertTitle>
       <AlertDescription className="mt-1 text-xs">
         The reporting endpoint ({endpoint || `GET /api/v2/payroll/reports/${reportKey || ""}`})
-        returned no published payroll dataset or is pending deployment. Real-time figures are never
-        fabricated.
+        failed or returned no published payroll dataset. Retry or contact your administrator.
       </AlertDescription>
     </Alert>
   );

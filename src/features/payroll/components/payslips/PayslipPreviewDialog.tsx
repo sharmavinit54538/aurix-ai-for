@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { PayslipHistoryItem } from "@/services/payrollApi";
+import { payrollApi } from "@/services/payrollApi";
 
 interface PayslipPreviewDialogProps {
   isOpen: boolean;
@@ -37,71 +38,58 @@ export function PayslipPreviewDialog({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const pdfUrlRef = useRef<string | null>(null);
+  const requestRef = useRef(0);
+  const runId = payslip?.runId;
+  const employeeId = payslip?.employeeId;
+
+  const releasePdf = useCallback(() => {
+    if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
+    pdfUrlRef.current = null;
+    setPdfBlobUrl(null);
+  }, []);
 
   const fetchPdf = useCallback(async () => {
-    if (!payslip?.runId || !payslip?.employeeId) return;
+    if (!runId || !employeeId) return;
 
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+    const request = ++requestRef.current;
 
     setPdfError(null);
-    setPdfBlobUrl(null);
+    releasePdf();
+    setPdfLoading(true);
 
     try {
-      const res = await fetch(
-        `/api/v2/payroll/runs/${payslip.runId}/employees/${payslip.employeeId}/payslip/download`,
-        {
-          signal: controller.signal,
-          headers: {
-            Accept: "application/pdf",
-          },
-        }
-      );
-
-      if (!res.ok) {
-        if (res.status === 404) {
-          setPdfError("Payslip PDF not found. The payslip may not have been generated yet.");
-        } else if (res.status === 401 || res.status === 403) {
-          setPdfError("You are not authorized to view this payslip.");
-        } else {
-          setPdfError(`Failed to load payslip (${res.status}).`);
-        }
-        return;
-      }
-
-      const contentType = res.headers.get("content-type");
-      if (!contentType?.includes("application/pdf")) {
+      const blob = await payrollApi.downloadPayslip(runId, employeeId);
+      if (request !== requestRef.current) return;
+      if (blob.type && !blob.type.includes("application/pdf")) {
         setPdfError("Invalid response: Expected PDF document.");
         return;
       }
-
-      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
+      pdfUrlRef.current = url;
       setPdfBlobUrl(url);
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setPdfError("Network error while loading payslip PDF.");
+      if (request !== requestRef.current) return;
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setPdfError(status === 404
+        ? "Payslip PDF not found. The payslip may not have been generated yet."
+        : status === 401 || status === 403
+          ? "You are not authorized to view this payslip."
+          : status ? `Failed to load payslip (${status}).` : "Network error while loading payslip PDF.");
+    } finally {
+      if (request === requestRef.current) setPdfLoading(false);
     }
-  }, [payslip]);
+  }, [runId, employeeId, releasePdf]);
 
   useEffect(() => {
-    if (isOpen && payslip) {
-      fetchPdf();
-    } else {
-      if (pdfBlobUrl) {
-        URL.revokeObjectURL(pdfBlobUrl);
-        setPdfBlobUrl(null);
-      }
-    }
+    if (isOpen && runId && employeeId) void fetchPdf();
+    else releasePdf();
     return () => {
-      abortControllerRef.current?.abort();
-      if (pdfBlobUrl) {
-        URL.revokeObjectURL(pdfBlobUrl);
-      }
+      requestRef.current += 1;
+      releasePdf();
     };
-  }, [isOpen, payslip, fetchPdf, pdfBlobUrl]);
+  }, [isOpen, runId, employeeId, fetchPdf, releasePdf]);
 
   const handleZoomIn = () => setScale((s) => Math.min(s + 0.25, 3));
   const handleZoomOut = () => setScale((s) => Math.max(s - 0.25, 0.5));
@@ -317,7 +305,7 @@ export function PayslipPreviewDialog({
           className={`relative w-full h-[calc(100vh-140px)] ${isFullscreen ? "fixed inset-0 z-50 bg-background" : ""}`}
           style={{ height: isFullscreen ? "100vh" : "calc(100vh - 140px)" }}
         >
-          {isLoading ? (
+          {isLoading || pdfLoading ? (
             <div className="flex items-center justify-center h-full">
               <div className="space-y-3 text-center">
                 <svg

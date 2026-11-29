@@ -5,6 +5,10 @@
 export function getApiBaseUrl(): string {
   let url = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
   if (!url) {
+    if (!import.meta.env.PROD) {
+      console.warn("VITE_API_URL is missing; API requests will use the current origin.");
+      return "";
+    }
     return "https://api.ofc360.com";
   }
   // Remove any accidental leading slashes

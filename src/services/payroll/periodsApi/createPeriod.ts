@@ -4,7 +4,6 @@ import { extractData } from "../utils";
 import { normalizePayrollPeriod } from "../normalizers";
 import type { PayrollPeriod, CreatePeriodPayload } from "../types";
 import { generateIdempotencyKey } from "@/features/payroll/utils/idempotency";
-import { requestWithFallback } from "../utils";
 
 export interface CreatePeriodError {
   field: string;
@@ -13,7 +12,7 @@ export interface CreatePeriodError {
 
 /**
  * Create a new payroll period / cycle.
- * Canonical in OpenAPI: POST /api/v1/payroll/cycles
+ * POST /api/v2/payroll/cycles (PayrollCycleCreateRequest)
  * Backend requires: processing_date and payment_date
  * Sends: start_date, end_date, pay_date, processing_date, payment_date
  * Derives: period_month, period_year from startDate when not supplied
@@ -37,19 +36,15 @@ export async function createPeriod(payload: CreatePeriodPayload): Promise<Payrol
 
   const body: Record<string, unknown> = {
     name: payload.name,
-    start_date: payload.startDate,
-    end_date: payload.endDate,
-    pay_date: payload.payDate,
-    processing_date: processingDate,
-    payment_date: paymentDate,
     startDate: payload.startDate,
     endDate: payload.endDate,
     payDate: payload.payDate,
+    processingDate,
+    paymentDate,
     remarks: payload.remarks || undefined,
   };
-  if (periodMonth) body.period_month = periodMonth;
-  if (periodYear) body.period_year = periodYear;
-  if (payload.companyId) body.company_id = payload.companyId;
+  if (periodMonth) body.periodMonth = periodMonth;
+  if (periodYear) body.periodYear = periodYear;
 
   const headers = {
     "Idempotency-Key": generateIdempotencyKey(),
@@ -57,18 +52,8 @@ export async function createPeriod(payload: CreatePeriodPayload): Promise<Payrol
   };
 
   try {
-    return await requestWithFallback(
-      async () => {
-        const res = await apiInstance.post("/api/v1/payroll/cycles", body, { headers });
-        const data = extractData(res);
-        return normalizePayrollPeriod(data);
-      },
-      async () => {
-        const res = await apiInstance.post("/payroll/periods", body, { headers });
-        const data = extractData(res);
-        return normalizePayrollPeriod(data);
-      }
-    );
+    const res = await apiInstance.post("/api/v2/payroll/cycles", body, { headers });
+    return normalizePayrollPeriod(extractData(res));
   } catch (err: unknown) {
     // Surface 422 field errors from FastAPI detail array
     if (axios.isAxiosError(err) && err.response?.status === 422) {

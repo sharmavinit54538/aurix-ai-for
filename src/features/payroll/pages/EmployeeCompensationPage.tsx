@@ -274,7 +274,7 @@ export default function EmployeeCompensationPage() {
       const status = getHttpStatus(err);
       if (status === 404 || status === 501) {
         setBackendUnavailable(true);
-        setLoadError("Compensation API endpoint is not deployed yet.");
+        setLoadError(`Compensation request failed (HTTP ${status}). Verify the endpoint and your access.`);
       } else if (status === 401 || status === 403) {
         setLoadError("You do not have permission to view employee compensation records.");
       } else {
@@ -1287,7 +1287,7 @@ export default function EmployeeCompensationPage() {
                       {loadError
                         ? loadError
                         : backendUnavailable
-                          ? "Compensation API pending backend deployment."
+                          ? "The compensation request failed. Retry or contact your administrator."
                           : "Adjust your search/filters or assign salary structures to employees."}
                     </p>
                   </td>

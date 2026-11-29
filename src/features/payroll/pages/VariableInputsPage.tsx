@@ -294,7 +294,7 @@ export default function VariableInputsPage() {
       const status = getHttpStatus(err);
       if (status === 404 || status === 501) {
         setBackendUnavailable(true);
-        setLoadError("Variable inputs API endpoint is not deployed yet.");
+        setLoadError(`Variable inputs request failed (HTTP ${status}). Verify the endpoint and your access.`);
       } else if (status === 401 || status === 403) {
         setLoadError("You do not have permission to view variable payroll inputs.");
       } else {
@@ -1212,7 +1212,7 @@ export default function VariableInputsPage() {
                       {loadError
                         ? loadError
                         : backendUnavailable
-                          ? "Variable inputs API pending backend deployment."
+                          ? "The variable inputs request failed. Retry or contact your administrator."
                           : "Adjust your search/filters or click 'New Input' to add overtime, bonus, incentive, or reimbursement entries."}
                     </p>
                   </td>
