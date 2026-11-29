@@ -12,7 +12,6 @@ import {
   Loader2,
   Mail,
   RotateCcw,
-  Sparkles,
   UserCheck,
   Users,
 } from "lucide-react";

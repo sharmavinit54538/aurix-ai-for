@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
-  Sparkles,
   Search,
   Filter,
   RefreshCw,
@@ -294,7 +293,6 @@ export function AIInterviewResultsTab() {
         </div>
       ) : filteredResults.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-12 text-center">
-          <Sparkles className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
           <h3 className="font-semibold text-foreground">No AI Interview Results Found</h3>
           <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
             {results.length === 0

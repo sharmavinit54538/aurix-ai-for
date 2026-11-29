@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Loader2,
   RotateCcw,
-  Sparkles,
   Wrench,
   X,
 } from "lucide-react";
@@ -97,9 +96,6 @@ export function AgentToolCallCard({
       <Card className="rounded-2xl border border-primary/30 bg-primary/5 shadow-sm overflow-hidden my-3">
         <CardHeader className="py-2.5 px-3.5 border-b border-primary/15 bg-primary/10 flex flex-row items-center justify-between space-y-0">
           <div className="flex items-center gap-2">
-            <div className="p-1 rounded-lg bg-primary/20 text-primary">
-              <Sparkles className="h-3.5 w-3.5" />
-            </div>
             <span className="text-xs font-semibold text-primary">
               Action Proposal · Requires Confirmation
             </span>

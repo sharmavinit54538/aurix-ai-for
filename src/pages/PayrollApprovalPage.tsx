@@ -290,23 +290,23 @@ export function PayrollApprovalPage() {
     }
   };
 
-  // Handle Real Backend Rejection
+  // Send the run back to DRAFT with a required correction reason.
   const handleConfirmRejection = async () => {
     if (!runId || isRejecting) return;
 
     if (!rejectionReason.trim()) {
-      toast.error("Please provide a reason for rejecting or sending back payroll.");
+      toast.error("Please provide a reason for sending this payroll run back.");
       return;
     }
 
     try {
       setIsRejecting(true);
-      const res = await payrollApi.rejectPayroll(runId, {
+      const res = await payrollApi.sendBackPayroll(runId, {
         reason: rejectionReason.trim(),
         comments: rejectionComments.trim() || undefined,
       });
 
-      toast.success(res.message || "Payroll run sent back for correction.");
+      toast.success(res?.message || "Payroll run sent back for correction.");
       setRejectionModalOpen(false);
       setRejectionReason("");
       setRejectionComments("");
@@ -588,7 +588,7 @@ export function PayrollApprovalPage() {
               title="Return payroll run for corrections"
             >
               <ThumbsDown className="h-3.5 w-3.5" />
-              <span>Send Back / Reject</span>
+            <span>Send Back for Revision</span>
             </Button>
           ) : null}
 
@@ -1215,7 +1215,7 @@ export function PayrollApprovalPage() {
                       className="w-full gap-2 text-xs border-rose-500/30 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
                     >
                       <ThumbsDown className="h-3.5 w-3.5" />
-                      <span>Reject / Send Back</span>
+                      <span>Send Back for Revision</span>
                     </Button>
                   </div>
                 ) : (
@@ -1335,7 +1335,7 @@ export function PayrollApprovalPage() {
               Return Payroll for Correction
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Reject or send back payroll run{" "}
+              Send payroll run{" "}
               <strong className="font-mono text-foreground">{runId}</strong> to payroll administrators.
             </DialogDescription>
           </DialogHeader>
@@ -1343,7 +1343,7 @@ export function PayrollApprovalPage() {
           <div className="space-y-3 py-2 text-xs">
             <div className="space-y-1.5">
               <label className="font-medium text-foreground text-xs">
-                Rejection Reason <span className="text-rose-500">*</span>
+                Send-back Reason <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"

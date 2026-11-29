@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Bookmark, Briefcase, Calendar, FileText, Gift, Save, Search as SearchIcon, Sparkles, Users } from "lucide-react";
+import { Bookmark, Briefcase, Calendar, FileText, Gift, Save, Search as SearchIcon, Users } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { CandidateAvatar } from "@/features/admin/recruitment/components/Bits";
 import { Badge } from "@/components/ui/badge";
@@ -56,7 +56,7 @@ export function RecruitmentSearchPage() {
               <Link key={c.id} to="/dashboard/recruitment/candidates/$candidateId" params={{ candidateId: c.id }} className="flex items-center gap-2 rounded-md p-2 text-sm hover:bg-accent/50">
                 <CandidateAvatar name={c.name} size={26} />
                 <div className="min-w-0 flex-1"><div className="truncate font-medium">{c.name}</div><div className="truncate text-[11px] text-muted-foreground">{c.appliedPosition} · {c.skills.slice(0, 3).join(", ")}</div></div>
-                <Sparkles className="h-3 w-3 text-muted-foreground" /><span className="text-xs">{c.atsScore}</span>
+                <span className="text-xs">{c.atsScore}</span>
               </Link>
             ))}
             {cs.length === 0 ? <div className="p-3 text-xs text-muted-foreground">No matches.</div> : null}

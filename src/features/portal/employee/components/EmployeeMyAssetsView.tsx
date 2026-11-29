@@ -22,7 +22,6 @@ import {
   RefreshCw,
   AlertCircle,
   HelpCircle,
-  Sparkles,
   ChevronRight,
   Info,
   Send,

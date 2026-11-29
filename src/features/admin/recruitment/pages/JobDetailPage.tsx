@@ -9,7 +9,7 @@ import {
   Globe, Share2, ExternalLink, QrCode, Download, Search, Filter, ArrowRight,
   Lock, Wand2, Pause, Play, AlertCircle, Building, Award, BookOpen, Heart,
   Calendar, DollarSign, CheckCircle2, XCircle, CalendarClock, FileCheck2, Clock,
-  ArrowUpRight, Sparkles, TrendingUp, UserCheck, UserPlus, Plus, ChevronRight,
+  ArrowUpRight, TrendingUp, UserCheck, UserPlus, Plus, ChevronRight,
   MoreHorizontal, MessageSquare, ShieldAlert, Printer
 } from "lucide-react";
 import {

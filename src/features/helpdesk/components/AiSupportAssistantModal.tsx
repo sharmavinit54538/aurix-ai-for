@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sparkles, Send, Loader2, Bot, User, FileText, ArrowRight } from "lucide-react";
+import { Send, Loader2, Bot, User, FileText, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { helpdeskApi, getHelpdeskErrorMessage } from "../helpdeskApi";
 import type { HelpdeskCategory, HelpdeskPriority } from "../types";
@@ -82,7 +82,7 @@ export function AiSupportAssistantModal({
       <DialogContent className="sm:max-w-[600px] p-0 flex flex-col max-h-[85vh] overflow-hidden">
         <DialogHeader className="p-4 border-b border-border bg-card">
           <DialogTitle className="text-base font-bold flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-violet-500" />
+            <Bot className="h-4 w-4 text-violet-500" />
             AI Support Assistant
           </DialogTitle>
           <DialogDescription className="text-xs">

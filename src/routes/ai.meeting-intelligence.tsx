@@ -4,7 +4,8 @@ import {
   Video,
   ListChecks,
   Users,
-  Sparkles,
+  Clock,
+  FileText,
   MessageSquare,
   ClipboardList,
   AlertCircle,
@@ -34,7 +35,8 @@ const ICON_MAP: Record<string, any> = {
   Video,
   ListChecks,
   Users,
-  Sparkles,
+  Clock,
+  FileText,
   MessageSquare,
   ClipboardList,
 };
@@ -91,7 +93,7 @@ function Page() {
                 ? `${summary.avgDuration}m`
                 : `${summary.avgDuration}`
               : "—",
-          icon: Sparkles,
+          icon: Clock,
           invert: true,
         },
       ];
@@ -101,7 +103,7 @@ function Page() {
       { label: "Meetings analyzed", value: "—", icon: Video },
       { label: "Action items", value: "—", icon: ListChecks },
       { label: "Follow-ups", value: "—", icon: ClipboardList, invert: true },
-      { label: "Avg duration", value: "—", icon: Sparkles, invert: true },
+      { label: "Avg duration", value: "—", icon: Clock, invert: true },
     ];
   }, [backendKpis, summary]);
 
@@ -136,7 +138,7 @@ function Page() {
       {
         title: "Meeting Summaries",
         description: "Concise recap with key decisions & owners.",
-        icon: Sparkles,
+        icon: FileText,
         tone: "info",
       },
       {

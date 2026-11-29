@@ -8,7 +8,6 @@ import { EmployeeRostersView } from "@/features/portal/employee/components/Emplo
 import {
   ScrollText,
   Plus,
-  Sparkles,
   Upload,
   Download,
   Users,
@@ -535,7 +534,6 @@ export default function RostersPage() {
           }}
           className="h-9 border-border text-xs"
         >
-          <Sparkles className="mr-2 h-3.5 w-3.5 text-primary" />
           Generate AI Roster
         </Button>
         <Button
@@ -1120,7 +1118,6 @@ export default function RostersPage() {
           <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
-                <Sparkles className="h-4 w-4 text-primary" />
                 <h3 className="font-display text-sm font-semibold tracking-tight text-foreground">
                   AI Roster Guard
                 </h3>
@@ -1156,7 +1153,7 @@ export default function RostersPage() {
                   onClick={handleQuickFixConflicts}
                   className="w-full h-9 text-xs"
                 >
-                  <Sparkles className="h-3 w-3 mr-1.5" /> Apply AI Quick Fix
+                  Apply AI Quick Fix
                 </Button>
               ) : (
                 <div className="p-4 text-center rounded-xl bg-card border border-border text-foreground flex flex-col items-center gap-1">

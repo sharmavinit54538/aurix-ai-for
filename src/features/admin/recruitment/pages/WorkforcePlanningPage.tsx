@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Building2, Plus, Users, Target, Clock, ArrowRight,
   TrendingUp, FileCheck2, AlertCircle, CheckCircle2,
-  DollarSign, Sparkles, Filter, Briefcase, ChevronRight, X
+  DollarSign, Filter, Briefcase, ChevronRight, X
 } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Button } from "@/components/ui/button";
@@ -480,7 +480,6 @@ export function WorkforcePlanningPage() {
                           className="h-7 text-xs px-2.5 bg-gradient-brand text-brand-foreground shadow-glow gap-1"
                           onClick={() => handleConvertToJob(req)}
                         >
-                          <Sparkles className="h-3 w-3" />
                           Convert to Job
                         </Button>
                       )}
@@ -604,7 +603,6 @@ export function WorkforcePlanningPage() {
                       handleConvertToJob(cur);
                     }}
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
                     Convert to Active Job
                   </Button>
                 )}

@@ -11,7 +11,6 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -273,12 +272,6 @@ export function VerifyDocumentsCallbackPage() {
       {/* Top Header */}
       <header className="flex items-center justify-between border-b border-border/60 bg-background/70 px-6 py-4 backdrop-blur-xl sm:px-10">
         <div className="inline-flex items-center gap-2.5">
-          <span
-            className="grid h-8 w-8 place-items-center rounded-lg text-brand-foreground shadow-glow"
-            style={{ background: "var(--gradient-brand)" }}
-          >
-            <Sparkles className="h-4 w-4" />
-          </span>
           <span className="font-display text-lg font-semibold tracking-tight">OFC360</span>
           <Badge variant="outline" className="ml-1 hidden sm:inline-flex text-[11px]">
             Employee Verification

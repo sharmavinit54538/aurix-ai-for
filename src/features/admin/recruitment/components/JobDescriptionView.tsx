@@ -18,7 +18,6 @@ import {
   MapPin,
   Palmtree,
   Shield,
-  Sparkles,
   Star,
   Target,
   TrendingUp,
@@ -381,7 +380,7 @@ export function JobDescriptionView({ description, fallback }: JobDescriptionView
 
       {/* Preferred Skills */}
       {jd.preferredSkills && jd.preferredSkills.length > 0 && (
-        <JDSection title="Preferred Skills" icon={Sparkles}>
+        <JDSection title="Preferred Skills" icon={Star}>
           <SkillChips skills={jd.preferredSkills} variant="outline" />
         </JDSection>
       )}
@@ -414,7 +413,7 @@ export function JobDescriptionView({ description, fallback }: JobDescriptionView
 
       {/* Nice to Have */}
       {jd.niceToHave && jd.niceToHave.length > 0 && (
-        <JDSection title="Nice to Have" icon={Sparkles}>
+        <JDSection title="Nice to Have" icon={Layers}>
           <BulletList items={jd.niceToHave} />
         </JDSection>
       )}

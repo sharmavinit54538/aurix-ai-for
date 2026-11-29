@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { usePayrollPreview } from "@/features/payroll/hooks/usePayrollPreview";
 import { AlertTriangle, ArrowLeft, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,8 +14,12 @@ import { WorkflowActionNotice } from "@/features/payroll/components/preview/Work
 import { PayrollEmployeeTable } from "@/features/payroll/components/preview/PayrollEmployeeTable";
 import { EmployeeDetailSheet } from "@/features/payroll/components/preview/EmployeeDetailSheet";
 import { RecalculateDialog } from "@/features/payroll/components/preview/RecalculateDialog";
+import { payrollApi } from "@/services/payrollApi";
+import { getErrorMessage } from "@/api/utils";
+import { toast } from "sonner";
 
 export function PayrollPreviewPage() {
+  const [isSubmittingForApproval, setIsSubmittingForApproval] = useState(false);
   const {
     runId,
     navigate,
@@ -52,6 +57,23 @@ export function PayrollPreviewPage() {
     setRecalculateModalOpen,
     onRetry,
   } = usePayrollPreview();
+
+  const canSubmitForApproval =
+    canRunPayroll && String(previewData?.status || "").trim().toUpperCase() === "PROCESSED";
+
+  const handleSubmitForApproval = async () => {
+    if (!runId || !canSubmitForApproval || isSubmittingForApproval) return;
+    setIsSubmittingForApproval(true);
+    try {
+      const result = await payrollApi.submitPayrollForApproval(runId);
+      toast.success(result?.message || "Payroll run submitted for approval.");
+      navigate({ to: `/dashboard/payroll/runs/${runId}/approval` as any });
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Unable to submit this payroll run for approval."));
+    } finally {
+      setIsSubmittingForApproval(false);
+    }
+  };
 
   // Permission Guard
   if (ws.isRestoring) {
@@ -119,6 +141,9 @@ export function PayrollPreviewPage() {
         previewData={previewData}
         statusTone={statusTone}
         canRunPayroll={canRunPayroll}
+        canSubmitForApproval={canSubmitForApproval}
+        isSubmittingForApproval={isSubmittingForApproval}
+        onSubmitForApproval={() => void handleSubmitForApproval()}
         onNavigateToValidation={() => navigate({ to: `/dashboard/payroll/runs/${runId}/validation` as any })}
         onNavigateToApproval={() => navigate({ to: `/dashboard/payroll/runs/${runId}/approval` as any })}
         onRecalculate={() => setRecalculateModalOpen(true)}

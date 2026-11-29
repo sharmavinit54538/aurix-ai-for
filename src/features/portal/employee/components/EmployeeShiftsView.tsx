@@ -7,7 +7,6 @@ import {
   History,
   Info,
   Send,
-  Sparkles,
   AlertCircle,
   Loader2,
   CheckCircle2,
@@ -400,7 +399,7 @@ export function EmployeeShiftsView() {
           </TabsTrigger>
           {myRequests && myRequests.length > 0 && (
             <TabsTrigger value="requests" className="gap-1.5 text-xs">
-              <Sparkles className="h-3.5 w-3.5" /> My Requests ({myRequests.length})
+              <Send className="h-3.5 w-3.5" /> My Requests ({myRequests.length})
             </TabsTrigger>
           )}
         </TabsList>

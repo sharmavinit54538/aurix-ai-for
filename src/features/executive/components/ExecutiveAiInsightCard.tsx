@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { Sparkles, AlertTriangle, CheckCircle2, Info, ArrowUpRight } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, ArrowUpRight } from "lucide-react";
 import type { AiInsightItem } from "../types/executiveTypes";
 
 export interface ExecutiveAiInsightCardProps {
@@ -13,7 +13,6 @@ export function ExecutiveAiInsightCard({ insights, roleTitle }: ExecutiveAiInsig
     <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-5 backdrop-blur-xl text-left space-y-4 shadow-md">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 font-display text-sm font-bold text-indigo-400">
-          <Sparkles className="h-4 w-4 text-brand animate-pulse" />
           <span>{roleTitle} AI Intelligence Recommendations</span>
         </div>
         <span className="text-[10px] font-mono font-semibold bg-brand/10 text-brand px-2.5 py-0.5 rounded-full border border-brand/30">

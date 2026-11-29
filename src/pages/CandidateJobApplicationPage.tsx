@@ -21,7 +21,6 @@ import {
   Linkedin,
   Check,
   ChevronRight,
-  Sparkles,
   Trash2,
   RefreshCw,
   ShieldCheck,
@@ -711,7 +710,7 @@ export default function JobApplyPage() {
             <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
               <div className="flex items-center justify-between border-b border-border pb-2.5">
                 <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-primary" /> Core Skillsets Needed
+                  <Award className="h-4 w-4 text-primary" /> Core Skillsets Needed
                 </h2>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
                   {(job?.skills || []).length} Skills

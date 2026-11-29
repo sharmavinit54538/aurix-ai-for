@@ -8,7 +8,6 @@ import {
   Star,
   Eye,
   Search,
-  Sparkles,
   CheckCircle,
   XCircle,
   HelpCircle,
@@ -378,7 +377,7 @@ Authorized Signatory
             <div className="p-3 rounded-xl bg-muted/40 border border-border/80 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-foreground flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-indigo-400" /> Insert Dynamic Variables
+                  Insert Dynamic Variables
                 </span>
                 <span className="text-[11px] text-muted-foreground">Click a variable tag to insert into text</span>
               </div>

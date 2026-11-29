@@ -5,7 +5,7 @@ import {
   Activity, AlertCircle, AlertTriangle, ArrowDownRight, ArrowUpRight, Award, Brain,
   Briefcase, CheckCircle2, Cpu, FileText, Flame, GraduationCap,
   HeartPulse, Inbox, LineChart as LineChartIcon, MessageSquare, RefreshCw, Send, Shield,
-  ShieldAlert, Sparkles, Target, TrendingUp, UserMinus, UserPlus, Users, Zap,
+  ShieldAlert, Target, TrendingUp, UserMinus, UserPlus, Users, Zap,
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
@@ -55,7 +55,6 @@ import type {
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   HeartPulse,
-  Sparkles,
   UserMinus,
   Zap,
   CheckCircle2,
@@ -200,7 +199,7 @@ export function AIInsightsPage() {
                                 <div className="leading-relaxed">{a.reason}</div>
                                 {a.action ? (
                                   <div className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground border border-border">
-                                    <Sparkles className="h-3 w-3 text-primary" /> {a.action}
+                                    {a.action}
                                   </div>
                                 ) : null}
                               </td>
@@ -350,7 +349,7 @@ export function AIInsightsPage() {
                           </div>
                           {p.coach ? (
                             <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground border border-border">
-                              <Sparkles className="h-3 w-3 text-primary" /> AI coaching: {p.coach}
+                              AI coaching: {p.coach}
                             </div>
                           ) : null}
                         </li>
@@ -502,7 +501,7 @@ export function AIInsightsPage() {
               )}
 
               {/* Satisfaction trend */}
-              <Panel title="Employee Satisfaction Trend" icon={Sparkles}>
+              <Panel title="Employee Satisfaction Trend" icon={TrendingUp}>
                 {satisfactionTrend.length === 0 ? (
                   <EmptySection message="No satisfaction trend points available." />
                 ) : (
@@ -557,14 +556,13 @@ export function AIInsightsPage() {
                 )}
               </Panel>
 
-              <Panel title="AI Recommendations" icon={Sparkles}>
+              <Panel title="AI Recommendations" icon={Brain}>
                 {recommendations.length === 0 ? (
                   <EmptySection message="No recommendations available." />
                 ) : (
                   <ul className="space-y-2 text-sm">
                     {recommendations.map((r, i) => (
                       <li key={i} className="flex gap-2 rounded-lg border border-border bg-card p-3 shadow-sm">
-                        <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                         <span className="text-muted-foreground">{r}</span>
                       </li>
                     ))}
@@ -669,7 +667,6 @@ const KpiCard = memo(function KpiCard({ kpi, delay = 0 }: { kpi: KpiItem; delay?
       </div>
       <Progress value={Math.min(100, Math.max(0, kpi.score))} className="mt-3 h-1.5" />
       <div className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
-        <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-primary" />
         <span className="truncate">{kpi.hint}</span>
       </div>
     </motion.div>

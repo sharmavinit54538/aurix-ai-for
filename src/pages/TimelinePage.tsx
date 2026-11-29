@@ -18,7 +18,6 @@ import {
   Printer,
   Search,
   ShieldAlert,
-  Sparkles,
   TrendingUp,
   UserCheck,
   UserCog,
@@ -129,7 +128,7 @@ const KIND_META: Record<
     bg: "bg-muted text-muted-foreground border-border",
   },
   performance: {
-    icon: Sparkles,
+    icon: TrendingUp,
     tone: "primary",
     label: "Performance Review",
     gradient: "",

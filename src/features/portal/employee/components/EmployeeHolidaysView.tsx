@@ -11,7 +11,6 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   AlertCircle,
   Loader2,
   Globe,
@@ -314,7 +313,7 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
         <div className="rounded-2xl border border-border bg-card/60 p-5 backdrop-blur-xl shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-amber-400" />
+              <CalendarDays className="h-4 w-4 text-amber-400" />
               <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-foreground">
                 Upcoming Holidays
               </h2>

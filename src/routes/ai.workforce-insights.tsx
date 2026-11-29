@@ -9,7 +9,6 @@ import {
   TrendingUp,
   Building2,
   Activity,
-  Sparkles,
   AlertCircle,
   RefreshCw,
 } from "lucide-react";
@@ -42,7 +41,6 @@ const ICON_MAP: Record<string, any> = {
   TrendingUp,
   Building2,
   Activity,
-  Sparkles,
 };
 
 function Page() {
@@ -202,7 +200,7 @@ function Page() {
       {
         title: "Workforce Forecasting",
         description: "Project headcount and skills mix 12 months out.",
-        icon: Sparkles,
+        icon: TrendingUp,
         metric: "12-mo",
         tone: "info",
       },

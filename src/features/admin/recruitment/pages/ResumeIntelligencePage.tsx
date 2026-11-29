@@ -1,6 +1,6 @@
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, FileSearch, GitCompareArrows, History, ScanLine, Sparkles, Upload } from "lucide-react";
+import { AlertTriangle, Award, FileSearch, GitCompareArrows, History, ScanLine, Upload } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { CandidateAvatar } from "@/features/admin/recruitment/components/Bits";
 import { Badge } from "@/components/ui/badge";
@@ -80,7 +80,7 @@ export function ResumeIntelligencePage() {
         {[
           { k: "Parsed Resumes", v: candidates.length, icon: ScanLine },
           { k: "Duplicates Found", v: duplicates.length, icon: AlertTriangle },
-          { k: "Unique Skills", v: allSkills.length, icon: Sparkles },
+          { k: "Unique Skills", v: allSkills.length, icon: Award },
           { k: "OCR Processed", v: Math.round(candidates.length * 0.62), icon: FileSearch },
         ].map((s) => {
           const I = s.icon;

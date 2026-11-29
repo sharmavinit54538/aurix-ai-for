@@ -3,7 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import {
   Activity, AlertCircle, Award, Briefcase, Calendar, CheckCircle2, Download, FileText, Globe2,
-  GraduationCap, Mail, MapPin, MessageSquare, Phone, Send, Sparkles, Star, Tag, X,
+  GraduationCap, Mail, MapPin, MessageSquare, Phone, Send, Star, Tag, X,
 } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Button } from "@/components/ui/button";
@@ -241,7 +241,6 @@ export function CandidateProfilePage() {
           <div className="rounded-2xl border border-border bg-card/60 p-5 backdrop-blur-xl">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="font-display text-sm font-semibold">Move to stage</h3>
-              <Sparkles className="h-4 w-4 text-muted-foreground" />
             </div>
             <div className="flex flex-wrap gap-1.5">
               {STAGES.map((s) => (

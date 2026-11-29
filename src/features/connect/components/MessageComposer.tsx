@@ -8,7 +8,6 @@ import {
   Send,
   Paperclip,
   Smile,
-  Sparkles,
   X,
   FileText,
   Loader2,
@@ -242,10 +241,8 @@ export function MessageComposer({
                 disabled={aiTransforming || !content.trim()}
                 title="AI Writing Assistant"
               >
-                {aiTransforming ? (
+                {aiTransforming && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5" />
                 )}
                 <span>AI Refine</span>
               </Button>

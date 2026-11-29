@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
 import {
-  LineChart as LineChartIcon, BarChart3, Brain, Briefcase, Banknote, Gauge, Sparkles, HeartPulse, UserMinus, Zap, CheckCircle2, RefreshCw, AlertCircle, Users, Target, TrendingUp
+  LineChart as LineChartIcon, BarChart3, Brain, Briefcase, Banknote, Gauge, HeartPulse, UserMinus, Zap, CheckCircle2, RefreshCw, AlertCircle, Users, Target, TrendingUp
 } from "lucide-react";
 import { AIModulePage, type AIKpi, type AIChart, type AIFeature } from "@/components/aurix/AIModule";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
@@ -29,7 +29,6 @@ export const Route = createFileRoute("/ai/analytics-center")({
 
 const ICON_MAP: Record<string, any> = {
   HeartPulse,
-  Sparkles,
   UserMinus,
   Zap,
   CheckCircle2,
@@ -105,7 +104,7 @@ function Page() {
           value: formatKpiValue(k.score, unit),
           trend: k.trend,
           hint: k.hint,
-          icon: (k.icon && ICON_MAP[k.icon]) ? ICON_MAP[k.icon] : Sparkles,
+          icon: (k.icon && ICON_MAP[k.icon]) ? ICON_MAP[k.icon] : Brain,
           invert: k.invert,
         };
       });

@@ -9,7 +9,7 @@ import {
   IndianRupee,
   ShieldCheck,
   ExternalLink,
-  Sparkles,
+  Brain,
   Calendar,
   Clock,
   FileText,
@@ -100,7 +100,7 @@ function getCategoryIcon(category?: NotificationCategory, priority?: Notificatio
     case "system":
       return <ShieldCheck className="h-4 w-4 text-slate-500" />;
     case "ai_insights":
-      return <Sparkles className="h-4 w-4 text-violet-500" />;
+      return <Brain className="h-4 w-4 text-violet-500" />;
     default:
       return priority === "high" ? (
         <AlertTriangle className="h-4 w-4 text-amber-500" />

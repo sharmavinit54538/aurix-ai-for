@@ -19,7 +19,6 @@ import {
   Shield,
   ShieldCheck,
   Sliders,
-  Sparkles,
   Trash2,
   X,
   XCircle,

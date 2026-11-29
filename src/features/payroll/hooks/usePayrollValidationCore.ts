@@ -92,11 +92,9 @@ export function usePayrollValidationCore() {
     setIsUnavailable(false);
 
     try {
-      const [data, issues] = await Promise.all([
-        payrollApi.getPayrollValidation(runId),
-        payrollApi.getValidationIssues(runId),
-      ]);
-      setValidationData({ ...data, issues });
+      // GET /validation already returns the same validation result (including issues)
+      // as GET /validation-issues, which only extracts result.issues on the backend.
+      setValidationData(await payrollApi.getPayrollValidation(runId));
     } catch (err: any) {
       const status = err?.response?.status;
       if (status === 404) {

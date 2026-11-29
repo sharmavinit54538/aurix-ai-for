@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ShieldCheck, UserCheck, RotateCcw } from "lucide-react";
+import { ShieldCheck, UserCheck, RotateCcw, Send } from "lucide-react";
 
 interface PayrollPageHeaderProps {
   runId: string;
@@ -10,6 +10,9 @@ interface PayrollPageHeaderProps {
   onNavigateToValidation: () => void;
   onNavigateToApproval: () => void;
   onRecalculate: () => void;
+  canSubmitForApproval?: boolean;
+  isSubmittingForApproval?: boolean;
+  onSubmitForApproval?: () => void;
 }
 
 export function PayrollPageHeader({
@@ -20,6 +23,9 @@ export function PayrollPageHeader({
   onNavigateToValidation,
   onNavigateToApproval,
   onRecalculate,
+  canSubmitForApproval = false,
+  isSubmittingForApproval = false,
+  onSubmitForApproval,
 }: PayrollPageHeaderProps) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -71,6 +77,13 @@ export function PayrollPageHeader({
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Recalculate Payroll</span>
+          </Button>
+        ) : null}
+
+        {canSubmitForApproval && onSubmitForApproval ? (
+          <Button size="sm" onClick={onSubmitForApproval} disabled={isSubmittingForApproval} className="h-9 gap-1.5 text-[13px] shadow-xs">
+            <Send className="h-3.5 w-3.5" />
+            <span>{isSubmittingForApproval ? "Submitting..." : "Submit for Approval"}</span>
           </Button>
         ) : null}
 

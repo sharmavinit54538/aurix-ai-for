@@ -4,7 +4,6 @@ import {
   Crown,
   Download,
   Printer,
-  Sparkles,
   Search,
   Filter,
   ShieldCheck,
@@ -112,7 +111,6 @@ export function CtoPortalPage() {
               title="Coming soon"
               className="bg-muted text-muted-foreground font-medium text-xs opacity-70 cursor-not-allowed"
             >
-              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
               AI CTO Assistant
             </Button>
           </div>

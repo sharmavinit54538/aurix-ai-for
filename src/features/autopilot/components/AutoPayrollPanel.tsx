@@ -15,7 +15,6 @@ import {
   Lock,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   TrendingDown,
   UserCheck,
   Zap,

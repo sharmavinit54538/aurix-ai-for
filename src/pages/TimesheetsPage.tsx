@@ -2,7 +2,7 @@ import { statusBadgeClass } from "@/lib/status-styles";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import {
-  Timer, Plus, Trash2, CheckCircle2, XCircle, Sparkles, Calendar,
+  Timer, Plus, Trash2, CheckCircle2, XCircle, Calendar,
   FileText, ChevronLeft, ChevronRight, Save, Send, AlertCircle, Clock,
   ArrowRight, ShieldCheck, UserCheck, BarChart2
 } from "lucide-react";
@@ -389,7 +389,6 @@ export function TimesheetsPage() {
           disabled={timesheetStatus === "pending" || timesheetStatus === "approved"}
           variant="outline" className="gap-2"
         >
-          <Sparkles className="h-4 w-4 text-primary animate-pulse" />
           AI Copilot Autofill
         </Button>
       </div>
@@ -891,7 +890,6 @@ export function TimesheetsPage() {
         <DialogContent className="max-w-md border border-border bg-card text-foreground">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl font-bold">
-              <Sparkles className="h-5 w-5 text-primary animate-pulse" />
               AI Copilot Timesheet Autofill
             </DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground mt-2">
@@ -903,7 +901,6 @@ export function TimesheetsPage() {
             <div className="flex flex-col items-center justify-center py-8 space-y-4">
               <div className="relative flex items-center justify-center">
                 <div className="h-12 w-12 rounded-full border-t-2 border-r-2 border-primary animate-spin" />
-                <Sparkles className="absolute h-5 w-5 text-primary animate-ping" />
               </div>
               <div className="text-center">
                 <p className="text-sm font-semibold text-foreground">Analyzing developer footprint...</p>

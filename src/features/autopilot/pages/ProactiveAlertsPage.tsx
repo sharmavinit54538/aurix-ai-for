@@ -13,7 +13,6 @@ import {
   ListTodo,
   Loader2,
   ShieldAlert,
-  Sparkles,
   TrendingDown,
   UserX,
   Zap,
@@ -318,7 +317,7 @@ export default function ProactiveAlertsPage() {
                   {alert.evidence && Object.keys(alert.evidence).length > 0 && (
                     <div className="rounded-xl border border-border/60 bg-muted/30 p-2.5 space-y-1.5">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                        <Sparkles className="h-3 w-3 text-primary" /> Sentinel Evidence
+                        Sentinel Evidence
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                         {Object.entries(alert.evidence).map(([k, v]) => (

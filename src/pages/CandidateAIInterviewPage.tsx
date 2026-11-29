@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "@tanstack/react-router";
 import {
-  Sparkles,
   Clock,
   Building2,
   CheckCircle2,
@@ -167,9 +166,6 @@ export function CandidateAIInterviewPage() {
     <header className="border-b border-border bg-card/60 backdrop-blur-md px-6 py-4">
       <div className="mx-auto flex max-w-3xl items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-sm">
-            <Sparkles className="h-5 w-5" />
-          </div>
           <div>
             <h1 className="text-base font-semibold leading-none text-foreground">
               {session?.company_name || "OFC360"} AI Interview

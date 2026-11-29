@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Target, Eye, Heart, Users, Sparkles, TrendingUp } from "lucide-react";
+import { Target, Eye, Heart, Users, Award, TrendingUp } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { Section, SectionHeader } from "@/components/site/Section";
 import { CTA } from "@/components/site/CTA";
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/about")({
 });
 
 const values = [
-  { icon: Sparkles, title: "Craft", desc: "We sweat the millimeter. Polish is a feature." },
+  { icon: Award, title: "Craft", desc: "We sweat the millimeter. Polish is a feature." },
   { icon: Users, title: "Customer-obsessed", desc: "Every roadmap decision starts with a real conversation." },
   { icon: TrendingUp, title: "Bias to ship", desc: "We move fast, learn faster, and trust our taste." },
   { icon: Heart, title: "Respect", desc: "Kindness scales. We build a place people want to stay." },

@@ -17,7 +17,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
-  Sparkles,
   TrendingUp,
   UserCheck,
   Zap,
@@ -249,7 +248,6 @@ export default function AutopilotOverviewDashboard() {
       {/* ── Quick Navigation to Autopilot Modules ────────────────────── */}
       <div className="space-y-4">
         <h2 className="text-base font-semibold tracking-tight flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-primary" />
           OneHR Modules
         </h2>
 

@@ -6,8 +6,11 @@ import {
   FileSpreadsheet,
   Layers,
   Plus,
+  Pencil,
   Search,
   ShieldCheck,
+  Trash2,
+  FlaskConical,
 } from "lucide-react";
 import { GlassCard } from "@/components/hrms/Shared";
 import { Button } from "@/components/ui/button";
@@ -24,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatDate } from "@/lib/format";
+import { getErrorMessage } from "@/api/utils";
 import { compensationApi } from "../api/compensationApi";
 import type {
   PayComponent,
@@ -60,11 +64,19 @@ export default function SalaryStructurePage() {
   const [componentModalOpen, setComponentModalOpen] = useState(false);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
+  const [defaultPercentage, setDefaultPercentage] = useState("");
+  const [formulaExpr, setFormulaExpr] = useState("");
+  const [formulaResult, setFormulaResult] = useState<number | null>(null);
+  const [testingFormula, setTestingFormula] = useState(false);
+  const [editingComponent, setEditingComponent] = useState<PayComponent | null>(null);
   const [compType, setCompType] = useState<ComponentType>("earning");
   const [calcMethod, setCalcMethod] = useState<CalculationMethod>("flat");
   const [isTaxable, setIsTaxable] = useState(true);
   const [isStatutory, setIsStatutory] = useState(false);
   const [creatingComponent, setCreatingComponent] = useState(false);
+  const [componentToDelete, setComponentToDelete] = useState<PayComponent | null>(null);
+  const [deletingComponent, setDeletingComponent] = useState(false);
+  const [seedingComponents, setSeedingComponents] = useState(false);
   const [structureModalOpen, setStructureModalOpen] = useState(false);
   const [structureCode, setStructureCode] = useState("");
   const [structureName, setStructureName] = useState("");
@@ -114,26 +126,122 @@ export default function SalaryStructurePage() {
       toast.error("Component code and name are required.");
       return;
     }
+    if (calcMethod === "formula" && !formulaExpr.trim()) {
+      toast.error("Enter the formula expression before saving.");
+      return;
+    }
     setCreatingComponent(true);
     try {
-      await compensationApi.createPayComponent({
-        code: code.trim().toUpperCase(),
-        name: name.trim(),
-        type: compType,
-        calculationMethod: calcMethod,
-        taxable: isTaxable,
-        statutory: isStatutory,
-        effectiveDate: new Date().toISOString(),
-      });
-      toast.success(`Pay component ${code} created.`);
+      if (editingComponent) {
+        await compensationApi.updatePayComponent(editingComponent.id, {
+          name: name.trim(),
+          type: compType,
+          taxable: isTaxable,
+          statutory: isStatutory,
+          calculation_method: calcMethod,
+          default_percentage: defaultPercentage ? Number(defaultPercentage) : null,
+          formula_expr: formulaExpr.trim() || null,
+        });
+        toast.success(`Pay component ${editingComponent.code} updated.`);
+      } else {
+        await compensationApi.createPayComponent({
+          code: code.trim().toUpperCase(),
+          name: name.trim(),
+          type: compType,
+          calculationMethod: calcMethod,
+          taxable: isTaxable,
+          statutory: isStatutory,
+          ...(defaultPercentage ? { defaultPercentage: Number(defaultPercentage) } : {}),
+          ...(formulaExpr.trim() ? { formulaExpr: formulaExpr.trim() } : {}),
+          effectiveDate: new Date().toISOString(),
+        });
+        toast.success(`Pay component ${code} created.`);
+      }
       setComponentModalOpen(false);
+      setEditingComponent(null);
       setCode("");
       setName("");
-      loadData();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to create pay component");
+      setDefaultPercentage("");
+      setFormulaExpr("");
+      setFormulaResult(null);
+      void loadData();
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, `Failed to ${editingComponent ? "update" : "create"} pay component.`));
     } finally {
       setCreatingComponent(false);
+    }
+  };
+
+  const openCreateComponent = () => {
+    setEditingComponent(null);
+    setCode("");
+    setName("");
+    setCompType("earning");
+    setCalcMethod("flat");
+    setIsTaxable(true);
+    setIsStatutory(false);
+    setDefaultPercentage("");
+    setFormulaExpr("");
+    setFormulaResult(null);
+    setComponentModalOpen(true);
+  };
+
+  const openEditComponent = (component: PayComponent) => {
+    setEditingComponent(component);
+    setCode(component.code);
+    setName(component.name);
+    setCompType(component.type);
+    setCalcMethod(component.calculationMethod);
+    setIsTaxable(component.taxable);
+    setIsStatutory(component.statutory);
+    setDefaultPercentage(component.defaultPercentage == null ? "" : String(component.defaultPercentage));
+    setFormulaExpr(component.formulaDescription || "");
+    setFormulaResult(null);
+    setComponentModalOpen(true);
+  };
+
+  const handleTestFormula = async () => {
+    if (!formulaExpr.trim()) {
+      toast.error("Enter a formula to test.");
+      return;
+    }
+    setTestingFormula(true);
+    setFormulaResult(null);
+    try {
+      const result = await compensationApi.evaluatePayComponentFormula({ formula: formulaExpr.trim() });
+      setFormulaResult(result.computed_value);
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Unable to evaluate this formula."));
+    } finally {
+      setTestingFormula(false);
+    }
+  };
+
+  const handleSeedDefaultComponents = async () => {
+    setSeedingComponents(true);
+    try {
+      const seeded = await compensationApi.seedDefaultPayComponents();
+      setComponents(seeded);
+      toast.success(`${seeded.length} standard pay components loaded.`);
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Unable to seed default pay components."));
+    } finally {
+      setSeedingComponents(false);
+    }
+  };
+
+  const handleDeleteComponent = async () => {
+    if (!componentToDelete || deletingComponent) return;
+    setDeletingComponent(true);
+    try {
+      await compensationApi.deletePayComponent(componentToDelete.id);
+      toast.success(`${componentToDelete.code} deactivated.`);
+      setComponentToDelete(null);
+      void loadData();
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Unable to deactivate this pay component."));
+    } finally {
+      setDeletingComponent(false);
     }
   };
 
@@ -191,12 +299,18 @@ export default function SalaryStructurePage() {
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            onClick={() => setComponentModalOpen(true)}
+            onClick={openCreateComponent}
             className="h-8 gap-1.5 text-xs rounded-xl"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>New Pay Component</span>
           </Button>
+          {components.length === 0 ? (
+            <Button size="sm" variant="outline" onClick={() => void handleSeedDefaultComponents()} disabled={seedingComponents || loading} className="h-8 gap-1.5 text-xs rounded-xl">
+              <Layers className="h-3.5 w-3.5" />
+              <span>{seedingComponents ? "Seeding..." : "Seed Default Components"}</span>
+            </Button>
+          ) : null}
           <Button size="sm" variant="outline" onClick={() => setStructureModalOpen(true)} className="h-8 gap-1.5 text-xs rounded-xl">
             <Plus className="h-3.5 w-3.5" /> New Salary Structure
           </Button>
@@ -264,12 +378,13 @@ export default function SalaryStructurePage() {
                     <th className="px-4 py-3">Statutory</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Effective Date</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {components.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                      <td colSpan={9} className="px-4 py-12 text-center text-muted-foreground">
                         <Layers className="h-8 w-8 mx-auto mb-2 text-muted-foreground/60" />
                         <p className="font-semibold text-foreground text-sm">No Pay Components Found</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
@@ -304,6 +419,16 @@ export default function SalaryStructurePage() {
                           )}
                         </td>
                         <td className="px-4 py-3 text-muted-foreground">{c.effectiveDate ? formatDate(c.effectiveDate) : "—"}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-1.5">
+                            <Button variant="outline" size="sm" onClick={() => openEditComponent(c)} className="h-7 gap-1 px-2 text-[11px]">
+                              <Pencil className="h-3 w-3" /> Edit
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => setComponentToDelete(c)} className="h-7 gap-1 px-2 text-[11px] text-destructive hover:text-destructive">
+                              <Trash2 className="h-3 w-3" /> Deactivate
+                            </Button>
+                          </div>
+                        </td>
                       </tr>
                     ))
                   )}
@@ -372,7 +497,7 @@ export default function SalaryStructurePage() {
       <Dialog open={componentModalOpen} onOpenChange={setComponentModalOpen}>
         <DialogContent className="sm:max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="text-base font-semibold">Create Pay Component</DialogTitle>
+            <DialogTitle className="text-base font-semibold">{editingComponent ? "Edit Pay Component" : "Create Pay Component"}</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Define a new earning, deduction, or statutory contribution component for salary structures.
             </DialogDescription>
@@ -386,6 +511,7 @@ export default function SalaryStructurePage() {
                 placeholder="e.g. BASIC, HRA, SPECIAL_ALLOW"
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
+                disabled={Boolean(editingComponent)}
                 className="mt-1 h-8 rounded-lg text-xs font-mono"
               />
             </div>
@@ -424,6 +550,23 @@ export default function SalaryStructurePage() {
                 <option value="formula">Custom Rule Formula</option>
               </select>
             </div>
+            {calcMethod === "percentage_of_basic" || calcMethod === "percentage_of_ctc" ? (
+              <div>
+                <label className="font-semibold text-foreground">Default Percentage</label>
+                <Input type="number" min="0" step="0.01" value={defaultPercentage} onChange={(e) => setDefaultPercentage(e.target.value)} className="mt-1 h-8 rounded-lg text-xs" placeholder="e.g. 40" />
+              </div>
+            ) : null}
+            {calcMethod === "formula" ? (
+              <div className="space-y-2">
+                <label className="font-semibold text-foreground">Formula Expression *</label>
+                <Input value={formulaExpr} onChange={(e) => { setFormulaExpr(e.target.value); setFormulaResult(null); }} className="h-8 rounded-lg font-mono text-xs" placeholder="e.g. basic * 0.40" />
+                <Button type="button" variant="outline" size="sm" onClick={() => void handleTestFormula()} disabled={testingFormula || !formulaExpr.trim()} className="h-8 gap-1.5 text-xs">
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  {testingFormula ? "Testing..." : "Test Formula"}
+                </Button>
+                {formulaResult !== null ? <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">Preview result: {formulaResult.toLocaleString("en-IN")}</p> : null}
+              </div>
+            ) : null}
             <div className="flex items-center gap-4 pt-1">
               <label className="flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -450,7 +593,7 @@ export default function SalaryStructurePage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setComponentModalOpen(false)}
+              onClick={() => { setComponentModalOpen(false); setEditingComponent(null); }}
               className="rounded-xl text-xs"
             >
               Cancel
@@ -461,7 +604,23 @@ export default function SalaryStructurePage() {
               onClick={handleCreateComponent}
               className="rounded-xl text-xs"
             >
-              {creatingComponent ? "Creating..." : "Save Component"}
+              {creatingComponent ? (editingComponent ? "Saving..." : "Creating...") : (editingComponent ? "Save Changes" : "Save Component")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(componentToDelete)} onOpenChange={(open) => { if (!open && !deletingComponent) setComponentToDelete(null); }}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Deactivate Pay Component?</DialogTitle>
+            <DialogDescription>
+              {componentToDelete ? `${componentToDelete.code} — ${componentToDelete.name} will be deactivated and unavailable for new salary structures.` : "This pay component will be deactivated."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setComponentToDelete(null)} disabled={deletingComponent}>Cancel</Button>
+            <Button variant="destructive" onClick={() => void handleDeleteComponent()} disabled={deletingComponent}>
+              {deletingComponent ? "Deactivating..." : "Confirm Deactivation"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -31,7 +31,6 @@ import {
   AlertTriangle,
   Printer,
   Share2,
-  Sparkles,
   X,
   Loader2,
   AlertCircle,
@@ -678,7 +677,7 @@ export default function HolidaysPage() {
           { label: "Upcoming", value: stats.upcoming, trend: "Next 12 months", icon: CalendarDays, color: "text-indigo-500 bg-indigo-500/10" },
           { label: "Public Holidays", value: stats.public, trend: "National / Federal", icon: Globe, color: "text-emerald-500 bg-emerald-500/10" },
           { label: "Company Holidays", value: stats.company, trend: "Internal paid", icon: Building2, color: "text-purple-500 bg-purple-500/10" },
-          { label: "Optional / Floating", value: stats.optional, trend: "Discretionary", icon: Sparkles, color: "text-amber-500 bg-amber-500/10" },
+          { label: "Optional / Floating", value: stats.optional, trend: "Discretionary", icon: Calendar, color: "text-amber-500 bg-amber-500/10" },
         ].map((c, i) => {
           const IconComponent = c.icon;
           return (

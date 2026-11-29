@@ -28,7 +28,6 @@ import {
   Minus,
   RefreshCw,
   Calendar,
-  Sparkles,
   CheckCircle2,
   AlertCircle,
   Clock,

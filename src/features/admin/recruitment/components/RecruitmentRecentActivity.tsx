@@ -1,4 +1,3 @@
-import { Sparkles } from "lucide-react";
 import { CandidateAvatar, fmtDate } from "./Bits";
 import type { RecentActivityItem } from "../utils/dashboard";
 
@@ -14,7 +13,6 @@ export function RecruitmentRecentActivity({ items }: RecruitmentRecentActivityPr
           <div className="font-display text-sm font-semibold">Recent Activity</div>
           <div className="text-xs text-muted-foreground">Latest pipeline events</div>
         </div>
-        <Sparkles className="h-4 w-4 text-muted-foreground" />
       </div>
       <ul className="space-y-3">
         {items.map((item) => (

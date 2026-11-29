@@ -16,7 +16,6 @@ import {
   UserCheck,
   Mail,
   RotateCcw,
-  Sparkles,
   Eye,
 } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";

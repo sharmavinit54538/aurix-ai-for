@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, Sparkles, Building2, ArrowRight, ShieldCheck } from "lucide-react";
+import { Check, Building2, ArrowRight, ShieldCheck } from "lucide-react";
 import { calculatePlanEstimate, formatINR } from "../utils/pricingCalculator";
 import type { MergedPricingPlan, OfficialPlanId } from "../types/billingTypes";
 
@@ -58,7 +58,6 @@ export const PricingCard: React.FC<PricingCardProps> = ({
                 data-testid={`plan-badge-${plan.id}`}
                 className="inline-flex items-center gap-1 rounded-md bg-indigo-500/20 border border-indigo-400/40 px-2.5 py-0.5 text-xs font-semibold text-indigo-300 whitespace-nowrap"
               >
-                <Sparkles className="h-3 w-3 shrink-0 text-indigo-400" aria-hidden="true" />
                 <span>{plan.badge}</span>
               </span>
             )}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Sparkles, Bot, PlayCircle } from "lucide-react";
+import { Bot, PlayCircle } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AIInterviewResultsTab } from "./AIInterviewResultsTab";
 import { AIInterviewSimulatorPage } from "./AIInterviewSimulatorPage";
@@ -17,7 +17,7 @@ export function RecruitmentAIInterviewPage() {
               AI Interview Bot
             </h1>
             <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-              <Sparkles className="h-3 w-3" /> Automated Assessments
+              Automated Assessments
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">

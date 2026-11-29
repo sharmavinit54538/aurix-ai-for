@@ -4,7 +4,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Brain, Send, Sparkles, Loader2, Wrench, ChevronDown, ChevronRight,
+  Brain, Send, Loader2, Wrench, ChevronDown, ChevronRight,
   Briefcase, Video, User, Users, Gauge, AlertTriangle, Target, Banknote,
   ShieldCheck, BookOpen, Mail, FileText, BarChart3, Workflow, Library, Crown,
   CheckCircle2, Square, RotateCcw,
@@ -230,7 +230,6 @@ function BrainPage() {
               </Button>
             </div>
             <p className="mt-2 px-1 text-[11px] text-muted-foreground">
-              <Sparkles className="mr-1 inline h-3 w-3" />
               Actions that mutate data, send communication or affect compensation
               are returned as <em>Proposed actions</em> for human approval.
             </p>
@@ -266,7 +265,6 @@ function EmptyState({ agent, onPick }: { agent: AgentDef; onPick: (q: string) =>
             onClick={() => onPick(s)}
             className="rounded-xl border border-border bg-card/60 p-3 text-left text-xs text-foreground transition-all hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-glow"
           >
-            <Sparkles className="mb-1.5 h-3 w-3 text-muted-foreground" />
             <div className="leading-relaxed">{s}</div>
           </button>
         ))}

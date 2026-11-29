@@ -1,5 +1,5 @@
 import React from "react";
-import { Sparkles, ArrowRight, Zap, ShieldAlert, Cpu } from "lucide-react";
+import { ArrowRight, Zap, ShieldAlert, Cpu } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -22,7 +22,7 @@ export function CtoAiInsights({ insights }: CtoAiInsightsProps) {
       <div className="flex items-center justify-between border-b border-violet-500/20 pb-3">
         <div className="flex items-center gap-2">
           <span className="grid h-7 w-7 place-items-center rounded-lg bg-violet-500/20 text-violet-400 border border-violet-500/30">
-            <Sparkles className="h-4 w-4" />
+            <Cpu className="h-4 w-4" />
           </span>
           <div>
             <h3 className="font-display text-sm font-bold text-foreground">AI CTO Copilot Recommendations</h3>

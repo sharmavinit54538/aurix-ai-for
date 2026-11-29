@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
-import { Sparkles, KeyRound, Copy } from "lucide-react";
+import { KeyRound, Copy } from "lucide-react";
 import { useAurix } from "@/lib/aurix-store";
 import { toast } from "sonner";
 
@@ -31,12 +31,6 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
 
       <header className="px-6 py-6 sm:px-10">
         <Link to="/" className="inline-flex items-center gap-2">
-          <span
-            className="grid h-8 w-8 place-items-center rounded-lg text-brand-foreground shadow-glow"
-            style={{ background: "var(--gradient-brand)" }}
-          >
-            <Sparkles className="h-4 w-4" />
-          </span>
           <span className="font-display text-lg font-semibold tracking-tight">OFC360</span>
         </Link>
       </header>

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useMemo, useState } from "react";
 import {
-  ArrowRight, Brain, FileSearch, Lightbulb, ListOrdered, MessageSquare, Sparkles, Target, Wand2,
+  ArrowRight, Brain, FileSearch, Lightbulb, ListOrdered, MessageSquare, Target, Wand2,
 } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Button } from "@/components/ui/button";
@@ -75,7 +75,7 @@ export function RecruitmentAIPage() {
       <PageHeader
         title="Recruitment AI"
         description="AI-powered screening, ranking, and hiring recommendations."
-        actions={<Badge variant="outline" className="gap-1"><Sparkles className="h-3 w-3" />Beta</Badge>}
+        actions={<Badge variant="outline" className="gap-1">Beta</Badge>}
       />
 
       {/* Hero AI cards */}

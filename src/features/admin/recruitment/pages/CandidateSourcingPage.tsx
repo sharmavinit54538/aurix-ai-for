@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   Globe, Share2, Upload, FileSpreadsheet, Mail, MessageSquare, Phone,
-  Search, Plus, Sparkles, CheckCircle2, Clock, Send, Eye, Users,
+  Search, Plus, CheckCircle2, Clock, Send, Eye, Users,
   BarChart3, ArrowUpRight, Copy, Filter, AlertCircle
 } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";

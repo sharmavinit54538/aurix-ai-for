@@ -1,7 +1,6 @@
 import { statusBadgeClass } from "@/lib/status-styles";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import {
-  Sparkles,
   GitCompare,
   Check,
   X,
@@ -490,7 +489,6 @@ export function AIScreeningPage() {
         <div className="rounded-2xl border border-border bg-card p-4 lg:col-span-1 space-y-3">
           <div className="flex items-center justify-between">
             <span className="font-semibold text-sm">Active Requisition</span>
-            <Sparkles className="h-4 w-4 text-primary" />
           </div>
 
           {jobs.length === 0 ? (
@@ -555,7 +553,6 @@ export function AIScreeningPage() {
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-3.5 w-3.5" />
                   Run AI Screening
                 </>
               )}
@@ -726,7 +723,6 @@ export function AIScreeningPage() {
         </div>
       ) : jobCandidates.length === 0 && mergedCandidates.length === 0 ? (
         <div className="flex flex-col items-center justify-center p-12 text-center rounded-2xl border border-dashed border-border bg-card">
-          <Sparkles className="h-8 w-8 text-muted-foreground/30 mb-2" />
           <p className="text-sm font-medium text-muted-foreground">
             No candidates found for this job requisition
           </p>
@@ -736,7 +732,6 @@ export function AIScreeningPage() {
         </div>
       ) : filteredCandidates.length === 0 ? (
         <div className="flex flex-col items-center justify-center p-12 text-center rounded-2xl border border-dashed border-border bg-card">
-          <Sparkles className="h-8 w-8 text-muted-foreground/30 mb-2" />
           <p className="text-sm font-medium text-muted-foreground">No candidates in this tab</p>
           <p className="text-xs text-muted-foreground/60 mt-1">
             No candidates match the &quot;{activeTab}&quot; filter criteria for this requisition.
@@ -862,7 +857,6 @@ export function AIScreeningPage() {
                   {cand.isScreened && (cand.hiringRecommendation || cand.hrNotes) ? (
                     <div className="mt-3 rounded-xl bg-muted/40 p-2.5 text-[11px] text-muted-foreground leading-relaxed border border-border/60">
                       <span className="font-semibold text-foreground flex items-center gap-1 mb-1">
-                        <Sparkles className="h-3 w-3 text-primary" />
                         AI Rationale:
                       </span>
                       <p className="line-clamp-2">
@@ -1040,7 +1034,6 @@ export function AIScreeningPage() {
               {inspectCandidate.hiringRecommendation && (
                 <div>
                   <Label className="font-semibold text-foreground flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-primary" />
                     AI Hiring Recommendation
                   </Label>
                   <p className="mt-1 p-3 rounded-xl border border-border bg-card leading-relaxed text-foreground">

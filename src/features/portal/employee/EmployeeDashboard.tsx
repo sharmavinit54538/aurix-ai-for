@@ -16,7 +16,6 @@ import {
   FileText,
   Info,
   Package,
-  Sparkles,
   TrendingDown,
   TrendingUp,
   X,

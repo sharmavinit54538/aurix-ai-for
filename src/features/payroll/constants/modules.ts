@@ -40,7 +40,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Stamp,
   UserCheck,
   UserMinus,
@@ -364,7 +363,7 @@ export const PAYROLL_INTELLIGENCE_MODULES: PayrollModuleItem[] = [
     title: "Payroll Autopilot",
     description:
       "Automatically orchestrate payroll preparation, validation, approvals, payment processing and payslip generation.",
-    icon: Sparkles,
+    icon: Zap,
     to: "/dashboard/autopilot",
     color: "from-indigo-600/25 to-purple-600/25 text-indigo-400 border-indigo-500/30",
     badge: "Autopilot",

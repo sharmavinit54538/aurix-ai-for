@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   Video, Mic, Camera, Play, CheckCircle2, AlertTriangle,
-  Sparkles, ShieldCheck, Clock, Award, ChevronRight, ShieldAlert
+  ShieldCheck, Clock, Award, ChevronRight, ShieldAlert
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -187,7 +187,6 @@ export function AIInterviewSimulatorPage() {
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="rounded-2xl border border-border bg-card/60 p-6 backdrop-blur-xl space-y-4">
             <div className="flex items-center gap-2 font-display text-lg font-bold">
-              <Sparkles className="h-5 w-5 text-indigo-500" />
               Configure AI Interview Session
             </div>
 

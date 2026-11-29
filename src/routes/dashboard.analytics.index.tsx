@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
 import {
   BarChart3,
-  Sparkles,
+  TrendingUp,
   Brain,
   UserCheck,
 } from "lucide-react";
@@ -30,7 +30,7 @@ const ALL_ANALYTICS_MODULES: ModuleItem[] = [
     title: "AI Predictive Insights",
     description:
       "Predictive attrition analytics, team sentiment monitoring, burnout risk alerts, and salary benchmarks.",
-    icon: Sparkles,
+    icon: TrendingUp,
     to: "/dashboard/analytics/ai-insights",
     color: "from-purple-500/20 to-pink-500/20 text-purple-400 border-purple-500/30",
   },

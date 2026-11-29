@@ -6,7 +6,6 @@ import {
   Download,
   Filter,
   Search,
-  Sparkles,
   Star,
   Tag,
   Trash2,
@@ -292,7 +291,6 @@ export function TalentPoolPage() {
         <div className="rounded-2xl border border-border bg-card/60 p-3.5 backdrop-blur-xl">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-medium">ATS Evaluated</span>
-            <Sparkles className="h-4 w-4 text-primary" />
           </div>
           <div className="mt-1 font-display text-2xl font-bold">{evaluatedCount}</div>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -513,7 +511,6 @@ export function TalentPoolPage() {
               </Button>
             )}
             <Badge variant="outline" className="shrink-0">
-              <Sparkles className="mr-1 h-3 w-3 text-amber-500" />
               Live Match
             </Badge>
           </div>

@@ -108,7 +108,6 @@ export function ResetPasswordPage() {
               type={show ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
               disabled={loading}
             />
             <button
@@ -128,7 +127,6 @@ export function ResetPasswordPage() {
             type={show ? "text" : "password"}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
             disabled={loading}
           />
         </div>

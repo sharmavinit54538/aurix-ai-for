@@ -6,7 +6,7 @@ import {
   Fingerprint, HelpCircle, History, Laptop, LogIn, LogOut,
   MapPin, MessageSquare, Monitor, Play, RefreshCw, Send,
   ShieldCheck, Timer, BarChart3, Wifi, X, Zap,
-  CameraOff, Video, User, ScanFace, Sparkles, ShieldAlert, Upload,
+  CameraOff, Video, User, ScanFace, ShieldAlert, Upload,
 } from "lucide-react";
 import { toast as sonnerToast } from "sonner";
 import { useAurix } from "@/lib/aurix-store";
@@ -1514,7 +1514,7 @@ function CheckInPage() {
 
                   <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
                     <div className="flex items-center gap-1.5 text-muted-foreground">
-                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      <ScanFace className="h-3.5 w-3.5 text-primary" />
                       <span>Live Liveness Check</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -1815,7 +1815,7 @@ function CheckInPage() {
         <DialogContent className="max-w-md p-6 sm:rounded-2xl border-border bg-card" closeClassName="top-5 right-5">
           <DialogHeader className="pr-10">
             <div className="flex items-center gap-2 text-primary font-semibold text-xs tracking-wider uppercase">
-              <Sparkles className="h-3.5 w-3.5" /> Biometric Registration
+              <ScanFace className="h-3.5 w-3.5" /> Biometric Registration
             </div>
             <DialogTitle className="font-display text-lg font-bold">Face Registration Required</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">

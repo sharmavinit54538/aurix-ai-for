@@ -603,6 +603,42 @@ export const payrollApi = {
     return unwrapPayload(res);
   },
 
+  /** POST /api/v2/payroll/runs/{runId}/submit-for-approval (PROCESSED -> PENDING_APPROVAL). */
+  submitPayrollForApproval: async (runId: string) => {
+    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/submit-for-approval`, {}, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
+    invalidatePayrollDashboardCache();
+    return unwrapPayload(res);
+  },
+
+  /** POST /api/v2/payroll/runs/{runId}/send-back. */
+  sendBackPayroll: async (runId: string, payload: { reason: string; comments?: string }) => {
+    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/send-back`, payload, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
+    invalidatePayrollDashboardCache();
+    return unwrapPayload(res);
+  },
+
+  /** POST /api/v2/payroll/runs/{runId}/lock (APPROVED -> LOCKED). */
+  lockPayrollRun: async (runId: string, payload?: { notes?: string; lock?: boolean }) => {
+    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/lock`, payload ?? { lock: true }, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
+    invalidatePayrollDashboardCache();
+    return unwrapPayload(res);
+  },
+
+  /** POST /api/v2/payroll/runs/{runId}/mark-paid (LOCKED -> PAID). */
+  markPayrollRunPaid: async (runId: string) => {
+    const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/mark-paid`, {}, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
+    invalidatePayrollDashboardCache();
+    return unwrapPayload(res);
+  },
+
   /**
    * Verified in OpenAPI: `GET /api/v2/payroll/runs/{runId}/review`
    */
@@ -613,7 +649,7 @@ export const payrollApi = {
       runId: String(pickFirst(d.runId, d.run_id, runId)),
       periodId: toNullableString(pickFirst(d.periodId, d.period_id)) ?? undefined,
       periodName: toNullableString(pickFirst(d.periodName, d.period_name)) ?? undefined,
-      status: String(pickFirst(d.status, "Unknown")),
+      status: String(pickFirst(d.status, d.summary?.status, d.summary?.run_status, "Unknown")),
       lastUpdatedAt: toNullableString(pickFirst(d.lastUpdatedAt, d.last_updated_at)),
       summary: normalizeSummary(d),
       validation: d.validation ?? null,

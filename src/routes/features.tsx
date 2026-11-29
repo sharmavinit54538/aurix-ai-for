@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { Section, SectionHeader } from "@/components/site/Section";
 import { CTA } from "@/components/site/CTA";
-import { Sparkles, Users, ShieldCheck, BarChart3, Lock, MessageSquare } from "lucide-react";
+import { Zap, Users, ShieldCheck, BarChart3, Lock, MessageSquare } from "lucide-react";
 
 export const Route = createFileRoute("/features")({
   head: () => ({ meta: [{ title: "Features — OFC360" }] }),
@@ -10,7 +10,7 @@ export const Route = createFileRoute("/features")({
 });
 
 const FEATURES = [
-  { icon: Sparkles, title: "AI-First HR Operations", desc: "Automate screening, policy Q&A, and workforce analytics with built-in AI agents." },
+  { icon: Zap, title: "AI-First HR Operations", desc: "Automate screening, policy Q&A, and workforce analytics with built-in AI agents." },
   { icon: Users, title: "Unified Workforce Hub", desc: "Manage employees, org hierarchies, attendance, shifts, and leaves in one place." },
   { icon: BarChart3, title: "Enterprise Payroll", desc: "End-to-end payroll processing, statutory compliance, and automated payslip distribution." },
   { icon: MessageSquare, title: "Threaded Discussions", desc: "Discuss in context with integrated Connect channels, voice, and video meetings." },

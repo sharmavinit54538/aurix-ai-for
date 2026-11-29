@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { 
   ArrowLeft, Briefcase, Building, MapPin, DollarSign, Users, 
-  Calendar, Tag, Sparkles, Wand2, Maximize2, Minimize2, 
+  Calendar, Tag, Wand2, Maximize2, Minimize2, 
   ShieldCheck, Smile, Send, Plus, X, AlertCircle, 
   Check, Copy, Eye, Edit3, Loader2, Clock, Globe,
   HelpCircle, Trash2, Layers, CheckCircle2, ChevronRight
@@ -702,11 +702,7 @@ export function NewJobPage() {
                   onClick={() => void handleAiAutofillRole()}
                   className="h-7 rounded-lg text-xs gap-1.5 border-primary/30 text-primary hover:bg-primary/10"
                 >
-                  {isAutofilling ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3 w-3" />
-                  )}
+                  {isAutofilling && <Loader2 className="h-3 w-3 animate-spin" />}
                   {isAutofilling ? "Autofilling..." : "AI Autofill Role"}
                 </Button>
                 <span className="text-xs text-muted-foreground">* Required fields</span>
@@ -1248,7 +1244,6 @@ export function NewJobPage() {
                     </>
                   ) : (
                     <>
-                      <Sparkles className="h-3.5 w-3.5 mr-1.5" />
                       Generate with AI
                     </>
                   )}
@@ -1330,9 +1325,6 @@ export function NewJobPage() {
           <div className="rounded-2xl border border-border bg-card/65 p-5 backdrop-blur-xl shadow-lg relative overflow-hidden space-y-4 before:absolute before:top-0 before:left-0 before:right-0 before:h-[2px] before:bg-gradient-to-r before:from-violet-500 before:via-primary before:to-fuchsia-500">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <div className="p-1 rounded-lg bg-primary/10 text-primary">
-                  <Sparkles className="h-4 w-4" />
-                </div>
                 OFC360 Copilot
               </h3>
               <Badge variant="outline" className="text-[10px] text-primary border-primary/30 bg-primary/5">

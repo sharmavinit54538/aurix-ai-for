@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import Papa from "papaparse";
 import { z } from "zod";
 import {
-  ArrowLeft, ArrowRight, Building2, CheckCircle2, ChevronLeft, Pencil,
-  Plus, Sparkles, Trash2, Upload, UserCog, UserPlus, Users, Loader2, Stamp,
+  ArrowLeft, ArrowRight, Building2, CheckCircle2, ChevronLeft, Clock, Pencil,
+  Plus, Trash2, Upload, UserCog, UserPlus, Users, Loader2, Stamp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -429,7 +429,7 @@ export function OnboardingPage() {
           <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ background: "var(--gradient-hero)" }} />
           <div className="max-w-md w-full rounded-2xl border border-border bg-card/70 p-8 text-center shadow-elegant backdrop-blur-xl">
             <div className={`mx-auto mb-6 grid h-12 w-12 place-items-center rounded-xl ${tokenAlreadyCompleted ? "bg-emerald-500/10 text-emerald-500" : "bg-destructive/10 text-destructive"}`}>
-              {tokenAlreadyCompleted ? <CheckCircle2 className="h-6 w-6" /> : <Sparkles className="h-6 w-6" />}
+              {tokenAlreadyCompleted ? <CheckCircle2 className="h-6 w-6" /> : <Clock className="h-6 w-6" />}
             </div>
             <h2 className="font-display text-xl font-semibold tracking-tight text-foreground">
               {tokenAlreadyCompleted ? "Onboarding Already Completed" : "Invitation Expired"}
@@ -546,9 +546,6 @@ export function OnboardingPage() {
           <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ background: "var(--gradient-hero)" }} />
           <header className="flex items-center justify-between px-6 py-5 sm:px-10">
             <Link to="/dashboard" className="inline-flex items-center gap-2">
-              <span className="grid h-8 w-8 place-items-center rounded-lg text-brand-foreground shadow-glow" style={{ background: "var(--gradient-brand)" }}>
-                <Sparkles className="h-4 w-4" />
-              </span>
               <span className="font-display text-lg font-semibold tracking-tight">OFC360</span>
             </Link>
             <span className="text-xs text-muted-foreground">Account Setup</span>
@@ -558,7 +555,7 @@ export function OnboardingPage() {
             <div className="rounded-2xl border bg-card/70 p-6 shadow-elegant backdrop-blur-xl sm:p-8" style={{ borderColor: "var(--glass-border)" }}>
               <div className="mb-6 flex items-start gap-4">
                 <div className="grid h-11 w-11 place-items-center rounded-xl text-brand-foreground shadow-glow" style={{ background: "var(--gradient-brand)" }}>
-                  <Sparkles className="h-5 w-5" />
+                  <Building2 className="h-5 w-5" />
                 </div>
                 <div>
                   <h2 className="font-display text-xl font-semibold tracking-tight">Complete Your Account Setup</h2>
@@ -687,9 +684,6 @@ export function OnboardingPage() {
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={{ background: "var(--gradient-hero)" }} />
       <header className="flex items-center justify-between px-6 py-5 sm:px-10">
         <Link to="/dashboard" className="inline-flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-lg text-brand-foreground shadow-glow" style={{ background: "var(--gradient-brand)" }}>
-            <Sparkles className="h-4 w-4" />
-          </span>
           <span className="font-display text-lg font-semibold tracking-tight">OFC360</span>
         </Link>
         <span className="text-xs text-muted-foreground">Step {Math.min(step + 1, 5)} of 5</span>

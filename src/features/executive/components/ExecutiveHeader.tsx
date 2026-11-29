@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Download,
   Printer,
-  Sparkles,
   ShieldCheck,
   Crown,
   Code2,

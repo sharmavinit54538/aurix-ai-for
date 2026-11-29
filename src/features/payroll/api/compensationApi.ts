@@ -42,8 +42,32 @@ export interface CreatePayComponentPayload {
   statutory: boolean;
   calculationMethod: CalculationMethod;
   defaultPercentage?: number;
+  formulaExpr?: string;
   description?: string;
   effectiveDate: string;
+}
+
+export interface UpdatePayComponentPayload {
+  name?: string;
+  type?: ComponentType;
+  taxable?: boolean;
+  statutory?: boolean;
+  calculation_method?: CalculationMethod;
+  default_percentage?: number | null;
+  formula_expr?: string | null;
+  description?: string;
+  is_active?: boolean;
+}
+
+export interface EvaluatePayComponentFormulaPayload {
+  formula: string;
+  sample_context?: Record<string, number>;
+}
+
+export interface EvaluatePayComponentFormulaResult {
+  formula: string;
+  computed_value: number;
+  context: Record<string, number>;
 }
 
 export interface CreateSalaryStructurePayload {
@@ -245,7 +269,7 @@ function normalizePayComponent(raw: unknown, idx = 0): PayComponent {
     calculationMethod: (
       pickStr(r, "calculationMethod", "calculation_method") || "flat"
     ).toLowerCase() as CalculationMethod,
-    formulaDescription: pickStr(r, "formulaDescription", "formula_description", "formula"),
+    formulaDescription: pickStr(r, "formulaDescription", "formula_description", "formulaExpr", "formula_expr", "formula"),
     defaultPercentage: defaultPct ?? undefined,
     isActive: typeof rawActive === "boolean" ? rawActive : true,
     effectiveDate: pickStr(r, "effectiveDate", "effective_date", "effectiveFrom", "effective_from") || "",
@@ -931,6 +955,57 @@ export const compensationApi = {
       },
     });
     return normalizePayComponent(unwrapEnvelope<unknown>(res.data));
+  },
+
+  async updatePayComponent(
+    id: string,
+    payload: UpdatePayComponentPayload
+  ): Promise<PayComponent> {
+    const res = await apiInstance.put(`/api/v2/payroll/pay-components/${id}`, payload, {
+      headers: {
+        "Idempotency-Key": generateIdempotencyKey(),
+        ...NO_STORE_HEADERS,
+      },
+    });
+    return normalizePayComponent(unwrapEnvelope<unknown>(res.data));
+  },
+
+  async deletePayComponent(id: string): Promise<unknown> {
+    const res = await apiInstance.delete(`/api/v2/payroll/pay-components/${id}`, {
+      headers: {
+        "Idempotency-Key": generateIdempotencyKey(),
+        ...NO_STORE_HEADERS,
+      },
+    });
+    return unwrapEnvelope<unknown>(res.data);
+  },
+
+  async evaluatePayComponentFormula(
+    payload: EvaluatePayComponentFormulaPayload
+  ): Promise<EvaluatePayComponentFormulaResult> {
+    const res = await apiInstance.post(
+      "/api/v2/payroll/pay-components/evaluate-formula",
+      payload,
+      { headers: NO_STORE_HEADERS }
+    );
+    return unwrapEnvelope<EvaluatePayComponentFormulaResult>(res.data);
+  },
+
+  async seedDefaultPayComponents(): Promise<PayComponent[]> {
+    const res = await apiInstance.post(
+      "/api/v2/payroll/pay-components/seed-defaults",
+      {},
+      {
+        headers: {
+          "Idempotency-Key": generateIdempotencyKey(),
+          ...NO_STORE_HEADERS,
+        },
+      }
+    );
+    const unwrapped = unwrapEnvelope<unknown>(res.data);
+    return Array.isArray(unwrapped)
+      ? unwrapped.map((item, idx) => normalizePayComponent(item, idx))
+      : [];
   },
 
   // ── Salary Structure Templates ────────────────────────────────────

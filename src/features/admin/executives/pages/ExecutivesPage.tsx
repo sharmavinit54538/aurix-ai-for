@@ -12,7 +12,6 @@ import {
   UserCheck,
   Mail,
   RotateCcw,
-  Sparkles,
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
@@ -330,7 +329,7 @@ const result = await dispatch(
           <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             <span>C-Suite Chiefs</span>
             <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400">
-              <Sparkles className="h-4 w-4" />
+              <Crown className="h-4 w-4" />
             </div>
           </div>
           <h3 className="font-display text-2xl font-bold mt-2 text-purple-400">{cLevelCount}</h3>

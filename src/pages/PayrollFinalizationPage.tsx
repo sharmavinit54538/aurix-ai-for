@@ -165,6 +165,8 @@ export function PayrollFinalizationPage() {
   const [finalizeModalOpen, setFinalizeModalOpen] = useState<boolean>(false);
   const [finalizationNotes, setFinalizationNotes] = useState<string>("");
   const [isFinalizing, setIsFinalizing] = useState<boolean>(false);
+  const [markPaidModalOpen, setMarkPaidModalOpen] = useState(false);
+  const [isMarkingPaid, setIsMarkingPaid] = useState(false);
 
   // Fetch Finalization Data from real backend
   const fetchFinalization = useCallback(
@@ -221,12 +223,12 @@ export function PayrollFinalizationPage() {
 
     try {
       setIsFinalizing(true);
-      const res = await payrollApi.finalizePayroll(runId, {
+      const res = await payrollApi.lockPayrollRun(runId, {
         notes: finalizationNotes.trim() || undefined,
         lock: true,
       });
 
-      toast.success(res.message || "Payroll run finalized and locked successfully.");
+      toast.success(res?.message || "Payroll run locked successfully.");
       setFinalizeModalOpen(false);
       setFinalizationNotes("");
 
@@ -236,7 +238,7 @@ export function PayrollFinalizationPage() {
       const msg =
         err?.response?.data?.message ||
         err?.message ||
-        "Failed to finalize payroll run.";
+        "Failed to lock payroll run.";
       toast.error(msg);
     } finally {
       setIsFinalizing(false);
@@ -259,6 +261,7 @@ export function PayrollFinalizationPage() {
     Boolean(finalizationData?.isLocked) ||
     statusLower === "locked" ||
     isFinalized;
+  const isPaid = statusLower === "paid";
 
   const isProcessing = statusLower === "processing";
 
@@ -275,9 +278,31 @@ export function PayrollFinalizationPage() {
     isApproved &&
     !hasBlockingErrors &&
     !isProcessing &&
-    !isFinalized;
+    !isFinalized &&
+    !isLocked;
 
   const canFinalizeNow = canFinalizePayroll && isEligibleForFinalization;
+  const canMarkPaidNow = canFinalizePayroll && statusLower === "locked" && !isPaid;
+
+  const handleConfirmMarkPaid = async () => {
+    if (!runId || isMarkingPaid || !canMarkPaidNow) return;
+    try {
+      setIsMarkingPaid(true);
+      const result = await payrollApi.markPayrollRunPaid(runId);
+      toast.success(result?.message || "Payroll run marked as paid.");
+      setMarkPaidModalOpen(false);
+      await fetchFinalization(false);
+    } catch (error: unknown) {
+      const message =
+        (error as { response?: { data?: { detail?: string; message?: string } } })?.response?.data?.detail ||
+        (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (error as Error)?.message ||
+        "Failed to mark payroll run as paid.";
+      toast.error(message);
+    } finally {
+      setIsMarkingPaid(false);
+    }
+  };
 
   const statusTone = getFinalizationStatusTone(finalizationData?.status, isFinalized, isLocked);
 
@@ -929,8 +954,15 @@ export function PayrollFinalizationPage() {
 
                     >
                       <Lock className="h-3.5 w-3.5" />
-                      <span>Execute Finalization & Lock</span>
+                      <span>Lock Payroll Run</span>
                     </Button>
+
+                    {statusLower === "locked" && !isPaid ? (
+                      <Button variant="default" size="sm" onClick={() => setMarkPaidModalOpen(true)} disabled={!canMarkPaidNow || isMarkingPaid} className="w-full gap-2 text-xs font-semibold">
+                        <Banknote className="h-3.5 w-3.5" />
+                        <span>Mark Run as Paid</span>
+                      </Button>
+                    ) : null}
 
                     {!isApproved ? (
                       <Button
@@ -973,10 +1005,10 @@ export function PayrollFinalizationPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 font-display text-base text-foreground">
               <Lock className="h-4 w-4 text-primary" />
-              Confirm Payroll Finalization
+              Confirm Payroll Lock
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Permanently finalize and lock payroll run{" "}
+              Lock payroll run{" "}
               <strong className="font-mono text-foreground">{runId}</strong>.
             </DialogDescription>
           </DialogHeader>
@@ -1006,7 +1038,7 @@ export function PayrollFinalizationPage() {
             <Alert className="border-destructive/20 bg-destructive/10 text-destructive py-2">
               <Lock className="h-3.5 w-3.5 text-destructive shrink-0" />
               <AlertDescription className="text-[11px] leading-relaxed ml-1">
-                <strong>Irreversible Operation:</strong> After finalization, this payroll run will
+                <strong>Irreversible Operation:</strong> After locking, this payroll run will
                 be locked against recalculation or adjustments.
                 <br />
                 <strong>Note:</strong> Payment disbursement is not performed by this action.
@@ -1016,10 +1048,10 @@ export function PayrollFinalizationPage() {
             {/* Optional Notes */}
             <div className="space-y-1.5 pt-1">
               <label className="font-medium text-foreground text-xs">
-                Finalization Notes / Audit Reference (Optional)
+              Lock Notes / Audit Reference (Optional)
               </label>
               <Textarea
-                placeholder="Enter any audit reference, board sign-off number, or finalization notes..."
+                placeholder="Enter a lock note or audit reference..."
                 value={finalizationNotes}
                 onChange={(e) => setFinalizationNotes(e.target.value)}
                 rows={3}
@@ -1050,7 +1082,26 @@ export function PayrollFinalizationPage() {
               ) : (
                 <Lock className="h-3.5 w-3.5" />
               )}
-              <span>{isFinalizing ? "Finalizing..." : "Confirm & Finalize"}</span>
+              <span>{isFinalizing ? "Locking..." : "Confirm & Lock"}</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={markPaidModalOpen} onOpenChange={(open) => { if (!isMarkingPaid) setMarkPaidModalOpen(open); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 font-display text-base">
+              <Banknote className="h-4 w-4 text-emerald-500" /> Confirm Run Payment
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Mark run <strong className="font-mono text-foreground">{runId}</strong> as paid? This records the backend payroll lifecycle transition from LOCKED to PAID.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMarkPaidModalOpen(false)} disabled={isMarkingPaid}>Cancel</Button>
+            <Button onClick={() => void handleConfirmMarkPaid()} disabled={!canMarkPaidNow || isMarkingPaid}>
+              {isMarkingPaid ? <RefreshCw className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Banknote className="mr-2 h-3.5 w-3.5" />}
+              {isMarkingPaid ? "Updating..." : "Confirm Paid"}
             </Button>
           </DialogFooter>
         </DialogContent>

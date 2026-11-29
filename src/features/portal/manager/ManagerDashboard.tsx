@@ -17,7 +17,6 @@ import {
   FileText,
   MapPin,
   Package,
-  Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
@@ -943,7 +942,6 @@ function AIInsights() {
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-primary" />
                     <span className="text-xs font-semibold text-foreground">{insight.category}</span>
                   </div>
                   <Badge variant="outline" className={`text-[10px] capitalize border ${LEVEL_BADGE[insight.level]}`}>

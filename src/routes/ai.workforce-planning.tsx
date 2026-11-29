@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  Target, UserPlus, Building2, Activity, TrendingUp, Sparkles, RefreshCw, ArrowRight,
+  Target, UserPlus, Building2, Activity, TrendingUp, RefreshCw, ArrowRight,
 } from "lucide-react";
 import { AIModulePage, type AIChart, type AIKpi, type AIFeature, type AIRow } from "@/components/aurix/AIModule";
 import { Button } from "@/components/ui/button";
@@ -314,7 +314,7 @@ function Page() {
     {
       title: "Workforce Optimization",
       description: "AI suggests internal mobility, redeployments, and department allocations.",
-      icon: Sparkles,
+      icon: Target,
       metric: `${serverReqs.length} Requisitions`,
       tone: "info",
     },
@@ -371,7 +371,6 @@ function Page() {
                 onClick={handleRunForecast}
                 disabled={forecasting}
               >
-                <Sparkles className={`h-3.5 w-3.5 ${forecasting ? "animate-spin" : ""}`} />
                 {forecasting ? "Forecasting..." : "Run AI Forecast"}
               </Button>
               <Button asChild size="sm" className="h-8 text-xs gap-1.5">

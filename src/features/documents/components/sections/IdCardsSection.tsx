@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   CheckCircle2,
   Calendar,
-  Sparkles,
   Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -250,7 +249,7 @@ AUTHENTICATION: Verified Digital ID
                 onClick={handleGenerateCard}
                 className="w-full h-10 gap-2 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold cursor-pointer shadow-md mt-2"
               >
-                <Sparkles className="h-4 w-4" />
+                <CreditCard className="h-4 w-4" />
                 Issue Official ID Card
               </Button>
             </CardContent>

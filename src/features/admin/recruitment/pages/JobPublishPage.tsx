@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import {
-  CheckCircle2, ChevronRight, Globe, Lock, Mail, ShieldAlert, Sparkles,
+  CheckCircle2, ChevronRight, Globe, Lock, Mail, ShieldAlert,
   AlertCircle
 } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";

@@ -5,7 +5,6 @@ import {
   Mail,
   Plus,
   ShieldAlert,
-  Sparkles,
   Trash2,
   UserCheck,
   Zap,
@@ -274,7 +273,6 @@ export function RecruitmentAutomationPage() {
                     disabled
                     title="Blocked by backend: test-run endpoint unavailable"
                   >
-                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                     Test Rule (Unavailable)
                   </Button>
                 </div>

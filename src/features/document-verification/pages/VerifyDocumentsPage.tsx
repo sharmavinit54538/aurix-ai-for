@@ -9,10 +9,8 @@ import {
   HelpCircle,
   Loader2,
   Lock,
-  LogOut,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -30,7 +28,7 @@ import {
 } from "@/features/document-verification/config";
 import { useDocumentVerification } from "@/hooks/useDocumentVerification";
 import { useAurix } from "@/lib/aurix-store";
-import { logout, useAuthReady, isLogoutInProgress } from "@/lib/auth-bootstrap";
+import { logout, useAuthReady } from "@/lib/auth-bootstrap";
 import { getDefaultDashboardPath, getSafeRedirectUrl } from "@/lib/role-routing";
 import { normalizeRole } from "@/lib/roles";
 import {
@@ -214,43 +212,6 @@ export function VerifyDocumentsPage() {
         className="pointer-events-none absolute -left-32 top-1/4 -z-10 h-96 w-96 rounded-full opacity-25 blur-3xl"
         style={{ background: "var(--gradient-brand)" }}
       />
-
-      {/* Top Header */}
-      <header className="flex items-center justify-between border-b border-border/60 bg-background/70 px-6 py-4 backdrop-blur-xl sm:px-10">
-        <div className="inline-flex items-center gap-2.5">
-          <span
-            className="grid h-8 w-8 place-items-center rounded-lg text-brand-foreground shadow-glow"
-            style={{ background: "var(--gradient-brand)" }}
-          >
-            <Sparkles className="h-4 w-4" />
-          </span>
-          <span className="font-display text-lg font-semibold tracking-tight">OFC360</span>
-          <Badge variant="outline" className="ml-1 hidden sm:inline-flex text-[11px]">
-            Employee Verification
-          </Badge>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="hidden text-xs text-muted-foreground sm:inline">
-            Signed in as <strong className="font-medium text-foreground">{employeeName}</strong>
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void logout({ redirect: true })}
-            disabled={isLogoutInProgress()}
-            className={`gap-1.5 text-xs ${isLogoutInProgress() ? "text-muted-foreground/50 hover:text-muted-foreground/50 cursor-not-allowed" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            {isLogoutInProgress() ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <LogOut className="h-3.5 w-3.5" />
-            )}
-            {isLogoutInProgress() ? "Signing out…" : "Sign out"}
-          </Button>
-        </div>
-      </header>
 
       {/* Main Content */}
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">

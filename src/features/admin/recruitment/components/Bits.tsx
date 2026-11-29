@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Briefcase, MapPin, Users, Clock, Star, Sparkles } from "lucide-react";
+import { Briefcase, MapPin, Users, Clock, Star } from "lucide-react";
 import type { Candidate, Job, Stage } from "@/features/admin/recruitment/types";
 import { STAGE_LABEL } from "@/features/admin/recruitment/types";
 import { Badge } from "@/components/ui/badge";
@@ -161,7 +161,7 @@ export function KanbanCard({
         {c.skills.slice(0, 2).map((s) => <Badge key={s} variant="outline" className="text-[9px]">{s}</Badge>)}
       </div>
       <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1"><Sparkles className="h-3 w-3" /> {c.jobMatch != null ? `${c.jobMatch}% match` : "—"}</span>
+        <span className="inline-flex items-center gap-1">{c.jobMatch != null ? `${c.jobMatch}% match` : "—"}</span>
         <span className="inline-flex items-center gap-1"><Star className="h-3 w-3" /> {c.atsScore ?? "—"}</span>
       </div>
     </div>

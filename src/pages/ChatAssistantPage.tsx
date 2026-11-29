@@ -5,7 +5,6 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
   MessageSquare,
   Send,
-  Sparkles,
   FileText,
   CalendarClock,
   AlertCircle,
@@ -1419,7 +1418,7 @@ export default function ChatAssistantPage() {
                     {m.suggestions && m.suggestions.length > 0 && (
                       <div className="mt-3 pt-2 border-t border-border/40">
                         <div className="text-[10px] font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
-                          <Sparkles className="h-3 w-3 text-indigo-400" /> Suggested queries:
+                          Suggested queries:
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {m.suggestions.map((sug, sIdx) => (

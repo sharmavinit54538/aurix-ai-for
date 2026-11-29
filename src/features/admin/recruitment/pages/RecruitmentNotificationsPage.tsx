@@ -5,7 +5,6 @@ import {
   CheckCheck,
   Briefcase,
   ExternalLink,
-  Sparkles,
   Inbox,
   AlertTriangle,
 } from "lucide-react";
