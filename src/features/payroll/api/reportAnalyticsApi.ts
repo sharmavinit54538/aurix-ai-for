@@ -10,6 +10,7 @@
  */
 
 import apiInstance from "@/api/apiInstance";
+import { getErrorMessage } from "@/api/utils";
 import { payrollApi } from "@/services/payrollApi";
 import { departmentsApi } from "@/services/departmentsApi";
 import { designationsApi } from "@/services/designationsApi";
@@ -494,7 +495,10 @@ export const reportAnalyticsApi = {
         primaryKpiValue: "—",
         recordCount: null,
         sourceStatus: "unavailable",
-        sourceError: `GET /api/v2/payroll/reports/${reportKey} pending backend data`,
+        sourceError: getErrorMessage(
+          err,
+          `Unable to load ${route.title.toLowerCase()} report (HTTP ${status}).`
+        ),
       };
     }
   },

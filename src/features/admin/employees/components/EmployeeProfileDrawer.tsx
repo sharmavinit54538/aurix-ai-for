@@ -37,7 +37,6 @@ import {
   DollarSign,
   Download,
   Link2,
-  Sparkles,
   Layers,
   HeartPulse,
 } from "lucide-react";
@@ -374,7 +373,7 @@ export function EmployeeProfileDrawer({
                   <span>{activeEmployee.fullName}</span>
                   {isSyncing && (
                     <span className="flex items-center gap-1 text-[10px] font-normal text-muted-foreground animate-pulse">
-                      <Sparkles className="h-3 w-3 text-brand" /> Syncing
+                      Syncing
                     </span>
                   )}
                 </SheetTitle>

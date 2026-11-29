@@ -20,7 +20,6 @@ import {
   Copy,
   Check,
   Edit3,
-  Sparkles,
   Cake,
   Medal,
   History,
@@ -633,7 +632,7 @@ export function ItAdminDetailPage({
 
                   {isSyncing && (
                     <span className="flex items-center gap-1 text-[11px] text-muted-foreground animate-pulse">
-                      <Sparkles className="h-3 w-3 text-cyan-400" /> Syncing Live Data
+                      Syncing Live Data
                     </span>
                   )}
                 </div>

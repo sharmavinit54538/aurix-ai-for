@@ -12,7 +12,6 @@ import {
   ChevronRight,
   MapPin,
   Briefcase,
-  Sparkles,
   Network,
   ExternalLink,
   User,

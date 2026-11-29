@@ -15,7 +15,6 @@ import {
   UserCheck,
   Laptop,
   Ticket,
-  Sparkles,
   ExternalLink,
   ArrowUpRight,
 } from "lucide-react";
@@ -132,7 +131,7 @@ export function HelpSlider({ open, onOpenChange }: HelpSliderProps) {
               <SheetTitle className="text-base font-bold text-foreground flex items-center gap-2">
                 Help & Support
                 <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-400 border border-indigo-500/20">
-                  <Sparkles className="h-3 w-3" /> Quick Hub
+                  Quick Hub
                 </span>
               </SheetTitle>
               <SheetDescription className="text-xs text-muted-foreground mt-0.5">

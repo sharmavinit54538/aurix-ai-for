@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Sparkles, Twitter, Github, Linkedin } from "lucide-react";
+import { Twitter, Github, Linkedin } from "lucide-react";
 
 const cols = [
   {
@@ -35,9 +35,6 @@ export function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-10">
           <div className="col-span-2">
             <Link to="/" className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-gradient-brand grid place-items-center">
-                <Sparkles className="h-4 w-4 text-brand-foreground" />
-              </div>
               <span className="font-display text-xl font-bold">OFC360</span>
             </Link>
             <p className="mt-4 text-sm text-muted-foreground max-w-xs">

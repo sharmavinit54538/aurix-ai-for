@@ -10,7 +10,6 @@ import {
   MapPin,
   X,
   AlertTriangle,
-  Sparkles,
   GitBranch,
   LayoutGrid,
   ListFilter,
@@ -901,7 +900,6 @@ function HealthMetricsPanel({ metrics }: { metrics: import("@/store/employeeHier
       {issues.length > 0 && (
         <div className="rounded-xl border border-brand/20 bg-brand/5 p-3 backdrop-blur-md space-y-2">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-brand">
-            <Sparkles className="h-3.5 w-3.5" />
             Organizational Health Insights
           </div>
           {issues.map((issue, idx) => (

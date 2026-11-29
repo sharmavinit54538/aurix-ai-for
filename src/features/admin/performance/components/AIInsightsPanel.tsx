@@ -3,7 +3,6 @@ import type { PerformanceReview, Goal } from "../types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
-  Sparkles,
   Trophy,
   AlertTriangle,
   UserCheck,
@@ -102,9 +101,6 @@ export function AIInsightsPanel({ reviews, goals }: AIInsightsPanelProps) {
   return (
     <div className="rounded-2xl border border-border/80 bg-card/40 p-5 shadow-sm space-y-4 backdrop-blur-xl">
       <div className="flex items-center gap-2">
-        <div className="h-7 w-7 rounded-lg bg-brand/10 text-brand flex items-center justify-center flex-shrink-0 animate-pulse">
-          <Sparkles className="h-4 w-4" />
-        </div>
         <div>
           <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
             AI Talent Performance Insights

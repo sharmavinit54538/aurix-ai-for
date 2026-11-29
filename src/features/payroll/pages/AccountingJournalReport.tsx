@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { getErrorMessage } from "@/api/utils";
 import { formatCount, formatPaise } from "@/lib/format";
 import { getHttpStatus, reportAnalyticsApi } from "../api/reportAnalyticsApi";
 import {
@@ -92,11 +93,9 @@ export default function AccountingJournalReport() {
       const status = getHttpStatus(err);
       if (status === 404 || status === 501) {
         setBackendUnavailable(true);
-        setError("Accounting journal endpoint pending backend deployment");
-      } else if (status === 403) {
-        setError("You do not have permission to view accounting journal entries");
+        setError(getErrorMessage(err, `Accounting journal request failed (${status}).`));
       } else {
-        setError("Unable to Load Accounting Journal");
+        setError(getErrorMessage(err, "Unable to load accounting journal entries."));
       }
       setJournal(null);
     } finally {

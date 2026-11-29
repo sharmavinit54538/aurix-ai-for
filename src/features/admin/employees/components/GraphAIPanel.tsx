@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Sparkles,
   Send,
   X,
   Brain,
@@ -221,7 +220,6 @@ export function GraphAIPanel({
         <div ref={scrollRef} className="flex-1 overflow-auto p-3 space-y-3 min-h-[200px]">
           {messages.length === 0 && (
             <div className="text-center py-4 space-y-3">
-              <Sparkles className="h-8 w-8 mx-auto text-brand/50" />
               <p className="text-[11px] text-muted-foreground">
                 Ask questions about your organizational structure. I analyze only real data — never inventing relationships.
               </p>
@@ -256,7 +254,6 @@ export function GraphAIPanel({
               >
                 {msg.role === "assistant" && (
                   <div className="flex items-center gap-1 text-[9px] text-brand font-semibold mb-1">
-                    <Sparkles className="h-2.5 w-2.5" />
                     AI Analysis
                   </div>
                 )}

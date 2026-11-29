@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  Sparkles,
   Shield,
   Crown,
   Laptop,
@@ -137,7 +136,7 @@ export const OrgChartNodeCard = React.memo(function OrgChartNodeCard({
                 className="grid h-5 w-5 place-items-center rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30"
                 title={isOverloadedManager ? "AI Alert: Overloaded Manager" : "AI Alert: Unassigned Manager"}
               >
-                <Sparkles className="h-3 w-3 animate-pulse" />
+                <AlertCircle className="h-3 w-3 animate-pulse" />
               </span>
             )}
             <span className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">

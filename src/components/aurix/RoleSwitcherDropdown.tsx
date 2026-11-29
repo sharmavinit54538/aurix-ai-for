@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { ChevronDown, Check, UserCog, ShieldCheck, Briefcase, User, Sparkles, Laptop } from "lucide-react";
+import { ChevronDown, Check, UserCog, ShieldCheck, Briefcase, User, Crown, Laptop } from "lucide-react";
 import { AVAILABLE_ROLES, type Role } from "@/lib/aurix-store";
 
 interface RoleSwitcherDropdownProps {
@@ -13,7 +13,7 @@ const ROLE_ICONS: Record<Role, any> = {
   employee: User,
   manager: UserCog,
   it_admin: Laptop,
-  executive: Sparkles,
+  executive: Crown,
   recruiter: Briefcase,
 };
 
