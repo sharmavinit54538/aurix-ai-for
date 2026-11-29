@@ -7,7 +7,6 @@ import {
   FileWarning,
   HelpCircle,
   Loader2,
-  LogOut,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -25,7 +24,7 @@ import {
 } from "@/features/document-verification/config";
 import { useDocumentVerification } from "@/hooks/useDocumentVerification";
 import { useAurix } from "@/lib/aurix-store";
-import { logout, useAuthReady, isLogoutInProgress } from "@/lib/auth-bootstrap";
+import { logout, useAuthReady } from "@/lib/auth-bootstrap";
 import { getSafeRedirectUrl } from "@/lib/role-routing";
 import type {
   DocumentItemVerificationStatus,
@@ -268,37 +267,6 @@ export function VerifyDocumentsCallbackPage() {
         className="pointer-events-none absolute inset-0 -z-10"
         style={{ background: "var(--gradient-hero)" }}
       />
-
-      {/* Top Header */}
-      <header className="flex items-center justify-between border-b border-border/60 bg-background/70 px-6 py-4 backdrop-blur-xl sm:px-10">
-        <div className="inline-flex items-center gap-2.5">
-          <span className="font-display text-lg font-semibold tracking-tight">OFC360</span>
-          <Badge variant="outline" className="ml-1 hidden sm:inline-flex text-[11px]">
-            Employee Verification
-          </Badge>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <span className="hidden text-xs text-muted-foreground sm:inline">
-            Signed in as <strong className="font-medium text-foreground">{employeeName}</strong>
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void logout({ redirect: true })}
-            disabled={isLogoutInProgress()}
-            className={`gap-1.5 text-xs ${isLogoutInProgress() ? "text-muted-foreground/50 hover:text-muted-foreground/50 cursor-not-allowed" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            {isLogoutInProgress() ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <LogOut className="h-3.5 w-3.5" />
-            )}
-            {isLogoutInProgress() ? "Signing out…" : "Sign out"}
-          </Button>
-        </div>
-      </header>
 
       <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
         {/* 3-Step Progress Indicator */}
