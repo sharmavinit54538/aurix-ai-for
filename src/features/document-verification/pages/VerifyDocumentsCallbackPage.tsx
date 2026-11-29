@@ -24,7 +24,7 @@ import {
 } from "@/features/document-verification/config";
 import { useDocumentVerification } from "@/hooks/useDocumentVerification";
 import { useAurix } from "@/lib/aurix-store";
-import { logout, useAuthReady } from "@/lib/auth-bootstrap";
+import { useAuthReady } from "@/lib/auth-bootstrap";
 import { getSafeRedirectUrl } from "@/lib/role-routing";
 import type {
   DocumentItemVerificationStatus,

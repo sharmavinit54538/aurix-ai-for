@@ -20,6 +20,7 @@ import {
   isDigiLockerVerificationEnabled,
 } from "@/services/documentVerificationApi";
 import { syncVerifiedStatusToStore } from "@/hooks/useDocumentVerification";
+import { isDocumentVerificationDevBypassEnabled } from "@/features/document-verification/devBypass";
 import { toast } from "sonner";
 
 const schema = z.object({
@@ -100,7 +101,11 @@ export function LoginPage() {
         const redirectParam = params.get("redirect") || params.get("callbackUrl");
         const destination = getSafeRedirectUrl(redirectParam, user);
 
-        if (isDigiLockerVerificationEnabled() && normalizeRole(user.role) === "employee") {
+        if (
+          !isDocumentVerificationDevBypassEnabled() &&
+          isDigiLockerVerificationEnabled() &&
+          normalizeRole(user.role) === "employee"
+        ) {
           const explicitStatus =
             user.documentVerificationStatus || user.document_verification_status;
           const explicitVerifiedBool =
@@ -119,7 +124,7 @@ export function LoginPage() {
             return;
           }
 
-          if (explicitStatus && explicitStatus !== "VERIFIED") {
+          if (explicitStatus) {
             syncVerifiedStatusToStore(explicitStatus);
             navigate({
               to: "/verify-documents" as any,
@@ -306,3 +311,5 @@ export function LoginPage() {
     </AuthShell>
   );
 }
+
+export default LoginPage;

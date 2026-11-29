@@ -109,7 +109,7 @@ export function VerifyDocumentsPage() {
       return;
     }
 
-    // Feature flag disabled or non-employee role -> go straight to dashboard
+    // Keep the original production/feature-flag access behavior.
     if (!featureEnabled || userRole !== "employee") {
       navigate({ to: getDefaultDashboardPath(ws.user) as any, replace: true });
       return;

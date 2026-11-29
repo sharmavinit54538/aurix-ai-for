@@ -35,8 +35,6 @@ import {
   YAxis,
 } from "recharts";
 import { useAurix } from "@/lib/aurix-store";
-import { PageHeader } from "@/components/aurix/DashboardShell";
-import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import type { EmpKpi } from "./types";
@@ -976,24 +974,8 @@ function EmployeeNotifications() {
 }
 
 export function EmployeeDashboard() {
-  const ws = useAurix();
-  const firstName = ws.user?.fullName?.split(" ")[0] ?? "there";
-  const companyName = ws.company?.name ?? "OFC360";
-
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={`Welcome, ${firstName}`}
-        description={`${companyName} employee portal — manage daily attendance, leaves, and payslips.`}
-        actions={
-          <Button asChild size="sm">
-            <Link to={"/dashboard/attendance" as any}>
-              <Clock className="h-4 w-4" />
-              Attendance &amp; Check In
-            </Link>
-          </Button>
-        }
-      />
       <QuickActionBar />
       <EmployeeKpiCards />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -5,6 +5,7 @@ import { syncVerifiedStatusToStore } from "@/hooks/useDocumentVerification";
 import { useAurix } from "@/lib/aurix-store";
 import { useAuthReady } from "@/lib/auth-bootstrap";
 import { useCurrentRole } from "@/lib/use-current-role";
+import { isDocumentVerificationDevBypassEnabled } from "../devBypass";
 import {
   documentVerificationApi,
   isDigiLockerVerificationEnabled,
@@ -33,6 +34,7 @@ export function DocumentVerificationGuard({ children }: DocumentVerificationGuar
   const location = useRouterState({ select: (s) => s.location });
 
   const featureEnabled = isDigiLockerVerificationEnabled();
+  const developmentBypass = isDocumentVerificationDevBypassEnabled();
   const isEmployeeRole = currentRole === "employee" || ws.user?.role === "employee";
   const isAlreadyVerified =
     ws.user?.documentVerificationStatus === "VERIFIED" || ws.user?.documentsVerified === true;
@@ -44,7 +46,7 @@ export function DocumentVerificationGuard({ children }: DocumentVerificationGuar
   useEffect(() => {
     if (!authReady || ws.isRestoring) return;
 
-    if (!featureEnabled || !ws.user || !isEmployeeRole || isAlreadyVerified) {
+    if (developmentBypass || !featureEnabled || !ws.user || !isEmployeeRole || isAlreadyVerified) {
       setChecking(false);
       return;
     }
@@ -108,6 +110,7 @@ export function DocumentVerificationGuard({ children }: DocumentVerificationGuar
     };
   }, [
     authReady,
+    developmentBypass,
     ws.isRestoring,
     ws.user,
     featureEnabled,
@@ -118,7 +121,7 @@ export function DocumentVerificationGuard({ children }: DocumentVerificationGuar
     navigate,
   ]);
 
-  if (!featureEnabled || !isEmployeeRole || isAlreadyVerified) {
+  if (developmentBypass || !featureEnabled || !isEmployeeRole || isAlreadyVerified) {
     return <>{children}</>;
   }
 

@@ -66,6 +66,18 @@ const SYSTEM_ROLES = [
   { label: "IT Admin", value: "it_admin" },
 ] as const;
 
+const DEFAULT_DEPARTMENTS = [
+  "Engineering",
+  "Human Resources",
+  "Sales & Marketing",
+  "Finance",
+  "Operations",
+  "Product",
+  "Management",
+] as const;
+
+const CUSTOM_DEPARTMENT_VALUE = "__custom_department__";
+
 interface EmployeeFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -89,9 +101,15 @@ export function EmployeeFormDialog({
 
   // State for dynamic options
   const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
-  const [designations, setDesignations] = useState<Array<{ id: string; name: string }>>([]);
+  const [designations, setDesignations] = useState<
+    Array<{ id: string; name: string; departmentName?: string }>
+  >([]);
   const [shifts, setShifts] = useState<Array<{ id: string; name: string }>>([]);
-  const loadedOptionsRef = useRef(false);
+  const loadedRef = useRef({
+    departments: false,
+    designations: false,
+    shifts: false,
+  });
   const managers = useMemo(
     () =>
       existingEmployees
@@ -105,42 +123,78 @@ export function EmployeeFormDialog({
     [existingEmployees],
   );
   const [loadingOptions, setLoadingOptions] = useState(false);
+  const [customDepartmentMode, setCustomDepartmentMode] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<"firstName" | "officialEmail" | "personalEmail", string>>
   >({});
 
   useEffect(() => {
     setFieldErrors({});
+    setCustomDepartmentMode(false);
   }, [open, draft?.id]);
 
-  // Fetch dynamic options only when the dialog opens (and avoid refetching when existingEmployees updates)
+  // Fetch dynamic options when dialog opens, retrying any resource not yet loaded with data
   useEffect(() => {
-    if (!open || loadedOptionsRef.current) return;
+    if (!open) {
+      setLoadingOptions(false);
+      return;
+    }
+
+    const needDepts = !loadedRef.current.departments;
+    const needDesigs = !loadedRef.current.designations;
+    const needShifts = !loadedRef.current.shifts;
+
+    if (!needDepts && !needDesigs && !needShifts) {
+      setLoadingOptions(false);
+      return;
+    }
+
     let mounted = true;
     setLoadingOptions(true);
 
     const fetchOptions = async () => {
       try {
         const [deptsRes, desigsRes, shiftsRes] = await Promise.allSettled([
-          departmentsApi.getDepartments({ limit: 100 }),
-          designationsApi.getDesignations({ limit: 100 }),
-          shiftsApi.getShifts({ limit: 100 }),
+          needDepts ? departmentsApi.getDepartments({ limit: 100 }) : Promise.resolve(null),
+          needDesigs ? designationsApi.getDesignations({ limit: 100 }) : Promise.resolve(null),
+          needShifts ? shiftsApi.getShifts({ limit: 100 }) : Promise.resolve(null),
         ]);
 
         if (!mounted) return;
 
-        if (deptsRes.status === "fulfilled") {
-          setDepartments(deptsRes.value.items.map((d) => ({ id: d.id, name: d.name })));
+        if (deptsRes.status === "fulfilled" && deptsRes.value) {
+          const validDepts = deptsRes.value.items
+            .map((d) => ({ id: d.id, name: d.name?.trim() || "" }))
+            .filter((d) => d.name.length > 0);
+          setDepartments(validDepts);
+          if (validDepts.length > 0) {
+            loadedRef.current.departments = true;
+          }
         }
-        if (desigsRes.status === "fulfilled") {
-          setDesignations(desigsRes.value.items.map((d) => ({ id: d.id, name: d.name })));
+        if (desigsRes.status === "fulfilled" && desigsRes.value) {
+          const validDesigs = desigsRes.value.items
+            .map((d) => ({
+              id: d.id,
+              name: d.name?.trim() || "",
+              departmentName: d.department_name?.trim() || undefined,
+            }))
+            .filter((d) => d.name.length > 0);
+          setDesignations(validDesigs);
+          if (validDesigs.length > 0) {
+            loadedRef.current.designations = true;
+          }
         }
-        if (shiftsRes.status === "fulfilled") {
-          setShifts(shiftsRes.value.items.map((s) => ({ id: s.id, name: s.name })));
+        if (shiftsRes.status === "fulfilled" && shiftsRes.value) {
+          const validShifts = shiftsRes.value.items
+            .map((s) => ({ id: s.id, name: s.name?.trim() || "" }))
+            .filter((s) => s.name.length > 0);
+          setShifts(validShifts);
+          if (validShifts.length > 0) {
+            loadedRef.current.shifts = true;
+          }
         }
-        loadedOptionsRef.current = true;
       } catch {
-        // Ignore errors, fallback to empty arrays
+        // Ignore errors, fallback lists remain available
       } finally {
         if (mounted) setLoadingOptions(false);
       }
@@ -149,18 +203,40 @@ export function EmployeeFormDialog({
     fetchOptions();
     return () => {
       mounted = false;
+      setLoadingOptions(false);
     };
   }, [open]);
 
-  // Build department list with fallback for current draft value
+  // Build deduplicated department list from API, designations, existing employees, draft, and defaults fallback
   const departmentList = useMemo(() => {
-    const list = new Set<string>();
-    departments.forEach((d) => list.add(d.name));
-    if (draft?.department && !list.has(draft.department)) {
-      list.add(draft.department);
+    const byLower = new Map<string, string>();
+    const addDept = (raw?: string) => {
+      const cleaned = raw?.trim();
+      if (!cleaned) return;
+      const key = cleaned.toLowerCase();
+      if (!byLower.has(key)) {
+        byLower.set(key, cleaned);
+      }
+    };
+
+    departments.forEach((d) => addDept(d.name));
+    designations.forEach((d) => addDept(d.departmentName));
+    existingEmployees.forEach((emp) => addDept(emp.department));
+    addDept(draft?.department);
+
+    if (byLower.size === 0 && !loadingOptions) {
+      DEFAULT_DEPARTMENTS.forEach((d) => addDept(d));
     }
-    return Array.from(list);
-  }, [departments, draft?.department]);
+
+    return Array.from(byLower.values());
+  }, [departments, designations, existingEmployees, draft?.department, loadingOptions]);
+
+  const resolvedDepartmentValue = useMemo(() => {
+    const raw = draft?.department?.trim();
+    if (!raw) return "";
+    const match = departmentList.find((dept) => dept.toLowerCase() === raw.toLowerCase());
+    return match ?? raw;
+  }, [draft?.department, departmentList]);
 
   // Build managers list with fallback for current draft value
   const managerOptions = useMemo(() => {
@@ -239,6 +315,10 @@ export function EmployeeFormDialog({
 
   // Handle department change
   const handleDepartmentChange = (val: string) => {
+    if (val === CUSTOM_DEPARTMENT_VALUE) {
+      setCustomDepartmentMode(true);
+      return;
+    }
     onDraftChange({ ...draft, department: val });
   };
 
@@ -456,22 +536,46 @@ export function EmployeeFormDialog({
               </FormField>
 
               <FormField label="Department *" htmlFor="emp-department">
-                <Select
-                  value={draft.department || ""}
-                  onValueChange={handleDepartmentChange}
-                  disabled={loadingOptions}
-                >
-                  <SelectTrigger id="emp-department">
-                    <SelectValue placeholder={loadingOptions ? "Loading..." : "Select department"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {departmentList.map((dept) => (
-                      <SelectItem key={dept} value={dept}>
-                        {dept}
+                {customDepartmentMode ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="emp-department"
+                      placeholder="Enter department name"
+                      value={draft.department || ""}
+                      onChange={(e) =>
+                        onDraftChange({ ...draft, department: e.target.value })
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCustomDepartmentMode(false)}
+                    >
+                      List
+                    </Button>
+                  </div>
+                ) : (
+                  <Select
+                    value={resolvedDepartmentValue}
+                    onValueChange={handleDepartmentChange}
+                    disabled={loadingOptions}
+                  >
+                    <SelectTrigger id="emp-department">
+                      <SelectValue placeholder={loadingOptions ? "Loading..." : "Select department"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {departmentList.map((dept) => (
+                        <SelectItem key={dept} value={dept}>
+                          {dept}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={CUSTOM_DEPARTMENT_VALUE}>
+                        Other (Enter custom)...
                       </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                    </SelectContent>
+                  </Select>
+                )}
                 {loadingOptions && <p className="text-xs text-muted-foreground">Loading departments...</p>}
               </FormField>
 

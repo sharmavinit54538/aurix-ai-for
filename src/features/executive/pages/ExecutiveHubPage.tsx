@@ -10,7 +10,6 @@ import {
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
-import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Badge } from "@/components/ui/badge";
 import { useAurix } from "@/lib/aurix-store";
 import type { ExecutiveRole } from "../types/executiveTypes";
@@ -81,11 +80,6 @@ export function ExecutiveHubPage() {
 
   return (
     <div className="space-y-6 text-left">
-      <PageHeader
-        title="Executive Command Center"
-        description="Role-specific operational views across strategy, finance, engineering, and workforce."
-      />
-
       {/* 6 Executive Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {EXECUTIVE_CARDS.map((card) => {
