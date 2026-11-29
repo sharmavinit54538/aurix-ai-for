@@ -12,14 +12,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Download,
   ExternalLink,
   Layers,
   Plus,
   RefreshCw,
   Search,
   ShieldAlert,
-  Trash2,
   X,
 } from "lucide-react";
 import { GlassCard, StatCard } from "@/components/hrms/Shared";
@@ -63,7 +61,6 @@ import type {
   PaymentBatchItem,
   PaymentBatchStatus,
   PaymentDashboardSummary,
-  PaymentMode,
   PaymentReconciliation,
 } from "../types/payment";
 import { toast } from "sonner";
@@ -89,38 +86,38 @@ function getBatchStatusBadge(status?: PaymentBatchStatus | string) {
   const norm = (status || "").toLowerCase();
   switch (norm) {
     case "draft":
-      return <Badge className="bg-slate-500/15 text-slate-600 dark:text-slate-400 border-slate-500/30">Draft</Badge>;
+      return <Badge className="whitespace-nowrap bg-slate-500/15 text-slate-600 dark:text-slate-400 border-slate-500/30">Draft</Badge>;
     case "validating":
-      return <Badge className="bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30">Validating</Badge>;
+      return <Badge className="whitespace-nowrap bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30">Validating</Badge>;
     case "validated":
-      return <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">Validated</Badge>;
+      return <Badge className="whitespace-nowrap bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">Validated</Badge>;
     case "pending_approval":
-      return <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">Pending Approval</Badge>;
+      return <Badge className="whitespace-nowrap bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30">Pending Approval</Badge>;
     case "approved":
-      return <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">Approved</Badge>;
+      return <Badge className="whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">Approved</Badge>;
     case "file_generated":
-      return <Badge className="bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30">Bank File Ready</Badge>;
+      return <Badge className="whitespace-nowrap bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30">Bank File Ready</Badge>;
     case "submitted":
-      return <Badge className="bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30">Submitted to Bank</Badge>;
+      return <Badge className="whitespace-nowrap bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30">Submitted to Bank</Badge>;
     case "processing":
-      return <Badge className="bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30">Bank Processing</Badge>;
+      return <Badge className="whitespace-nowrap bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30">Bank Processing</Badge>;
     case "partial":
-      return <Badge className="bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30">Partial</Badge>;
+      return <Badge className="whitespace-nowrap bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30">Partial</Badge>;
     case "paid":
-      return <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">Paid</Badge>;
+      return <Badge className="whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30">Paid</Badge>;
     case "reconciled":
     case "closed":
-      return <Badge className="bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30">Reconciled</Badge>;
+      return <Badge className="whitespace-nowrap bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30">Reconciled</Badge>;
     case "validation_failed":
-      return <Badge variant="destructive">Validation Failed</Badge>;
+      return <Badge variant="destructive" className="whitespace-nowrap">Validation Failed</Badge>;
     case "rejected":
-      return <Badge variant="destructive">Rejected</Badge>;
+      return <Badge variant="destructive" className="whitespace-nowrap">Rejected</Badge>;
     case "failed":
-      return <Badge variant="destructive">Failed</Badge>;
+      return <Badge variant="destructive" className="whitespace-nowrap">Failed</Badge>;
     case "cancelled":
-      return <Badge variant="outline" className="text-muted-foreground">Cancelled</Badge>;
+      return <Badge variant="outline" className="whitespace-nowrap text-muted-foreground">Cancelled</Badge>;
     default:
-      return <Badge variant="outline">{norm ? norm.replace(/_/g, " ") : "Unknown"}</Badge>;
+      return <Badge variant="outline" className="whitespace-nowrap">{norm ? norm.replace(/_/g, " ") : "Unknown"}</Badge>;
   }
 }
 
@@ -174,7 +171,7 @@ export default function PaymentBatchListPage() {
   const [batches, setBatches] = useState<PaymentBatch[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
-  const [limit] = useState(20);
+  const [limit, setLimit] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
 
   const [searchInput, setSearchInput] = useState("");
@@ -635,12 +632,15 @@ export default function PaymentBatchListPage() {
     }
   };
 
-  const hasActiveFilters =
-    Boolean(searchInput.trim()) || statusFilter !== "all" || paymentModeFilter !== "all";
+  const activeFilterCount =
+    (searchInput.trim() ? 1 : 0) +
+    (statusFilter !== "all" ? 1 : 0) +
+    (paymentModeFilter !== "all" ? 1 : 0);
+  const hasActiveFilters = activeFilterCount > 0;
 
   if (isSuperAdmin) {
     return (
-      <div className="space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+      <div className="w-full max-w-none min-w-0 space-y-4">
         <Alert variant="destructive" className="rounded-2xl">
           <ShieldAlert className="h-4 w-4" />
           <AlertTitle className="font-semibold">Tenant Payroll Access Restricted</AlertTitle>
@@ -657,18 +657,44 @@ export default function PaymentBatchListPage() {
   const currentUserId = aurixStore.user?.id;
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
-      {/* ── Top Actions Bar ────────────────────────────────────────── */}
-      <div className="flex items-center justify-end gap-2">
-        <Button
-          size="sm"
-          onClick={handleOpenNewBatchModal}
-          className="h-8 gap-1.5 text-xs"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>New Batch from Run</span>
-        </Button>
-      </div>
+    <div
+      data-testid="payroll-payments-page"
+      className="w-full max-w-none min-w-0 space-y-4 sm:space-y-5"
+    >
+      {/* ── Page Header ─────────────────────────────────────────────── */}
+      <header className="flex flex-col gap-3 border-b border-border/70 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
+            Payroll Payments
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Manage payroll payment batches, bank submissions and reconciliation.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void refreshAll()}
+            disabled={loading || summaryLoading}
+            className="h-9 gap-1.5 rounded-xl px-3 text-xs"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading || summaryLoading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleOpenNewBatchModal}
+            className="h-9 gap-1.5 rounded-xl px-3.5 text-xs font-medium"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New Batch from Run</span>
+          </Button>
+        </div>
+      </header>
 
       {backendUnavailable && (
         <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200 rounded-2xl text-xs">
@@ -684,13 +710,13 @@ export default function PaymentBatchListPage() {
         <Alert variant="destructive" className="rounded-2xl text-xs">
           <AlertCircle className="h-4 w-4" />
           <AlertTitle className="text-xs font-semibold">Failed to load payment batches</AlertTitle>
-          <AlertDescription className="text-xs flex items-center justify-between">
+          <AlertDescription className="text-xs flex items-center justify-between gap-2">
             <span>{loadError}</span>
             <Button
               size="sm"
               variant="outline"
               onClick={() => void refreshAll()}
-              className="h-7 text-xs rounded-xl"
+              className="h-7 text-xs rounded-xl shrink-0"
             >
               Retry
             </Button>
@@ -699,7 +725,7 @@ export default function PaymentBatchListPage() {
       )}
 
       {/* ── Summary Stat Cards (Backend-calculated across ALL company batches) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid w-full min-w-0 grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4 xl:gap-4">
         <StatCard
           label="Total Batches"
           value={summary ? formatCount(summary.totalBatches) : summaryLoading ? "Loading..." : "—"}
@@ -738,151 +764,239 @@ export default function PaymentBatchListPage() {
         />
       </div>
 
-      {/* ── Search and Filter Controls ──────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              id="batch-search-input"
-              type="search"
-              placeholder="Search batch, period, month, ref..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  setDebouncedSearch(searchInput.trim());
+      {/* ── Search & Filter Toolbar ─────────────────────────────────── */}
+      <section
+        aria-label="Search and filter payment batches"
+        className="w-full min-w-0 space-y-2.5 rounded-xl border border-border/80 bg-card/60 p-3 shadow-xs"
+      >
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-1 min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[240px] lg:max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="batch-search-input"
+                type="search"
+                aria-label="Search payment batches"
+                placeholder="Search batch number, payroll period, month, ref..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    setDebouncedSearch(searchInput.trim());
+                    setPage(1);
+                  }
+                }}
+                className="h-9 w-full rounded-xl pl-8 pr-8 text-xs"
+              />
+              {searchInput ? (
+                <button
+                  type="button"
+                  aria-label="Clear search query"
+                  onClick={() => {
+                    setSearchInput("");
+                    setDebouncedSearch("");
+                    setPage(1);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <select
+                aria-label="Filter by payment mode"
+                value={paymentModeFilter}
+                onChange={(e) => {
+                  setPaymentModeFilter(e.target.value);
                   setPage(1);
-                }
-              }}
-              className="pl-8 h-9 rounded-xl text-xs"
-            />
+                }}
+                className="h-9 w-full sm:w-auto sm:min-w-[136px] rounded-xl border border-input bg-background px-3 text-xs text-foreground"
+              >
+                {PAYMENT_MODE_FILTERS.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {mode === "all" ? "All Modes" : mode}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Sort payment batches"
+                value={`${sortBy}:${sortDir}`}
+                onChange={(e) => {
+                  const [nextSortBy, nextSortDir] = e.target.value.split(":");
+                  setSortBy(nextSortBy || "created_at");
+                  setSortDir(nextSortDir === "asc" ? "asc" : "desc");
+                  setPage(1);
+                }}
+                className="h-9 w-full sm:w-auto sm:min-w-[164px] rounded-xl border border-input bg-background px-3 text-xs text-foreground"
+              >
+                <option value="created_at:desc">Sort: Newest First</option>
+                <option value="created_at:asc">Sort: Oldest First</option>
+                <option value="payable_amount:desc">Sort: Highest Amount</option>
+                <option value="payable_amount:asc">Sort: Lowest Amount</option>
+                <option value="employee_count:desc">Sort: Most Employees</option>
+                <option value="batch_number:asc">Sort: Batch Number (A–Z)</option>
+              </select>
+
+              <select
+                aria-label="Filter by payment status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="col-span-2 h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground sm:hidden"
+              >
+                {STATUS_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    Status: {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <select
-            aria-label="Filter by payment mode"
-            value={paymentModeFilter}
-            onChange={(e) => {
-              setPaymentModeFilter(e.target.value);
-              setPage(1);
-            }}
-            className="h-9 rounded-xl border border-input bg-background px-3 text-xs text-foreground"
-          >
-            {PAYMENT_MODE_FILTERS.map((mode) => (
-              <option key={mode} value={mode}>
-                {mode === "all" ? "All Modes" : mode}
-              </option>
-            ))}
-          </select>
-
-          {hasActiveFilters && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={handleClearFilters}
-              className="h-8 gap-1 text-xs rounded-xl text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" />
-              <span>Clear</span>
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end shrink-0">
+            {hasActiveFilters ? (
+              <div className="flex items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className="h-7 rounded-lg border-primary/30 bg-primary/10 px-2.5 text-[11px] font-medium text-primary"
+                >
+                  {activeFilterCount} filter{activeFilterCount === 1 ? "" : "s"} active
+                </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleClearFilters}
+                  className="h-8 gap-1 rounded-xl px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Reset</span>
+                </Button>
+              </div>
+            ) : (
+              <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+                {loading
+                  ? "Updating batches..."
+                  : `${formatCount(totalCount)} total batch${totalCount === 1 ? "" : "es"}`}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 w-full lg:w-auto overflow-x-auto scrollbar-none pb-1 lg:pb-0">
-          {STATUS_FILTER_OPTIONS.map((opt) => (
-            <Button
-              key={opt.value}
-              size="sm"
-              variant={statusFilter === opt.value ? "default" : "outline"}
-              onClick={() => {
-                setStatusFilter(opt.value);
-                setPage(1);
-              }}
-              className="rounded-xl text-xs h-8 shrink-0"
-            >
-              {opt.label}
-            </Button>
-          ))}
+        {/* Status Filter Pills — wrap on >=640px, horizontal touch-scroll on <640px; never clipped */}
+        <div
+          role="group"
+          aria-label="Filter by payment status chips"
+          className="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0 pt-0.5"
+        >
+          {STATUS_FILTER_OPTIONS.map((opt) => {
+            const isSelected = statusFilter === opt.value;
+            return (
+              <Button
+                key={opt.value}
+                type="button"
+                size="sm"
+                aria-pressed={isSelected}
+                variant={isSelected ? "default" : "outline"}
+                onClick={() => {
+                  setStatusFilter(opt.value);
+                  setPage(1);
+                }}
+                className={`h-7 sm:h-8 shrink-0 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  isSelected
+                    ? "shadow-xs"
+                    : "border-border/70 bg-background/70 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </Button>
+            );
+          })}
         </div>
-      </div>
+      </section>
 
       {/* ── Batches Table ───────────────────────────────────────────── */}
-      <GlassCard className="overflow-hidden p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+      <GlassCard className="w-full min-w-0 overflow-hidden p-0">
+        <div className="w-full min-w-0 overflow-x-auto">
+          <table className="w-full min-w-[780px] border-collapse text-left text-xs">
             <thead className="bg-muted/40 text-muted-foreground border-b border-border/70 uppercase tracking-wider text-[11px] font-semibold">
               <tr>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort("batch_number")}
-                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
                   >
                     <span>Batch Number</span>
                     {renderSortIcon("batch_number")}
                   </button>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort("payroll_period")}
-                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
                   >
                     <span>Payroll Period</span>
                     {renderSortIcon("payroll_period")}
                   </button>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort("payment_mode")}
-                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
                   >
                     <span>Payment Mode</span>
                     {renderSortIcon("payment_mode")}
                   </button>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort("employee_count")}
-                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
                   >
                     <span>Employees</span>
                     {renderSortIcon("employee_count")}
                   </button>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3 text-right whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort("payable_amount")}
-                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                    className="inline-flex w-full items-center justify-end gap-1 hover:text-foreground transition-colors cursor-pointer"
                   >
                     <span>Payable Amount</span>
                     {renderSortIcon("payable_amount")}
                   </button>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort("status")}
-                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
                   >
                     <span>Status</span>
                     {renderSortIcon("status")}
                   </button>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleToggleSort("created_at")}
-                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
                   >
                     <span>Created Date</span>
                     {renderSortIcon("created_at")}
                   </button>
                 </th>
-                <th className="px-4 py-3.5 text-right w-[84px]">Actions</th>
+                <th className="px-4 py-3 text-right w-[76px] whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -931,7 +1045,7 @@ export default function PaymentBatchListPage() {
                       className="hover:bg-muted/40 transition-colors cursor-pointer"
                       onClick={() => navigateToBatch(batch.id)}
                     >
-                      <td className="px-4 py-3 font-mono font-semibold text-foreground">
+                      <td className="px-4 py-3 font-mono font-semibold text-foreground whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span>{batch.batchNumber}</span>
                           {batch.retryOfBatchId && (
@@ -941,9 +1055,13 @@ export default function PaymentBatchListPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-foreground">{batch.periodName || "—"}</td>
-                      <td className="px-4 py-3 font-medium text-primary">{batch.paymentMode}</td>
-                      <td className="px-4 py-3 font-mono">
+                      <td className="px-4 py-3 text-foreground whitespace-nowrap">
+                        {batch.periodName || "—"}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-primary whitespace-nowrap">
+                        {batch.paymentMode}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
                         {formatOptionalCount(batch.employeeCount)}
                         {batch.heldCount ? (
                           <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">
@@ -951,12 +1069,16 @@ export default function PaymentBatchListPage() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-4 py-3 font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                      <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-emerald-600 dark:text-emerald-400">
                         {batch.payableAmountFormatted || "—"}
                       </td>
-                      <td className="px-4 py-3">{getBatchStatusBadge(batch.status)}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{formatDate(batch.createdAt)}</td>
-                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {getBatchStatusBadge(batch.status)}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                        {formatDate(batch.createdAt)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <PaymentBatchActionMenu
                           batch={batch}
                           actions={rowActions}
@@ -974,35 +1096,56 @@ export default function PaymentBatchListPage() {
 
         {/* ── Pagination Bar ──────────────────────────────────────────── */}
         {totalCount > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border/60 px-4 py-3 text-xs text-muted-foreground">
+          <div className="flex flex-col gap-2.5 border-t border-border/60 bg-card/40 px-4 py-2.5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <span>
               Showing <strong className="text-foreground">{startIndex}–{endIndex}</strong> of{" "}
               <strong className="text-foreground">{totalCount}</strong> batch{totalCount === 1 ? "" : "es"}
             </span>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="h-7 px-2.5 text-xs gap-1"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-                <span>Previous</span>
-              </Button>
-              <span className="font-mono text-xs">
-                Page {page} / {totalPages}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="h-7 px-2.5 text-xs gap-1"
-              >
-                <span>Next</span>
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+              <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span>Rows:</span>
+                <select
+                  aria-label="Rows per page"
+                  value={limit}
+                  onChange={(e) => {
+                    setLimit(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="h-7 rounded-lg border border-input bg-background px-2 text-xs font-mono text-foreground"
+                >
+                  {[10, 20, 50, 100].map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="h-7 px-2.5 text-xs gap-1 rounded-lg"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Previous</span>
+                </Button>
+                <span className="px-1 font-mono text-xs whitespace-nowrap">
+                  Page {page} / {totalPages}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="h-7 px-2.5 text-xs gap-1 rounded-lg"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             </div>
           </div>
         )}

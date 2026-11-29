@@ -32,14 +32,16 @@ vi.mock("recharts", async (importOriginal) => {
 });
 
 describe("OFC360 Payroll Module Hub Constants", () => {
-  it("defines 28 core payroll modules across 10 rows excluding removed settings cards", () => {
-    expect(PAYROLL_MODULES_LIST).toHaveLength(28);
+  it("defines 27 core payroll modules excluding removed cards", () => {
+    expect(PAYROLL_MODULES_LIST).toHaveLength(27);
 
     const rows = new Set(PAYROLL_MODULES_LIST.map((m) => m.row));
     expect(rows.size).toBe(10);
 
-    // Rows 1-9 contain 3 modules each; Row 10 contains Payment Configuration
-    for (let r = 1; r <= 9; r++) {
+    // Row 1 and Rows 3-9 contain 3 modules each; Row 2 contains 2; Row 10 contains Payment Configuration
+    expect(PAYROLL_MODULES_LIST.filter((m) => m.row === 1)).toHaveLength(3);
+    expect(PAYROLL_MODULES_LIST.filter((m) => m.row === 2)).toHaveLength(2);
+    for (let r = 3; r <= 9; r++) {
       const inRow = PAYROLL_MODULES_LIST.filter((m) => m.row === r);
       expect(inRow).toHaveLength(3);
     }
@@ -47,6 +49,7 @@ describe("OFC360 Payroll Module Hub Constants", () => {
     expect(row10.map((m) => m.id)).toEqual(["payment-configuration"]);
 
     const ids = PAYROLL_MODULES_LIST.map((m) => m.id);
+    expect(ids).not.toContain("employee-payroll");
     expect(ids).not.toContain("payroll-integrations");
     expect(ids).not.toContain("payroll-audit-logs");
     expect(ids).not.toContain("payroll-security-sessions");

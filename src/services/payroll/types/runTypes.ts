@@ -13,26 +13,43 @@ export type PayrollStatus =
   | "Failed"
   | string;
 
-export type ReadinessStatus = "Ready" | "Warning" | "Error";
+export type ReadinessStatus =
+  | "Ready"
+  | "Warning"
+  | "Error"
+  | "Blocking Error"
+  | "Not Applicable"
+  | "Unavailable"
+  | string;
 
 export type PayrollReadinessArea =
   | "Employee Data"
   | "Salary Structures"
+  | "Bank Verification"
   | "Attendance"
   | "Leave Data"
   | "Overtime"
+  | "Variable Inputs"
   | "Loans / Advances"
-  | "Tax / Statutory Configuration";
+  | "Reimbursements"
+  | "Statutory Configuration"
+  | "Tax / Statutory Configuration"
+  | "Adjustments"
+  | string;
 
 export interface PayrollReadinessItem {
-  area: PayrollReadinessArea;
+  id?: string;
+  area?: PayrollReadinessArea;
+  label?: string;
   status: ReadinessStatus;
   details?: string;
+  message?: string;
+  route?: string;
 }
 
 export interface PayrollReadiness {
   items: PayrollReadinessItem[];
-  isReady?: boolean;
+  isReady?: boolean | null;
 }
 
 export interface PayrollIssue {
@@ -42,6 +59,8 @@ export interface PayrollIssue {
   message: string;
   employeeId?: string;
   employeeName?: string;
+  blocking?: boolean;
+  resolved?: boolean;
 }
 
 export interface PayrollIssues {
@@ -51,13 +70,21 @@ export interface PayrollIssues {
 
 export interface PayrollRun {
   id: string;
+  runNumber?: string | null;
+  runType?: string | null;
   periodId: string;
   periodName: string;
   employeeCount: number | null;
   grossPayroll: number | null;
+  totalDeductions?: number | null;
   netPayroll: number | null;
+  employerCost?: number | null;
+  employerContributions?: number | null;
   status: PayrollStatus;
+  paymentStatus?: string | null;
   runDate: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface PayrollRunStep {

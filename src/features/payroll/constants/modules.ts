@@ -44,7 +44,6 @@ import {
   Stamp,
   UserCheck,
   UserMinus,
-  Users,
   Workflow,
   Zap,
   type LucideIcon,
@@ -116,16 +115,6 @@ export const PAYROLL_MODULES_LIST: PayrollModuleItem[] = [
     icon: FileSpreadsheet,
     to: "/dashboard/payroll/runs/current/preview",
     color: "from-sky-500/20 to-blue-500/20 text-sky-400 border-sky-500/30",
-    row: 2,
-  },
-  {
-    id: "employee-payroll",
-    title: "Employee Payroll",
-    description:
-      "View employee-wise salary breakdown, earnings, deductions, taxes, benefits, net pay and payroll history.",
-    icon: Users,
-    to: "/dashboard/employee/payroll",
-    color: "from-purple-500/20 to-pink-500/20 text-purple-400 border-purple-500/30",
     row: 2,
   },
 

@@ -296,6 +296,13 @@ import { Route as DashboardPayrollRunsRunIdPreviewRouteImport } from './routes/d
 import { Route as DashboardPayrollRunsRunIdProcessingRouteImport } from './routes/dashboard.payroll.runs.$runId.processing'
 import { Route as DashboardPayrollRunsRunIdReviewRouteImport } from './routes/dashboard.payroll.runs.$runId.review'
 import { Route as DashboardPayrollRunsRunIdValidationRouteImport } from './routes/dashboard.payroll.runs.$runId.validation'
+import { Route as DashboardPayrollRunsCurrentApprovalRouteImport } from './routes/dashboard.payroll.runs.current.approval'
+import { Route as DashboardPayrollRunsCurrentFinalizeRouteImport } from './routes/dashboard.payroll.runs.current.finalize'
+import { Route as DashboardPayrollRunsCurrentPaymentRouteImport } from './routes/dashboard.payroll.runs.current.payment'
+import { Route as DashboardPayrollRunsCurrentPreviewRouteImport } from './routes/dashboard.payroll.runs.current.preview'
+import { Route as DashboardPayrollRunsCurrentProcessingRouteImport } from './routes/dashboard.payroll.runs.current.processing'
+import { Route as DashboardPayrollRunsCurrentReviewRouteImport } from './routes/dashboard.payroll.runs.current.review'
+import { Route as DashboardPayrollRunsCurrentValidationRouteImport } from './routes/dashboard.payroll.runs.current.validation'
 import { Route as DashboardRecruitmentJobsJobIdPublishRouteImport } from './routes/dashboard/recruitment/jobs/$jobId/publish'
 import { Route as PayrollRunsRunIdEmployeeEmployeeIdRouteImport } from './routes/payroll.runs.$runId.employee.$employeeId'
 import { Route as DashboardPayrollRunsRunIdEmployeesEmployeeIdRouteImport } from './routes/dashboard.payroll.runs.$runId.employees.$employeeId'
@@ -1896,6 +1903,48 @@ const DashboardPayrollRunsRunIdValidationRoute =
     path: '/runs/$runId/validation',
     getParentRoute: () => DashboardPayrollRoute,
   } as any)
+const DashboardPayrollRunsCurrentApprovalRoute =
+  DashboardPayrollRunsCurrentApprovalRouteImport.update({
+    id: '/runs/current/approval',
+    path: '/runs/current/approval',
+    getParentRoute: () => DashboardPayrollRoute,
+  } as any)
+const DashboardPayrollRunsCurrentFinalizeRoute =
+  DashboardPayrollRunsCurrentFinalizeRouteImport.update({
+    id: '/runs/current/finalize',
+    path: '/runs/current/finalize',
+    getParentRoute: () => DashboardPayrollRoute,
+  } as any)
+const DashboardPayrollRunsCurrentPaymentRoute =
+  DashboardPayrollRunsCurrentPaymentRouteImport.update({
+    id: '/runs/current/payment',
+    path: '/runs/current/payment',
+    getParentRoute: () => DashboardPayrollRoute,
+  } as any)
+const DashboardPayrollRunsCurrentPreviewRoute =
+  DashboardPayrollRunsCurrentPreviewRouteImport.update({
+    id: '/runs/current/preview',
+    path: '/runs/current/preview',
+    getParentRoute: () => DashboardPayrollRoute,
+  } as any)
+const DashboardPayrollRunsCurrentProcessingRoute =
+  DashboardPayrollRunsCurrentProcessingRouteImport.update({
+    id: '/runs/current/processing',
+    path: '/runs/current/processing',
+    getParentRoute: () => DashboardPayrollRoute,
+  } as any)
+const DashboardPayrollRunsCurrentReviewRoute =
+  DashboardPayrollRunsCurrentReviewRouteImport.update({
+    id: '/runs/current/review',
+    path: '/runs/current/review',
+    getParentRoute: () => DashboardPayrollRoute,
+  } as any)
+const DashboardPayrollRunsCurrentValidationRoute =
+  DashboardPayrollRunsCurrentValidationRouteImport.update({
+    id: '/runs/current/validation',
+    path: '/runs/current/validation',
+    getParentRoute: () => DashboardPayrollRoute,
+  } as any)
 const DashboardRecruitmentJobsJobIdPublishRoute =
   DashboardRecruitmentJobsJobIdPublishRouteImport.update({
     id: '/publish',
@@ -2215,6 +2264,13 @@ export interface FileRoutesByFullPath {
   '/dashboard/payroll/runs/$runId/processing': typeof DashboardPayrollRunsRunIdProcessingRoute
   '/dashboard/payroll/runs/$runId/review': typeof DashboardPayrollRunsRunIdReviewRoute
   '/dashboard/payroll/runs/$runId/validation': typeof DashboardPayrollRunsRunIdValidationRoute
+  '/dashboard/payroll/runs/current/approval': typeof DashboardPayrollRunsCurrentApprovalRoute
+  '/dashboard/payroll/runs/current/finalize': typeof DashboardPayrollRunsCurrentFinalizeRoute
+  '/dashboard/payroll/runs/current/payment': typeof DashboardPayrollRunsCurrentPaymentRoute
+  '/dashboard/payroll/runs/current/preview': typeof DashboardPayrollRunsCurrentPreviewRoute
+  '/dashboard/payroll/runs/current/processing': typeof DashboardPayrollRunsCurrentProcessingRoute
+  '/dashboard/payroll/runs/current/review': typeof DashboardPayrollRunsCurrentReviewRoute
+  '/dashboard/payroll/runs/current/validation': typeof DashboardPayrollRunsCurrentValidationRoute
   '/dashboard/recruitment/jobs/$jobId/publish': typeof DashboardRecruitmentJobsJobIdPublishRoute
   '/payroll/runs/$runId/employee/$employeeId': typeof PayrollRunsRunIdEmployeeEmployeeIdRouteWithChildren
   '/dashboard/payroll/runs/$runId/employees/$employeeId': typeof DashboardPayrollRunsRunIdEmployeesEmployeeIdRouteWithChildren
@@ -2483,6 +2539,13 @@ export interface FileRoutesByTo {
   '/dashboard/payroll/runs/$runId/processing': typeof DashboardPayrollRunsRunIdProcessingRoute
   '/dashboard/payroll/runs/$runId/review': typeof DashboardPayrollRunsRunIdReviewRoute
   '/dashboard/payroll/runs/$runId/validation': typeof DashboardPayrollRunsRunIdValidationRoute
+  '/dashboard/payroll/runs/current/approval': typeof DashboardPayrollRunsCurrentApprovalRoute
+  '/dashboard/payroll/runs/current/finalize': typeof DashboardPayrollRunsCurrentFinalizeRoute
+  '/dashboard/payroll/runs/current/payment': typeof DashboardPayrollRunsCurrentPaymentRoute
+  '/dashboard/payroll/runs/current/preview': typeof DashboardPayrollRunsCurrentPreviewRoute
+  '/dashboard/payroll/runs/current/processing': typeof DashboardPayrollRunsCurrentProcessingRoute
+  '/dashboard/payroll/runs/current/review': typeof DashboardPayrollRunsCurrentReviewRoute
+  '/dashboard/payroll/runs/current/validation': typeof DashboardPayrollRunsCurrentValidationRoute
   '/dashboard/recruitment/jobs/$jobId/publish': typeof DashboardRecruitmentJobsJobIdPublishRoute
   '/payroll/runs/$runId/employee/$employeeId': typeof PayrollRunsRunIdEmployeeEmployeeIdRouteWithChildren
   '/dashboard/payroll/runs/$runId/employees/$employeeId': typeof DashboardPayrollRunsRunIdEmployeesEmployeeIdRouteWithChildren
@@ -2778,6 +2841,13 @@ export interface FileRoutesById {
   '/dashboard/payroll/runs/$runId/processing': typeof DashboardPayrollRunsRunIdProcessingRoute
   '/dashboard/payroll/runs/$runId/review': typeof DashboardPayrollRunsRunIdReviewRoute
   '/dashboard/payroll/runs/$runId/validation': typeof DashboardPayrollRunsRunIdValidationRoute
+  '/dashboard/payroll/runs/current/approval': typeof DashboardPayrollRunsCurrentApprovalRoute
+  '/dashboard/payroll/runs/current/finalize': typeof DashboardPayrollRunsCurrentFinalizeRoute
+  '/dashboard/payroll/runs/current/payment': typeof DashboardPayrollRunsCurrentPaymentRoute
+  '/dashboard/payroll/runs/current/preview': typeof DashboardPayrollRunsCurrentPreviewRoute
+  '/dashboard/payroll/runs/current/processing': typeof DashboardPayrollRunsCurrentProcessingRoute
+  '/dashboard/payroll/runs/current/review': typeof DashboardPayrollRunsCurrentReviewRoute
+  '/dashboard/payroll/runs/current/validation': typeof DashboardPayrollRunsCurrentValidationRoute
   '/dashboard/recruitment/jobs/$jobId/publish': typeof DashboardRecruitmentJobsJobIdPublishRoute
   '/payroll/runs/$runId/employee/$employeeId': typeof PayrollRunsRunIdEmployeeEmployeeIdRouteWithChildren
   '/dashboard/payroll/runs/$runId/employees/$employeeId': typeof DashboardPayrollRunsRunIdEmployeesEmployeeIdRouteWithChildren
@@ -3074,6 +3144,13 @@ export interface FileRouteTypes {
     | '/dashboard/payroll/runs/$runId/processing'
     | '/dashboard/payroll/runs/$runId/review'
     | '/dashboard/payroll/runs/$runId/validation'
+    | '/dashboard/payroll/runs/current/approval'
+    | '/dashboard/payroll/runs/current/finalize'
+    | '/dashboard/payroll/runs/current/payment'
+    | '/dashboard/payroll/runs/current/preview'
+    | '/dashboard/payroll/runs/current/processing'
+    | '/dashboard/payroll/runs/current/review'
+    | '/dashboard/payroll/runs/current/validation'
     | '/dashboard/recruitment/jobs/$jobId/publish'
     | '/payroll/runs/$runId/employee/$employeeId'
     | '/dashboard/payroll/runs/$runId/employees/$employeeId'
@@ -3342,6 +3419,13 @@ export interface FileRouteTypes {
     | '/dashboard/payroll/runs/$runId/processing'
     | '/dashboard/payroll/runs/$runId/review'
     | '/dashboard/payroll/runs/$runId/validation'
+    | '/dashboard/payroll/runs/current/approval'
+    | '/dashboard/payroll/runs/current/finalize'
+    | '/dashboard/payroll/runs/current/payment'
+    | '/dashboard/payroll/runs/current/preview'
+    | '/dashboard/payroll/runs/current/processing'
+    | '/dashboard/payroll/runs/current/review'
+    | '/dashboard/payroll/runs/current/validation'
     | '/dashboard/recruitment/jobs/$jobId/publish'
     | '/payroll/runs/$runId/employee/$employeeId'
     | '/dashboard/payroll/runs/$runId/employees/$employeeId'
@@ -3636,6 +3720,13 @@ export interface FileRouteTypes {
     | '/dashboard/payroll/runs/$runId/processing'
     | '/dashboard/payroll/runs/$runId/review'
     | '/dashboard/payroll/runs/$runId/validation'
+    | '/dashboard/payroll/runs/current/approval'
+    | '/dashboard/payroll/runs/current/finalize'
+    | '/dashboard/payroll/runs/current/payment'
+    | '/dashboard/payroll/runs/current/preview'
+    | '/dashboard/payroll/runs/current/processing'
+    | '/dashboard/payroll/runs/current/review'
+    | '/dashboard/payroll/runs/current/validation'
     | '/dashboard/recruitment/jobs/$jobId/publish'
     | '/payroll/runs/$runId/employee/$employeeId'
     | '/dashboard/payroll/runs/$runId/employees/$employeeId'
@@ -5695,6 +5786,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardPayrollRunsRunIdValidationRouteImport
       parentRoute: typeof DashboardPayrollRoute
     }
+    '/dashboard/payroll/runs/current/approval': {
+      id: '/dashboard/payroll/runs/current/approval'
+      path: '/runs/current/approval'
+      fullPath: '/dashboard/payroll/runs/current/approval'
+      preLoaderRoute: typeof DashboardPayrollRunsCurrentApprovalRouteImport
+      parentRoute: typeof DashboardPayrollRoute
+    }
+    '/dashboard/payroll/runs/current/finalize': {
+      id: '/dashboard/payroll/runs/current/finalize'
+      path: '/runs/current/finalize'
+      fullPath: '/dashboard/payroll/runs/current/finalize'
+      preLoaderRoute: typeof DashboardPayrollRunsCurrentFinalizeRouteImport
+      parentRoute: typeof DashboardPayrollRoute
+    }
+    '/dashboard/payroll/runs/current/payment': {
+      id: '/dashboard/payroll/runs/current/payment'
+      path: '/runs/current/payment'
+      fullPath: '/dashboard/payroll/runs/current/payment'
+      preLoaderRoute: typeof DashboardPayrollRunsCurrentPaymentRouteImport
+      parentRoute: typeof DashboardPayrollRoute
+    }
+    '/dashboard/payroll/runs/current/preview': {
+      id: '/dashboard/payroll/runs/current/preview'
+      path: '/runs/current/preview'
+      fullPath: '/dashboard/payroll/runs/current/preview'
+      preLoaderRoute: typeof DashboardPayrollRunsCurrentPreviewRouteImport
+      parentRoute: typeof DashboardPayrollRoute
+    }
+    '/dashboard/payroll/runs/current/processing': {
+      id: '/dashboard/payroll/runs/current/processing'
+      path: '/runs/current/processing'
+      fullPath: '/dashboard/payroll/runs/current/processing'
+      preLoaderRoute: typeof DashboardPayrollRunsCurrentProcessingRouteImport
+      parentRoute: typeof DashboardPayrollRoute
+    }
+    '/dashboard/payroll/runs/current/review': {
+      id: '/dashboard/payroll/runs/current/review'
+      path: '/runs/current/review'
+      fullPath: '/dashboard/payroll/runs/current/review'
+      preLoaderRoute: typeof DashboardPayrollRunsCurrentReviewRouteImport
+      parentRoute: typeof DashboardPayrollRoute
+    }
+    '/dashboard/payroll/runs/current/validation': {
+      id: '/dashboard/payroll/runs/current/validation'
+      path: '/runs/current/validation'
+      fullPath: '/dashboard/payroll/runs/current/validation'
+      preLoaderRoute: typeof DashboardPayrollRunsCurrentValidationRouteImport
+      parentRoute: typeof DashboardPayrollRoute
+    }
     '/dashboard/recruitment/jobs/$jobId/publish': {
       id: '/dashboard/recruitment/jobs/$jobId/publish'
       path: '/publish'
@@ -6168,6 +6308,13 @@ interface DashboardPayrollRouteChildren {
   DashboardPayrollRunsRunIdProcessingRoute: typeof DashboardPayrollRunsRunIdProcessingRoute
   DashboardPayrollRunsRunIdReviewRoute: typeof DashboardPayrollRunsRunIdReviewRoute
   DashboardPayrollRunsRunIdValidationRoute: typeof DashboardPayrollRunsRunIdValidationRoute
+  DashboardPayrollRunsCurrentApprovalRoute: typeof DashboardPayrollRunsCurrentApprovalRoute
+  DashboardPayrollRunsCurrentFinalizeRoute: typeof DashboardPayrollRunsCurrentFinalizeRoute
+  DashboardPayrollRunsCurrentPaymentRoute: typeof DashboardPayrollRunsCurrentPaymentRoute
+  DashboardPayrollRunsCurrentPreviewRoute: typeof DashboardPayrollRunsCurrentPreviewRoute
+  DashboardPayrollRunsCurrentProcessingRoute: typeof DashboardPayrollRunsCurrentProcessingRoute
+  DashboardPayrollRunsCurrentReviewRoute: typeof DashboardPayrollRunsCurrentReviewRoute
+  DashboardPayrollRunsCurrentValidationRoute: typeof DashboardPayrollRunsCurrentValidationRoute
   DashboardPayrollRunsRunIdEmployeesEmployeeIdRoute: typeof DashboardPayrollRunsRunIdEmployeesEmployeeIdRouteWithChildren
 }
 
@@ -6195,6 +6342,20 @@ const DashboardPayrollRouteChildren: DashboardPayrollRouteChildren = {
   DashboardPayrollRunsRunIdReviewRoute: DashboardPayrollRunsRunIdReviewRoute,
   DashboardPayrollRunsRunIdValidationRoute:
     DashboardPayrollRunsRunIdValidationRoute,
+  DashboardPayrollRunsCurrentApprovalRoute:
+    DashboardPayrollRunsCurrentApprovalRoute,
+  DashboardPayrollRunsCurrentFinalizeRoute:
+    DashboardPayrollRunsCurrentFinalizeRoute,
+  DashboardPayrollRunsCurrentPaymentRoute:
+    DashboardPayrollRunsCurrentPaymentRoute,
+  DashboardPayrollRunsCurrentPreviewRoute:
+    DashboardPayrollRunsCurrentPreviewRoute,
+  DashboardPayrollRunsCurrentProcessingRoute:
+    DashboardPayrollRunsCurrentProcessingRoute,
+  DashboardPayrollRunsCurrentReviewRoute:
+    DashboardPayrollRunsCurrentReviewRoute,
+  DashboardPayrollRunsCurrentValidationRoute:
+    DashboardPayrollRunsCurrentValidationRoute,
   DashboardPayrollRunsRunIdEmployeesEmployeeIdRoute:
     DashboardPayrollRunsRunIdEmployeesEmployeeIdRouteWithChildren,
 }

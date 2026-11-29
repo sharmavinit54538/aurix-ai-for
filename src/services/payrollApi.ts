@@ -1,6 +1,12 @@
 import apiInstance from "@/api/apiInstance";
 import { generateIdempotencyKey } from "@/features/payroll/utils/idempotency";
 import {
+  getDashboard as canonicalGetDashboard,
+  invalidatePayrollDashboardCache,
+  type GetPayrollDashboardOptions,
+} from "./payroll/dashboardApi";
+import { normalizePayrollRunStatus } from "./payroll/normalizers/normalizeRunStatus";
+import {
   normalizePayslip,
   normalizePayslipHistoryItem,
 } from "./payroll/normalizers/normalizePayslip";
@@ -204,54 +210,18 @@ function normalizePreviewEmployee(raw: any): PayrollPreviewEmployee {
 }
 
 /**
- * UNVERIFIED IN OPENAPI: `GET /api/v2/payroll/dashboard` is not declared in `/openapi.json`.
- * Preserves null for missing metrics (never coerces missing fields to synthetic 0).
+ * Canonical Enterprise Payroll Dashboard fetcher.
+ * Delegates exclusively to `dashboardApi.getDashboard` (`GET /api/v1/payroll/dashboard`).
+ * Eliminates duplicate `/api/v2/payroll/dashboard` calls and synthetic fallbacks.
  */
 export const getPayrollDashboard = async (
-  month?: number,
+  monthOrOptions?: number | GetPayrollDashboardOptions,
   year?: number
 ): Promise<PayrollDashboardData> => {
-  const res = await apiInstance.get("/api/v2/payroll/dashboard", {
-    params: {
-      ...(month ? { month } : {}),
-      ...(year ? { year } : {}),
-    },
-  });
-  const d = unwrapPayload<any>(res) ?? {};
-  const recentRunsRaw = Array.isArray(d.recentRuns)
-    ? d.recentRuns
-    : Array.isArray(d.recent_runs)
-    ? d.recent_runs
-    : [];
-
-  return {
-    period: d.period ? normalizePeriod(d.period) : null,
-    active_run: d.active_run ?? null,
-    status: toNullableString(d.status) ?? undefined,
-    summary: normalizeSummary(d),
-    readiness: d.readiness ?? null,
-    issues: d.issues
-      ? {
-          errors: Array.isArray(d.issues.errors) ? d.issues.errors.map(normalizeValidationIssue) : [],
-          warnings: Array.isArray(d.issues.warnings)
-            ? d.issues.warnings.map(normalizeValidationIssue)
-            : [],
-        }
-      : null,
-    recentRuns: recentRunsRaw.map((r: any) => ({
-      id: String(pickFirst(r.id, r.runId, r.run_id, "")),
-      periodId: String(pickFirst(r.periodId, r.period_id, r.cycleId, r.cycle_id, "")),
-      periodName: toNullableString(pickFirst(r.periodName, r.period_name)) ?? undefined,
-      status: String(pickFirst(r.status, "Unknown")),
-      employeeCount: toNullableNumber(pickFirst(r.employeeCount, r.employee_count)),
-      grossPayroll: resolveMonetaryField(pickFirst(r.grossPayroll, r.gross_payroll)),
-      totalDeductions: resolveMonetaryField(pickFirst(r.totalDeductions, r.total_deductions)),
-      netPayroll: resolveMonetaryField(pickFirst(r.netPayroll, r.net_payroll)),
-      employerCost: resolveMonetaryField(pickFirst(r.employerCost, r.employer_cost)),
-      runDate: toNullableString(pickFirst(r.runDate, r.run_date, r.createdAt, r.created_at)),
-    })),
-  };
+  return canonicalGetDashboard(monthOrOptions, year);
 };
+
+export { invalidatePayrollDashboardCache };
 
 /**
  * Verified in OpenAPI: `GET /api/v2/payroll/cycles`
@@ -261,9 +231,16 @@ export const getPayrollPeriods = async (params?: {
   limit?: number;
   status?: string;
   year?: number;
+  month?: number;
   search?: string;
+  signal?: AbortSignal;
 }): Promise<PayrollPeriod[]> => {
-  const res = await apiInstance.get("/api/v2/payroll/cycles", { params });
+  const { signal, ...query } = params ?? {};
+  const res = await apiInstance.get("/api/v2/payroll/cycles", {
+    params: { limit: 100, ...query },
+    signal,
+    headers: { "Cache-Control": "no-store" },
+  });
   const d = unwrapPayload<any>(res);
   const rawList = Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : [];
   return rawList.map(normalizePeriod);
@@ -400,6 +377,7 @@ export const payrollApi = {
    */
   reopenPeriod: async (cycleId: string, reason?: string) => {
     const res = await apiInstance.post(`/api/v2/payroll/cycles/${cycleId}/reopen`, { reason });
+    invalidatePayrollDashboardCache();
     return unwrapPayload(res);
   },
 
@@ -408,6 +386,7 @@ export const payrollApi = {
    */
   voidPeriod: async (cycleId: string, reason?: string) => {
     const res = await apiInstance.post(`/api/v2/payroll/cycles/${cycleId}/void`, { reason });
+    invalidatePayrollDashboardCache();
     return unwrapPayload(res);
   },
 
@@ -415,54 +394,73 @@ export const payrollApi = {
   getRun: getPayrollRun,
 
   /**
-   * Verified in OpenAPI: `POST /api/v2/payroll/runs`
+   * Verified in OpenAPI: `POST /api/v2/payroll/runs` -> optional `POST /api/v2/payroll/runs/{runId}/process`
+   * Follows backend state machine: if a newly created run is still in Draft/Created state,
+   * triggers provisional calculation explicitly without double-triggering active runs.
    */
   runPayroll: async (
-    periodId: string
+    periodId: string,
+    options?: { idempotencyKey?: string; processImmediately?: boolean }
   ): Promise<{ runId?: string; message?: string; status?: string }> => {
+    const baseKey = options?.idempotencyKey || generateIdempotencyKey();
     const res = await apiInstance.post(
       "/api/v2/payroll/runs",
       { cycle_id: periodId, cycleId: periodId, periodId },
       {
         headers: {
-          "Idempotency-Key": generateIdempotencyKey(),
+          "Idempotency-Key": baseKey,
+          "Cache-Control": "no-store",
         },
       }
     );
     const d = unwrapPayload<any>(res) ?? {};
+    const runId = pickFirst(d.runId, d.run_id, d.id);
+    let status = toNullableString(d.status) ?? undefined;
+    let message = toNullableString(d.message) ?? undefined;
+
+    const shouldStartProcessing =
+      options?.processImmediately !== false &&
+      Boolean(runId) &&
+      (!status || ["draft", "created", "initialized", "pending"].includes(status.toLowerCase()));
+
+    if (shouldStartProcessing && runId) {
+      const procRes = await apiInstance.post(
+        `/api/v2/payroll/runs/${runId}/process`,
+        {},
+        {
+          headers: {
+            "Idempotency-Key": `${baseKey}:process`,
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+      const procData = unwrapPayload<any>(procRes) ?? {};
+      status = toNullableString(procData.status) ?? status ?? "Processing";
+      message = toNullableString(procData.message) ?? message;
+    }
+
+    invalidatePayrollDashboardCache();
     return {
-      runId: pickFirst(d.runId, d.run_id, d.id),
-      message: toNullableString(d.message) ?? undefined,
-      status: toNullableString(d.status) ?? undefined,
+      runId,
+      message,
+      status,
     };
   },
 
   startRun: async (periodId: string) => payrollApi.runPayroll(periodId),
 
   /**
-   * UNVERIFIED IN OPENAPI: `GET /api/v2/payroll/runs/{runId}/status` is not in `/openapi.json`
-   * (backend exposes `/api/v2/payroll/runs/{runId}` and `/api/v2/payroll/runs/{runId}/generation-status`).
+   * Verified in OpenAPI: `GET /api/v2/payroll/runs/{runId}/generation-status`
+   * Resolved from undeclared `/api/v2/payroll/runs/{runId}/status`.
    */
   getPayrollRunStatus: async (runId: string, jobId?: string): Promise<PayrollRunStatus> => {
-    const res = await apiInstance.get(`/api/v2/payroll/runs/${runId}/status`, {
-      params: jobId ? { jobId } : undefined,
+    const res = await apiInstance.get(`/api/v2/payroll/runs/${runId}/generation-status`, {
+      params: jobId ? { job_id: jobId } : undefined,
+      headers: { "Cache-Control": "no-store" },
+      skipCache: true,
     });
     const d = unwrapPayload<any>(res) ?? {};
-    return {
-      runId: String(pickFirst(d.runId, d.run_id, d.id, runId)),
-      jobId: toNullableString(pickFirst(d.jobId, d.job_id)),
-      periodId: toNullableString(pickFirst(d.periodId, d.period_id, d.cycleId, d.cycle_id)),
-      periodName: toNullableString(pickFirst(d.periodName, d.period_name)),
-      status: String(pickFirst(d.status, "Unknown")),
-      progress: toNullableNumber(d.progress),
-      currentStep: toNullableString(pickFirst(d.currentStep, d.current_step)),
-      employees: d.employees ?? null,
-      steps: Array.isArray(d.steps) ? d.steps : undefined,
-      validationIssues: Array.isArray(d.validationIssues ?? d.validation_issues)
-        ? (d.validationIssues ?? d.validation_issues).map(normalizeValidationIssue)
-        : undefined,
-      error: d.error ?? null,
-    };
+    return normalizePayrollRunStatus(runId, d);
   },
 
   /**
@@ -617,6 +615,7 @@ export const payrollApi = {
         headers: { "Idempotency-Key": generateIdempotencyKey() },
       }
     );
+    invalidatePayrollDashboardCache();
     return unwrapPayload(res) ?? {};
   },
 
@@ -632,6 +631,7 @@ export const payrollApi = {
     const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/reject`, payload, {
       headers: { "Idempotency-Key": generateIdempotencyKey() },
     });
+    invalidatePayrollDashboardCache();
     return unwrapPayload(res) ?? {};
   },
 
@@ -671,6 +671,7 @@ export const payrollApi = {
         headers: { "Idempotency-Key": generateIdempotencyKey() },
       }
     );
+    invalidatePayrollDashboardCache();
     return unwrapPayload(res) ?? {};
   },
 
@@ -759,6 +760,7 @@ export const payrollApi = {
     const res = await apiInstance.post(`/api/v2/payroll/runs/${runId}/payment-batches`, {
       run_id: runId,
     });
+    invalidatePayrollDashboardCache();
     return unwrapPayload(res);
   },
 
@@ -770,6 +772,7 @@ export const payrollApi = {
       `/api/v2/payroll/payment-batches/${batchId}/approve`,
       {}
     );
+    invalidatePayrollDashboardCache();
     return unwrapPayload(res);
   },
 
@@ -781,6 +784,7 @@ export const payrollApi = {
       `/api/v2/payroll/payment-batches/${batchId}/submit`,
       {}
     );
+    invalidatePayrollDashboardCache();
     return unwrapPayload(res);
   },
 };

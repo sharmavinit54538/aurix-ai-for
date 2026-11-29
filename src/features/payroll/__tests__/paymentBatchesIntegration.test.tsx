@@ -444,6 +444,111 @@ describe("Payroll Payments API Normalizers & Three-Dot Menu Integration", () => 
       );
       expect(screen.getByText("Tenant Payroll Access Restricted")).toBeInTheDocument();
     });
+
+    it("renders full-width layout header, all status filter chips without clipping, and syncs filter/sort/page-size query params", async () => {
+      const observedQueries: URLSearchParams[] = [];
+
+      server.use(
+        http.get("*/api/v2/payroll/payment-batches/summary", () =>
+          HttpResponse.json({
+            success: true,
+            data: {
+              total_batches: 5,
+              pending_approval_batches: 0,
+              awaiting_approval_batches: 0,
+              submitted_to_bank_batches: 1,
+              in_banking_processing_batches: 1,
+              reconciled_batches: 4,
+              reconciliation_percentage: 80,
+            },
+          })
+        ),
+        http.get("*/api/v2/payroll/payment-batches", ({ request }) => {
+          observedQueries.push(new URL(request.url).searchParams);
+          return HttpResponse.json({
+            success: true,
+            data: {
+              items: [
+                {
+                  id: "batch-reconciled-1",
+                  batch_number: "PB-202610-6EC9F6",
+                  run_id: "run-10",
+                  period_id: "p-10",
+                  period_name: "October 2026",
+                  payment_mode: "NEFT",
+                  employee_count: 7,
+                  payable_amount_paise: 83675376,
+                  payable_amount_formatted: "₹8,36,753.76",
+                  status: "RECONCILED",
+                  created_at: "2026-11-27T10:30:00Z",
+                },
+              ],
+              total: 1,
+              page: 1,
+              limit: 20,
+              total_pages: 1,
+            },
+          });
+        })
+      );
+
+      render(
+        <Provider store={createTestStore("hr_admin")}>
+          <PaymentBatchListPage />
+        </Provider>
+      );
+
+      const pageRoot = await screen.findByTestId("payroll-payments-page");
+      expect(pageRoot.className).toContain("w-full");
+      expect(pageRoot.className).toContain("max-w-none");
+      expect(pageRoot.className).not.toContain("max-w-7xl");
+
+      expect(screen.getByRole("heading", { name: "Payroll Payments" })).toBeInTheDocument();
+      expect(
+        screen.getByText(/Manage payroll payment batches, bank submissions and reconciliation\./i)
+      ).toBeInTheDocument();
+
+      // Verify all status filter chips are present and interactive
+      const statusChipGroup = screen.getByRole("group", { name: /Filter by payment status chips/i });
+      expect(statusChipGroup.className).toContain("sm:flex-wrap");
+      for (const label of [
+        "All",
+        "Draft",
+        "Validated",
+        "Pending Approval",
+        "Approved",
+        "File Generated",
+        "Submitted",
+        "Partial",
+        "Failed",
+        "Reconciled",
+        "Rejected",
+        "Cancelled",
+      ]) {
+        expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+      }
+
+      // Trigger status, payment mode, sort, and rows-per-page filters
+      fireEvent.click(screen.getByRole("button", { name: "Reconciled" }));
+      fireEvent.change(screen.getByLabelText("Filter by payment mode"), {
+        target: { value: "NEFT" },
+      });
+      fireEvent.change(screen.getByLabelText("Sort payment batches"), {
+        target: { value: "payable_amount:desc" },
+      });
+      fireEvent.change(screen.getByLabelText("Rows per page"), {
+        target: { value: "10" },
+      });
+
+      await waitFor(() => {
+        const latest = observedQueries[observedQueries.length - 1];
+        expect(latest.get("status")).toBe("reconciled");
+        expect(latest.get("paymentMode")).toBe("NEFT");
+        expect(latest.get("sortBy")).toBe("payable_amount");
+        expect(latest.get("sortDir")).toBe("desc");
+        expect(latest.get("limit")).toBe("10");
+      });
+    });
   });
 
   describe("PaymentBatchDetailPage", () => {

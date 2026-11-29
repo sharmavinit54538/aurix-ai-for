@@ -765,15 +765,6 @@ export function DashboardShell() {
     return computed && computed.length > 0 ? computed : NAV_SECTIONS;
   }, [currentRole, pathname, userPermissions]);
 
-  if (!authReady || ws.isRestoring) {
-    return <AuthLoadingScreen />;
-  }
-
-  if (!ws.user) {
-    return null;
-  }
-
-  const homeLink = getDefaultDashboardPath(ws.user);
   const navSections = visibleNav.length > 0 ? visibleNav : NAV_SECTIONS;
 
   const activeSectionLabel = useMemo(() => {
@@ -810,6 +801,16 @@ export function DashboardShell() {
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
       .join(" ");
   }, [navSections, pathname]);
+
+  if (!authReady || ws.isRestoring) {
+    return <AuthLoadingScreen />;
+  }
+
+  if (!ws.user) {
+    return null;
+  }
+
+  const homeLink = getDefaultDashboardPath(ws.user);
 
   return (
     <DocumentVerificationGuard>
@@ -989,8 +990,8 @@ export function DashboardShell() {
             </div>
           </header>
 
-          <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6 lg:p-8">
-            <BackButton className="mb-4" />
+          <main className="min-w-0 flex-1 overflow-x-clip px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-5 xl:px-7">
+            <BackButton className="mb-2" />
             <Suspense fallback={<PageSkeleton />}>
               <Outlet />
             </Suspense>

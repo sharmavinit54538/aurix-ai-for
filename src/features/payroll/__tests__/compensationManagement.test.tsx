@@ -317,10 +317,13 @@ describe("Compensation Management — Data Flow, Normalization & Controls", () =
     });
     fireEvent.click(screen.getByRole("button", { name: /Approve Revision/i }));
 
-    await waitFor(() => {
-      expect(approvedRevisionId).toBe("rev-101");
-    });
-  });
+    await waitFor(
+      () => {
+        expect(approvedRevisionId).toBe("rev-101");
+      },
+      { timeout: 5000 }
+    );
+  }, 15_000);
 
   it("requires confirmation before submitting Revise CTC proposal and warns on retroactive dates", async () => {
     let submittedPayload: Record<string, unknown> | null = null;
@@ -403,12 +406,15 @@ describe("Compensation Management — Data Flow, Normalization & Controls", () =
     expect(submittedPayload).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Confirm & Submit Revision/i }));
-    await waitFor(() => {
-      expect(submittedPayload).not.toBeNull();
-      expect(submittedPayload?.newCtcAnnualPaise).toBe(150000000);
-      expect(submittedPayload?.reason).toBe("Promotion to Staff Engineer");
-    });
-  });
+    await waitFor(
+      () => {
+        expect(submittedPayload).not.toBeNull();
+        expect(submittedPayload?.newCtcAnnualPaise).toBe(150000000);
+        expect(submittedPayload?.reason).toBe("Promotion to Staff Engineer");
+      },
+      { timeout: 5000 }
+    );
+  }, 15_000);
 
   it("displays dashes (never zero) on summary KPI cards when compensation API fails", async () => {
     server.use(

@@ -44,16 +44,21 @@ export interface PayrollPeriod {
 
 export interface PayrollRun {
   id: string;
+  runNumber?: string | null;
+  runType?: string | null;
   periodId: string;
   periodName?: string;
   status: PayrollStatus;
+  paymentStatus?: string | null;
   employeeCount?: number | null;
   grossPayroll?: number | null;
   totalDeductions?: number | null;
   netPayroll?: number | null;
   employerCost?: number | null;
+  employerContributions?: number | null;
   runDate?: string | null;
   createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface PayrollRunStep {
@@ -214,6 +219,9 @@ export interface PayrollEmployeeRecord {
 }
 
 export interface PayrollPreviewEmployee extends PayrollEmployeeRecord {
+  employeeCode?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
   basicSalary?: number | null;
   basic?: number | null;
   hra?: number | null;
@@ -227,11 +235,23 @@ export interface PayrollPreviewEmployee extends PayrollEmployeeRecord {
 
 export interface PayrollSummaryMetrics {
   employeeCount: number | null;
+  totalEmployees?: number | null;
+  totalEmployeesPaid?: number | null;
+  totalEmployeesPending?: number | null;
   grossPayroll: number | null;
   totalEarnings?: number | null;
   totalDeductions: number | null;
   netPayroll: number | null;
+  employerContributions?: number | null;
   employerCost: number | null;
+  totalPayrollCost?: number | null;
+  pendingPayrollAmount?: number | null;
+  payrollExceptionsCount?: number | null;
+  payrollErrorCount?: number | null;
+  payrollWarningCount?: number | null;
+  failedPaymentsCount?: number | null;
+  pendingApprovalsCount?: number | null;
+  averageSalary?: number | null;
 }
 
 export interface PayrollPreviewData {
@@ -318,25 +338,302 @@ export interface PayrollFinalizationData {
 
 export interface PayrollDashboardReadinessItem {
   id: string;
+  area?: string;
   label: string;
-  status: "Ready" | "Warning" | "Error" | string;
+  status: "Ready" | "Warning" | "Error" | "Blocking Error" | "Not Applicable" | "Unavailable" | string;
   message?: string;
+  details?: string;
+  route?: string;
+}
+
+export type PayrollDashboardSectionKey =
+  | "readiness"
+  | "paymentSummary"
+  | "approvalSummary"
+  | "complianceSummary"
+  | "payslipSummary"
+  | "departmentBreakdown"
+  | "payrollTrends"
+  | "recentRuns"
+  | "alerts"
+  | "activityLogs";
+
+export interface PayrollDashboardSectionError {
+  status?: number;
+  message: string;
+}
+
+export interface PayrollPaymentSummary {
+  totalPayableAmount: number | null;
+  paidAmount: number | null;
+  outstandingAmount: number | null;
+  failedAmount: number | null;
+  onHoldAmount: number | null;
+  processingAmount: number | null;
+  fullyPaidEmployees: number | null;
+  partiallyPaidEmployees: number | null;
+  failedPaymentCount: number | null;
+  pendingPaymentCount: number | null;
+  reconciliationStatus: string | null;
+  reconciliationPercentage?: number | null;
+  batchCount?: number | null;
+}
+
+export interface PayrollApprovalSummary {
+  pendingCount: number | null;
+  approvedCount: number | null;
+  rejectedCount: number | null;
+  sentBackCount: number | null;
+  currentStage?: string | null;
+  approverRole?: string | null;
+  pendingDurationHours?: number | null;
+  recentActivity?: Array<{
+    actorName?: string | null;
+    actorRole?: string | null;
+    action: string;
+    timestamp?: string | null;
+    comments?: string | null;
+  }>;
+}
+
+export interface PayrollComplianceObligation {
+  component: string;
+  label: string;
+  employeeContribution: number | null;
+  employerContribution: number | null;
+  totalLiability: number | null;
+  paymentStatus: string | null;
+  filingStatus: string | null;
+  dueDate?: string | null;
+  overdue?: boolean | null;
+}
+
+export interface PayrollComplianceSummary {
+  financialYear?: string | null;
+  overallStatus?: string | null;
+  obligations: PayrollComplianceObligation[];
+}
+
+export interface PayrollPayslipSummary {
+  eligibleEmployees: number | null;
+  generatedCount: number | null;
+  pendingCount: number | null;
+  failedCount: number | null;
+  publishedCount: number | null;
+  lastGeneratedAt?: string | null;
+}
+
+export interface PayrollDepartmentBreakdownItem {
+  departmentId?: string | null;
+  departmentName: string;
+  employeeCount: number | null;
+  grossPayroll: number | null;
+  totalDeductions: number | null;
+  netPayroll: number | null;
+  employerContributions: number | null;
+  totalPayrollCost: number | null;
+  percentageShare: number | null;
+  isUnassigned?: boolean;
+}
+
+export interface PayrollTrendPoint {
+  periodId?: string | null;
+  label: string;
+  month?: number | null;
+  year?: number | null;
+  grossPayroll: number | null;
+  netPayroll: number | null;
+  totalDeductions: number | null;
+  employerContributions: number | null;
+  totalPayrollCost: number | null;
+  runType?: string | null;
+}
+
+export interface PayrollDashboardAlert {
+  id: string;
+  severity: "critical" | "error" | "warning" | "info" | string;
+  title: string;
+  message?: string | null;
+  timestamp?: string | null;
+  relatedEntity?: string | null;
+  route?: string | null;
+}
+
+export interface PayrollDeadlineItem {
+  id: string;
+  title: string;
+  dueDate: string;
+  status?: string | null;
+  category?: string | null;
+  overdue?: boolean | null;
+  route?: string | null;
+}
+
+export interface PayrollActivityLogItem {
+  id: string;
+  actor: string;
+  action: string;
+  timestamp: string | null;
+  entityLabel?: string | null;
+  route?: string | null;
 }
 
 export interface PayrollDashboardData {
   period?: PayrollPeriod | null;
+  activeRun?: PayrollRun | null;
   active_run?: PayrollRun | null;
   status?: PayrollStatus;
   summary: PayrollSummaryMetrics;
   readiness?: {
-    isReady: boolean;
+    isReady: boolean | null;
     items: PayrollDashboardReadinessItem[];
   } | null;
   issues?: {
     errors: PayrollValidationIssue[];
     warnings: PayrollValidationIssue[];
   } | null;
+  paymentSummary?: PayrollPaymentSummary | null;
+  approvalSummary?: PayrollApprovalSummary | null;
+  complianceSummary?: PayrollComplianceSummary | null;
+  payslipSummary?: PayrollPayslipSummary | null;
+  departmentBreakdown?: PayrollDepartmentBreakdownItem[];
+  payrollTrends?: PayrollTrendPoint[];
+  upcomingDeadlines?: PayrollDeadlineItem[];
+  alerts?: PayrollDashboardAlert[];
+  activityLogs?: PayrollActivityLogItem[];
+  currency?: string;
+  lastUpdatedAt?: string | null;
+  sectionErrors?: Partial<Record<PayrollDashboardSectionKey, PayrollDashboardSectionError>>;
   recentRuns: PayrollRun[];
+}
+
+export interface GetPeriodsParams {
+  page?: number;
+  limit?: number;
+  status?: string;
+  year?: number;
+  month?: number;
+  search?: string;
+  company_id?: string;
+}
+
+export interface GetPeriodsResponse {
+  items: PayrollPeriod[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface CreatePeriodPayload {
+  name: string;
+  startDate: string;
+  endDate: string;
+  payDate: string;
+  periodMonth?: number;
+  periodYear?: number;
+  remarks?: string;
+  companyId?: string;
+}
+
+export interface RunPayrollResult {
+  runId: string;
+  jobId?: unknown;
+  status: string;
+  success: boolean;
+  message?: string;
+}
+
+export interface RunPayrollResponse {
+  success: boolean;
+  status?: string;
+  message?: string;
+  runId?: string;
+  [key: string]: unknown;
+}
+
+export interface CancelRunResponse {
+  success: boolean;
+  message?: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
+export interface RetryRunResponse {
+  success: boolean;
+  message?: string;
+  runId?: string;
+  jobId?: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
+export interface FinalizePayrollPayload {
+  notes?: string;
+  lock?: boolean;
+}
+
+export interface FinalizePayrollResponse {
+  success: boolean;
+  message?: string;
+  status?: PayrollStatus;
+  isFinalized?: boolean;
+  isLocked?: boolean;
+  finalizedAt?: string | null;
+  finalizedBy?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ApprovePayrollPayload {
+  comments?: string;
+  notes?: string;
+}
+
+export interface ApprovePayrollResponse {
+  success: boolean;
+  message?: string;
+  status?: PayrollStatus;
+  [key: string]: unknown;
+}
+
+export interface RejectPayrollPayload {
+  reason: string;
+  comments?: string;
+}
+
+export interface RejectPayrollResponse {
+  success: boolean;
+  message?: string;
+  status?: PayrollStatus;
+  [key: string]: unknown;
+}
+
+export interface GeneratePayslipsPayload {
+  employeeIds?: string[];
+  regenerate?: boolean;
+}
+
+export interface GeneratePayslipsResponse {
+  success: boolean;
+  message?: string;
+  generatedCount?: number;
+  [key: string]: unknown;
+}
+
+export interface GetRunEmployeesParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  department?: string;
+  validationStatus?: string;
+  sortBy?: string;
+  sortDir?: "asc" | "desc";
+}
+
+export interface GetRunEmployeesResponse {
+  items: PayrollPreviewEmployee[];
+  total: number;
+  totalPages: number;
 }
 
 export interface PayslipHistoryItem {

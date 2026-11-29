@@ -21,7 +21,7 @@ export function StatCard({
     muted: "bg-muted text-muted-foreground",
   }[accent];
   return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+    <div className="h-full min-w-0 rounded-xl border border-border bg-card p-4 shadow-xs">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-medium text-muted-foreground">{label}</div>
@@ -70,7 +70,17 @@ export function GlassCard({ children, className = "" }: { children: ReactNode; c
   return <div className={`rounded-xl border border-border bg-card p-4 shadow-xs ${className}`}>{children}</div>;
 }
 
-export function EmptyState({ title, description, icon: Icon }: { title: string; description?: string; icon?: any }) {
+export function EmptyState({
+  title,
+  description,
+  icon: Icon,
+  action,
+}: {
+  title: string;
+  description?: string;
+  icon?: any;
+  action?: ReactNode;
+}) {
   return (
     <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
       {Icon ? (
@@ -80,6 +90,7 @@ export function EmptyState({ title, description, icon: Icon }: { title: string; 
       ) : null}
       <h3 className="font-display text-base font-semibold text-foreground">{title}</h3>
       {description ? <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{description}</p> : null}
+      {action ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
     </div>
   );
 }

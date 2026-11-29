@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   AlertCircle,
   Building,
@@ -35,29 +35,33 @@ export default function StatutoryCompliancePage() {
 
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState<string>("");
-  const [config, setConfig] = useState<StatutoryConfig | null>(null);
+  const [_config, setConfig] = useState<StatutoryConfig | null>(null);
   const [summary, setSummary] = useState<StatutoryPeriodSummary | null>(null);
   const [downloadingReport, setDownloadingReport] = useState<StatutoryComponent | null>(null);
+  const selectedPeriodIdRef = useRef(selectedPeriodId);
+  selectedPeriodIdRef.current = selectedPeriodId;
 
-  const loadSummary = async (periodId?: string) => {
+  const loadSummary = useCallback(async (periodId?: string) => {
     const sumRes = await statutoryApi
       .getStatutorySummary(periodId || undefined)
-      .catch((err) => {
-        if (err?.response?.status === 404 || err?.response?.status === 501) {
+      .catch((err: unknown) => {
+        const axiosErr = err as { response?: { status?: number } };
+        if (axiosErr.response?.status === 404 || axiosErr.response?.status === 501) {
           setBackendUnavailable(true);
         }
         return null;
       });
     setSummary(sumRes);
-  };
+  }, []);
 
-  const loadData = async (explicitPeriodId?: string) => {
+  const loadData = useCallback(async (explicitPeriodId?: string) => {
     setLoading(true);
     setBackendUnavailable(false);
     try {
       const [cfgRes, periodsList] = await Promise.all([
-        statutoryApi.getStatutoryConfig().catch((err) => {
-          if (err?.response?.status === 404 || err?.response?.status === 501) {
+        statutoryApi.getStatutoryConfig().catch((err: unknown) => {
+          const axiosErr = err as { response?: { status?: number } };
+          if (axiosErr.response?.status === 404 || axiosErr.response?.status === 501) {
             setBackendUnavailable(true);
           }
           return null;
@@ -67,7 +71,7 @@ export default function StatutoryCompliancePage() {
       setConfig(cfgRes);
       setPeriods(periodsList);
 
-      let targetPeriodId = explicitPeriodId ?? selectedPeriodId;
+      let targetPeriodId = explicitPeriodId ?? selectedPeriodIdRef.current;
       if (!targetPeriodId && periodsList.length > 0) {
         const current = periodsList.find((p) => p.isCurrent) || periodsList[0];
         targetPeriodId = current.id;
@@ -80,11 +84,11 @@ export default function StatutoryCompliancePage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [loadSummary]);
 
   useEffect(() => {
     void loadData();
-  }, []);
+  }, [loadData]);
 
   const handlePeriodChange = async (nextPeriodId: string) => {
     setSelectedPeriodId(nextPeriodId);
@@ -115,8 +119,9 @@ export default function StatutoryCompliancePage() {
 
       window.URL.revokeObjectURL(url);
       toast.success(`${comp} return report downloaded.`);
-    } catch (err: any) {
-      if (err?.response?.status === 404 || err?.response?.status === 501) {
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { status?: number } };
+      if (axiosErr.response?.status === 404 || axiosErr.response?.status === 501) {
         setBackendUnavailable(true);
         toast.error("Statutory return service unavailable — backend pending");
       } else {
@@ -198,28 +203,28 @@ export default function StatutoryCompliancePage() {
         <StatCard
           label="Provident Fund (PF)"
           value={summary?.pfTotals?.formattedTotal || "—"}
-          hint={summary ? `${summary.pfTotals.eligibleCount} employees covered` : "Authoritative backend calculation"}
+          hint={summary?.pfTotals ? `${summary.pfTotals.eligibleCount} employees covered` : "Authoritative backend calculation"}
           icon={Building}
           accent="brand"
         />
         <StatCard
           label="Employee State Insurance (ESI)"
           value={summary?.esiTotals?.formattedTotal || "—"}
-          hint={summary ? `${summary.esiTotals.eligibleCount} employees covered` : "Authoritative backend calculation"}
+          hint={summary?.esiTotals ? `${summary.esiTotals.eligibleCount} employees covered` : "Authoritative backend calculation"}
           icon={ShieldCheck}
           accent="success"
         />
         <StatCard
           label="Professional Tax (PT)"
           value={summary?.ptTotals?.formattedTotal || "—"}
-          hint={summary ? `${summary.ptTotals.coveredCount} employees covered` : "State slab jurisdiction"}
+          hint={summary?.ptTotals ? `${summary.ptTotals.coveredCount} employees covered` : "State slab jurisdiction"}
           icon={Scale}
           accent="warning"
         />
         <StatCard
           label="Income Tax / TDS"
           value={summary?.tdsTotals?.formattedTotal || "—"}
-          hint={summary ? `${summary.tdsTotals.deductedCount} employees deducted` : "Regime & slab calculations"}
+          hint={summary?.tdsTotals ? `${summary.tdsTotals.deductedCount} employees deducted` : "Regime & slab calculations"}
           icon={FileCheck}
           accent="muted"
         />
@@ -240,7 +245,7 @@ export default function StatutoryCompliancePage() {
       {/* ── Statutory Breakdown Tabs ─────────────────────────────────── */}
       <Tabs
         value={activeTab}
-        onValueChange={(val) => setActiveTab(val as any)}
+        onValueChange={(val) => setActiveTab(val as "overview" | "pf" | "esi" | "pt" | "tds")}
         className="space-y-4"
       >
         <TabsList className="bg-muted/50 p-1 rounded-2xl border border-border/60">
@@ -363,7 +368,7 @@ export default function StatutoryCompliancePage() {
               <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
                 <span className="text-muted-foreground">Covered Employees</span>
                 <p className="font-mono font-semibold text-foreground mt-1">
-                  {formatCount(summary?.pfTotals?.eligibleCount)}
+                  {formatCount(summary?.pfTotals?.eligibleCount ?? 0)}
                 </p>
               </div>
               <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
@@ -416,7 +421,7 @@ export default function StatutoryCompliancePage() {
               <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
                 <span className="text-muted-foreground">Covered Employees</span>
                 <p className="font-mono font-semibold text-foreground mt-1">
-                  {formatCount(summary?.esiTotals?.eligibleCount)}
+                  {formatCount(summary?.esiTotals?.eligibleCount ?? 0)}
                 </p>
               </div>
               <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
@@ -469,7 +474,7 @@ export default function StatutoryCompliancePage() {
               <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
                 <span className="text-muted-foreground">Employees Under PT Coverage</span>
                 <p className="font-mono font-semibold text-foreground mt-1">
-                  {formatCount(summary?.ptTotals?.coveredCount)}
+                  {formatCount(summary?.ptTotals?.coveredCount ?? 0)}
                 </p>
               </div>
               <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
@@ -510,7 +515,7 @@ export default function StatutoryCompliancePage() {
               <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
                 <span className="text-muted-foreground">Employees with TDS Withholdings</span>
                 <p className="font-mono font-semibold text-foreground mt-1">
-                  {formatCount(summary?.tdsTotals?.deductedCount)}
+                  {formatCount(summary?.tdsTotals?.deductedCount ?? 0)}
                 </p>
               </div>
               <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
