@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import {
+  AlertCircle,
+  Calendar,
   Download,
+  FileText,
   Maximize2,
   Minimize2,
   Printer,
   RotateCcw,
   RotateCw,
+  User,
   X,
   ZoomIn,
   ZoomOut,
@@ -118,26 +122,26 @@ export function PayslipPreviewDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-[95vw] max-h-[95vh] p-0 m-0 overflow-hidden">
-        <DialogHeader className="flex items-center justify-between p-3 border-b border-border bg-background sticky top-0 z-10">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <DialogTitle className="text-sm font-semibold text-foreground truncate">
-              {payslip?.periodName ? `Payslip - ${payslip.periodName}` : "Payslip Preview"}
-            </DialogTitle>
-            {payslip && (
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground flex-wrap">
-                {payslip.employeeName && (
-                  <span className="font-medium text-foreground">{payslip.employeeName}</span>
-                )}
-                {payslip.employeeId && (
-                  <span className="font-mono bg-muted px-1.5 py-0.5 rounded">
-                    {payslip.employeeId}
-                  </span>
-                )}
+      <DialogContent className="h-[100dvh] w-screen max-h-none max-w-none overflow-hidden rounded-none border-0 p-0 [&>button.absolute]:hidden">
+        <div className="flex h-full min-h-0 flex-col bg-background">
+        <DialogHeader className="shrink-0 space-y-3 border-b border-border/80 bg-card/40 p-4 text-left sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/60 px-3 py-1 text-xs font-semibold text-foreground/85">
+                <FileText className="h-3.5 w-3.5 text-indigo-400" /> Payroll Documents
               </div>
-            )}
+              <DialogTitle className="flex items-center gap-2 truncate text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                <FileText className="h-5 w-5 shrink-0 text-indigo-400" />
+                <span className="truncate">Payslip: {payslip?.periodName || "Payroll Cycle"}</span>
+              </DialogTitle>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                {payslip?.employeeName && <span className="inline-flex items-center gap-1.5"><User className="h-3.5 w-3.5" />{payslip.employeeName}</span>}
+                {payslip?.employeeId && <span className="font-mono text-xs">ID: {payslip.employeeId}</span>}
+                {payslip?.paymentDate && <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />Paid {new Date(payslip.paymentDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>}
+              </div>
+            </div>
+            <Button variant="outline" size="icon" onClick={onClose} className="h-9 w-9 shrink-0 rounded-xl" aria-label="Close payslip preview"><X className="h-4 w-4" /></Button>
           </div>
-
           <div className="flex items-center gap-1">
             <TooltipProvider>
               <Tooltip>
@@ -303,12 +307,12 @@ export function PayslipPreviewDialog({
           </div>
         </DialogHeader>
 
-        <div
-          className={`relative w-full h-[calc(100vh-140px)] ${isFullscreen ? "fixed inset-0 z-50 bg-background" : ""}`}
-          style={{ height: isFullscreen ? "100vh" : "calc(100vh - 140px)" }}
-        >
+        <div className={`min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 ${isFullscreen ? "fixed inset-0 z-50 bg-background" : ""}`}>
+          <div className="space-y-2">
+          <div className="text-sm font-semibold text-muted-foreground">Inline Payslip View</div>
+          <div className="relative min-h-[65vh] overflow-hidden rounded-2xl border border-border bg-card/60 p-1 sm:min-h-[72vh]">
           {isLoading || pdfLoading ? (
-            <div className="flex items-center justify-center h-full">
+            <div className="flex min-h-[65vh] flex-col items-center justify-center gap-3 p-6 text-center">
               <div className="space-y-3 text-center">
                 <svg
                   className="animate-spin h-10 w-10 text-primary mx-auto"
@@ -334,21 +338,9 @@ export function PayslipPreviewDialog({
               </div>
             </div>
           ) : pdfError ? (
-            <div className="flex items-center justify-center h-full p-6 text-center">
+            <div className="flex min-h-[65vh] items-center justify-center p-6 text-center">
               <div className="max-w-md">
-                <svg
-                  className="h-12 w-12 text-destructive mx-auto mb-3"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
+                <AlertCircle className="mx-auto mb-3 h-10 w-10 text-destructive" />
                 <h3 className="text-lg font-semibold text-foreground mb-2">Unable to Load Payslip</h3>
                 <p className="text-sm text-muted-foreground mb-4">{pdfError}</p>
                 <Button variant="outline" size="sm" onClick={fetchPdf} className="gap-1.5">
@@ -361,7 +353,7 @@ export function PayslipPreviewDialog({
             <iframe
               ref={iframeRef}
               src={pdfBlobUrl}
-              className="w-full h-full border-0"
+              className="h-[65vh] w-full border-0 bg-white sm:h-[72vh]"
               style={{
                 transform: `scale(${scale})`,
                 transformOrigin: "top center",
@@ -370,10 +362,13 @@ export function PayslipPreviewDialog({
               title={`Payslip - ${payslip?.periodName || "Preview"}`}
             />
           ) : (
-            <div className="flex items-center justify-center h-full">
+            <div className="flex min-h-[65vh] items-center justify-center">
               <p className="text-muted-foreground">No payslip data available.</p>
             </div>
           )}
+          </div>
+          </div>
+        </div>
         </div>
       </DialogContent>
     </Dialog>

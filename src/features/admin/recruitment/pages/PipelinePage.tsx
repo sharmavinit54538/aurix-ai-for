@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, RefreshCw, Search } from "lucide-react";
+import { AlertCircle, Search } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { KanbanCard } from "@/features/admin/recruitment/components/Bits";
 import { useRecruitment } from "@/features/admin/recruitment/hooks/useRecruitment";
@@ -10,11 +10,10 @@ import { getErrorMessage } from "@/api/utils";
 import { toast } from "sonner";
 
 export function PipelinePage() {
-  const { candidates, jobs, loading, error, moveStage, refreshAll } = useRecruitment();
+  const { candidates, jobs, error, moveStage, refreshAll } = useRecruitment();
   const [over, setOver] = useState<Stage | null>(null);
   const [q, setQ] = useState("");
   const [jobId, setJobId] = useState("all");
-  const [movingId, setMovingId] = useState<string | null>(null);
 
   const filteredCandidates = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -47,14 +46,11 @@ export function PipelinePage() {
     }
     if (cand && cand.stage === stage) return;
 
-    setMovingId(targetAppId);
     try {
       await moveStage(targetAppId, stage);
       toast.success(`Moved ${cand?.name || "Candidate"} to ${STAGE_LABEL[stage]}.`);
     } catch (err) {
       toast.error(getErrorMessage(err, "Failed to update pipeline stage."));
-    } finally {
-      setMovingId(null);
     }
   }
 
@@ -63,12 +59,6 @@ export function PipelinePage() {
       <PageHeader
         title="Hiring Pipeline"
         description="Drag candidates between stages to update application status on the backend."
-        actions={
-          <Button variant="outline" size="sm" onClick={refreshAll} disabled={loading || Boolean(movingId)}>
-            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
-        }
       />
 
       {error && (

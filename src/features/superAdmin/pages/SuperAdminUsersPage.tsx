@@ -8,7 +8,6 @@ import {
   Loader2,
   MoreHorizontal,
   Power,
-  RefreshCw,
   ShieldAlert,
   UserCheck,
   UserX,
@@ -306,18 +305,6 @@ export function SuperAdminUsersPage() {
               <option value="inactive">Inactive</option>
             </select>
           </label>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void users.refetch()}
-            disabled={users.isFetching}
-            className="h-9 gap-1.5 text-xs cursor-pointer"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", users.isFetching && "animate-spin")} />
-            Refresh
-          </Button>
         </div>
       </div>
 

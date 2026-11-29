@@ -9,7 +9,6 @@ import {
   LogOut,
   Monitor,
   Power,
-  RefreshCw,
   Search,
   ShieldAlert,
   X,
@@ -29,7 +28,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { forceLocalLogout } from "@/lib/auth-bootstrap";
 import { formatSecurityApiError } from "@/lib/security-errors";
-import { cn } from "@/lib/utils";
 import {
   useSuperAdminSessions,
   useTerminateAllSessions,
@@ -186,17 +184,6 @@ export function SuperAdminSessionsManager({ compact = false }: { compact?: boole
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void sessionsQuery.refetch()}
-              disabled={sessionsQuery.isFetching || terminateAllMutation.isPending}
-              className="h-8 gap-1.5 text-xs cursor-pointer"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5", sessionsQuery.isFetching && "animate-spin")} />
-              Refresh
-            </Button>
             <Button
               type="button"
               variant="destructive"

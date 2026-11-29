@@ -600,19 +600,6 @@ export function PayrollDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 justify-end shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={loadingPeriods || loadingDashboard}
-            className="h-8 gap-1.5 rounded-lg text-xs"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loadingPeriods || loadingDashboard ? "animate-spin" : ""}`}
-            />
-            <span>Refresh</span>
-          </Button>
           <PayrollHubHeader viewMode={viewMode} onViewModeChange={setViewMode} />
         </div>
       </div>

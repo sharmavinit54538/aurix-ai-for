@@ -169,7 +169,7 @@ export function PayrollPayslipsHubPage() {
   });
 
   return (
-    <div className="space-y-6 py-6 max-w-6xl mx-auto px-4 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
       {/* ── Search & Filter Bar ─────────────────────────────────────── */}
       <div className="flex items-center gap-3">
         <div className="relative flex-1 max-w-sm">
@@ -178,7 +178,7 @@ export function PayrollPayslipsHubPage() {
             placeholder="Search by period, slip number, or run..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 text-xs h-9"
+            className="h-11 pl-10"
           />
         </div>
       </div>

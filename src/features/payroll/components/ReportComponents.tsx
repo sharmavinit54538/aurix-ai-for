@@ -1241,7 +1241,6 @@ export function ReportFilterToolbar({
   onFilterChange,
   onApply,
   onReset,
-  onRefresh,
   showComparisonControls = false,
   loading = false,
 }: {
@@ -1251,7 +1250,7 @@ export function ReportFilterToolbar({
   onFilterChange: (key: keyof ExtendedReportFilterConfig, value: unknown) => void;
   onApply: () => void;
   onReset: () => void;
-  onRefresh: () => void;
+  onRefresh?: () => void;
   showComparisonControls?: boolean;
   loading?: boolean;
 }) {
@@ -1475,18 +1474,6 @@ export function ReportFilterToolbar({
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            aria-label="Refresh Data"
-            onClick={onRefresh}
-            disabled={loading}
-            className="h-8 gap-1.5 rounded-lg text-xs"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Refresh</span>
           </Button>
         </div>
       </div>

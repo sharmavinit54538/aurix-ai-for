@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   Eye,
   Plus,
-  RefreshCw,
 } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { PageHeader } from "@/components/aurix/DashboardShell";
@@ -251,10 +250,6 @@ export function RequisitionsPage() {
         description="Department headcount requests and budget approvals synced with the backend"
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void loadRequisitions()} disabled={loading}>
-              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
             <Button
               size="sm"
               className="gap-1.5 bg-gradient-brand text-brand-foreground shadow-glow"

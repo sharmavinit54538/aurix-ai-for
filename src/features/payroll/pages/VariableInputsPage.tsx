@@ -29,7 +29,6 @@ import {
   Layers,
   Plus,
   Receipt,
-  RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -659,12 +658,6 @@ export default function VariableInputsPage() {
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
               Variable Payroll Inputs & Adjustments
             </h1>
-            <Badge
-              variant="outline"
-              className="text-xs font-semibold border-primary/30 bg-primary/10 text-primary"
-            >
-              Cycle Adjustments
-            </Badge>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             Manage overtime, bonuses, incentives, commissions, reimbursements, deductions, and LOP with maker-checker governance.
@@ -692,22 +685,6 @@ export default function VariableInputsPage() {
               ))}
             </select>
           </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void fetchPeriodsAndMetadata();
-              void loadInputs();
-            }}
-            className="h-8 gap-1.5 text-xs rounded-xl"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading || !periodsInitialized ? "animate-spin" : ""}`}
-            />
-            <span>Refresh</span>
-          </Button>
 
           <Button
             type="button"

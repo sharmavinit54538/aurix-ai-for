@@ -575,7 +575,7 @@ function normalizeEmployeeCompensation(raw: unknown, idx = 0): EmployeeCompensat
 
   const ctcAnnualPaise = resolveMoneyFieldToPaise(
     moneySources,
-    ["ctcAnnualPaise", "ctc_annual_paise", "annualCtcPaise", "annual_ctc_paise"],
+    ["ctcAnnualPaise", "ctc_annual_paise", "ctc_annual_inr_paise", "annualCtcPaise", "annual_ctc_paise"],
     ["annualCtc", "annual_ctc", "ctcAnnual", "ctc_annual", "ctc"]
   );
 
@@ -585,19 +585,29 @@ function normalizeEmployeeCompensation(raw: unknown, idx = 0): EmployeeCompensat
     ["monthlyCtc", "monthly_ctc", "ctcMonthly", "ctc_monthly"]
   );
 
+  const basicMonthlyPaise = resolveMoneyFieldToPaise(moneySources,
+    ["basicMonthlyPaise", "basic_monthly_paise", "basic_monthly_inr_paise"], ["basicMonthly", "basic_monthly", "basic_monthly_major"]);
+  const hraMonthlyPaise = resolveMoneyFieldToPaise(moneySources,
+    ["hraMonthlyPaise", "hra_monthly_paise", "hra_monthly_inr_paise"], ["hraMonthly", "hra_monthly", "hra_monthly_major"]);
+  const specialAllowanceMonthlyPaise = resolveMoneyFieldToPaise(moneySources,
+    ["specialAllowanceMonthlyPaise", "special_allowance_monthly_paise", "special_allowance_monthly_inr_paise"], ["specialAllowanceMonthly", "special_allowance_monthly", "special_allowance_monthly_major"]);
+  const monthlyGrossFromParts = [basicMonthlyPaise, hraMonthlyPaise, specialAllowanceMonthlyPaise].every((value) => value !== null)
+    ? (basicMonthlyPaise ?? 0) + (hraMonthlyPaise ?? 0) + (specialAllowanceMonthlyPaise ?? 0)
+    : null;
+
   // Monthly Gross and Annual Gross are distinct financial values from CTC.
   // Never divide annual CTC by 12 to fake Monthly Gross.
   const grossMonthlyPaise = resolveMoneyFieldToPaise(
     moneySources,
     ["grossMonthlyPaise", "gross_monthly_paise", "monthlyGrossPaise", "monthly_gross_paise"],
     ["monthlyGross", "monthly_gross", "grossMonthly", "gross_monthly", "monthlyGrossSalary", "monthly_gross_salary"]
-  );
+  ) ?? monthlyGrossFromParts;
 
   const grossAnnualPaise = resolveMoneyFieldToPaise(
     moneySources,
     ["grossAnnualPaise", "gross_annual_paise", "annualGrossPaise", "annual_gross_paise"],
     ["annualGross", "annual_gross", "grossAnnual", "gross_annual", "annualGrossSalary", "annual_gross_salary"]
-  );
+  ) ?? (grossMonthlyPaise !== null ? grossMonthlyPaise * 12 : null);
 
   const fixedPayPaise = resolveMoneyFieldToPaise(
     moneySources,

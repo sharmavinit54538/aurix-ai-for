@@ -675,17 +675,6 @@ export default function PaymentBatchListPage() {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void refreshAll()}
-            disabled={loading || summaryLoading}
-            className="h-9 gap-1.5 rounded-xl px-3 text-xs"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading || summaryLoading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </Button>
-          <Button
-            type="button"
             size="sm"
             onClick={handleOpenNewBatchModal}
             className="h-9 gap-1.5 rounded-xl px-3.5 text-xs font-medium"

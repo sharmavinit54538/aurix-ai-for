@@ -24,7 +24,6 @@ import {
   Filter,
   History,
   Layers,
-  RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -500,7 +499,13 @@ export default function EmployeeCompensationPage() {
         detail.structureName && detail.structureName !== "Not Assigned"
           ? detail.structureName
           : emp.structureName,
+      structureCode: detail.structureCode || emp.structureCode,
+      components: detail.components.length ? detail.components : emp.components,
+      revisions: detail.revisions.length ? detail.revisions : emp.revisions,
+      lastRevisionDate: detail.lastRevisionDate || emp.lastRevisionDate,
       ctcAnnualPaise: detail.ctcAnnualPaise ?? emp.ctcAnnualPaise,
+      ctcMonthlyPaise: detail.ctcMonthlyPaise ?? emp.ctcMonthlyPaise,
+      grossAnnualPaise: detail.grossAnnualPaise ?? emp.grossAnnualPaise,
       ctcAnnualFormatted:
         detail.ctcAnnualFormatted !== "—" ? detail.ctcAnnualFormatted : emp.ctcAnnualFormatted,
       grossMonthlyPaise: detail.grossMonthlyPaise ?? emp.grossMonthlyPaise,
@@ -508,6 +513,8 @@ export default function EmployeeCompensationPage() {
         detail.grossMonthlyFormatted !== "—"
           ? detail.grossMonthlyFormatted
           : emp.grossMonthlyFormatted,
+      ctcMonthlyFormatted: detail.ctcMonthlyPaise !== null ? detail.ctcMonthlyFormatted : emp.ctcMonthlyFormatted,
+      grossAnnualFormatted: detail.grossAnnualPaise !== null ? detail.grossAnnualFormatted : emp.grossAnnualFormatted,
       effectiveDate: detail.effectiveDate || emp.effectiveDate,
     };
 
@@ -838,19 +845,6 @@ export default function EmployeeCompensationPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void loadMasterData();
-              void loadCompensations();
-            }}
-            className="h-8 gap-1.5 text-xs rounded-xl"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </Button>
           <Button
             type="button"
             variant="outline"

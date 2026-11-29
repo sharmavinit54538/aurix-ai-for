@@ -410,17 +410,6 @@ export function PayrollSecuritySessionsPage() {
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void refetch()}
-              disabled={isFetching || isLoggingOutAll}
-              className="h-8 gap-1.5 text-xs cursor-pointer"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
-              Refresh
-            </Button>
-            <Button
-              type="button"
               variant="destructive"
               size="sm"
               onClick={() => {

@@ -1,6 +1,6 @@
 
 import { useEffect, useState, useMemo } from "react";
-import { AlertCircle, Building2, Edit, Eye, Mail, Phone, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
+import { AlertCircle, Building2, Edit, Eye, Mail, Phone, Plus, Star, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -225,10 +225,6 @@ export function RecruitmentVendorsPage() {
         description="External recruiting partners, performance & spend."
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void loadVendors()} disabled={loading}>
-              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
             <Button onClick={() => setShowAddModal(true)}>
               <Plus className="mr-2 h-4 w-4" />Add Vendor
             </Button>

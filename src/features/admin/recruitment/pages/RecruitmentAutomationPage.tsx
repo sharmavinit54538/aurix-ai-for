@@ -4,7 +4,6 @@ import {
   GitBranch,
   Mail,
   Plus,
-  RefreshCw,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -143,10 +142,6 @@ export function RecruitmentAutomationPage() {
         description="Configure event-driven recruitment automation rules (`GET/POST /api/v1/automations/rules`)"
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void fetchRules()} disabled={loading}>
-              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
             <Button
               size="sm"
               className="gap-1.5 bg-gradient-brand text-brand-foreground shadow-glow"

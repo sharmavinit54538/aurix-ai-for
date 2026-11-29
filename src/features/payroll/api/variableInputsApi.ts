@@ -413,13 +413,16 @@ export function normalizeVariableInputRecord(raw: unknown, idx = 0): VariablePay
     [r],
     ["processedAmountPaise", "processed_amount_paise"],
     ["processedAmount", "processed_amount"]
-  );
+  ) ?? (status === "processed" || status === "consumed" ? amountPaise : null);
 
   const makerActor =
     normalizeActor(
       pickValue(r, "maker", "createdByUser", "created_by_user"),
-      pickStr(r, "createdByName", "created_by_name", "createdBy", "created_by")
+      pickStr(r, "createdByName", "created_by_name", "createdBy", "created_by", "createdById", "created_by_id")
     ) || { id: "", name: "—" };
+  if (makerActor.id && makerActor.name === "—" && isUuidLike(makerActor.id)) {
+    makerActor.name = "User details unavailable";
+  }
 
   const checkerActor = normalizeActor(
     pickValue(r, "checker", "approvedByUser", "approved_by_user"),
