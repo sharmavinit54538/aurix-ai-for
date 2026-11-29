@@ -32,6 +32,7 @@ export interface PayrollPeriod {
   status: PayrollStatus;
   isCurrent?: boolean;
   isLocked?: boolean;
+  attendanceLockedAt?: string | null;
   totalEmployees?: number | null;
   employeeCount?: number | null;
   totalGrossPay?: number | null;

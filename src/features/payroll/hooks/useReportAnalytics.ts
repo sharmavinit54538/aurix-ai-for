@@ -505,7 +505,7 @@ export function useReportExport() {
             window.print();
           }
         } else if (status === 404 || status === 501) {
-          toast.error("Export service unavailable — backend pending");
+          toast.error(`Payroll report export failed (HTTP ${status}).`);
         } else if (status === 403) {
           toast.error("You do not have permission to export this report");
         } else {

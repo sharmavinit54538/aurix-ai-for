@@ -65,6 +65,11 @@ export default function SalaryStructurePage() {
   const [isTaxable, setIsTaxable] = useState(true);
   const [isStatutory, setIsStatutory] = useState(false);
   const [creatingComponent, setCreatingComponent] = useState(false);
+  const [structureModalOpen, setStructureModalOpen] = useState(false);
+  const [structureCode, setStructureCode] = useState("");
+  const [structureName, setStructureName] = useState("");
+  const [structureComponents, setStructureComponents] = useState<string[]>([]);
+  const [creatingStructure, setCreatingStructure] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -75,6 +80,7 @@ export default function SalaryStructurePage() {
         compensationApi.getPayComponents().catch((err) => {
           if (err?.response?.status === 404 || err?.response?.status === 501) {
             setBackendUnavailable(true);
+            setLoadError(`Pay components request failed (HTTP ${err.response.status}).`);
             return [];
           }
           throw err;
@@ -82,6 +88,7 @@ export default function SalaryStructurePage() {
         compensationApi.getSalaryStructures().catch((err) => {
           if (err?.response?.status === 404 || err?.response?.status === 501) {
             setBackendUnavailable(true);
+            setLoadError(`Salary structures request failed (HTTP ${err.response.status}).`);
             return [];
           }
           throw err;
@@ -130,6 +137,36 @@ export default function SalaryStructurePage() {
     }
   };
 
+  const handleCreateStructure = async () => {
+    if (!structureCode.trim() || !structureName.trim() || structureComponents.length === 0) {
+      toast.error("Enter a code and name, and select at least one pay component.");
+      return;
+    }
+    setCreatingStructure(true);
+    try {
+      await compensationApi.createSalaryStructure({
+        code: structureCode.trim().toUpperCase(),
+        name: structureName.trim(),
+        effectiveDate: new Date().toISOString(),
+        components: components.filter((c) => structureComponents.includes(c.id)).map((c) => ({
+          componentId: c.id,
+          calculationMethod: c.calculationMethod,
+        })),
+      });
+      toast.success("Salary structure created.");
+      setStructureModalOpen(false);
+      setStructureCode("");
+      setStructureName("");
+      setStructureComponents([]);
+      void loadData();
+    } catch (err: unknown) {
+      const data = (err as { response?: { data?: { detail?: string; message?: string } } })?.response?.data;
+      toast.error(data?.detail || data?.message || "Failed to create salary structure.");
+    } finally {
+      setCreatingStructure(false);
+    }
+  };
+
   return (
     <div className="space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
       {/* ── Page Header ─────────────────────────────────────────────── */}
@@ -160,6 +197,9 @@ export default function SalaryStructurePage() {
             <Plus className="h-3.5 w-3.5" />
             <span>New Pay Component</span>
           </Button>
+          <Button size="sm" variant="outline" onClick={() => setStructureModalOpen(true)} className="h-8 gap-1.5 text-xs rounded-xl">
+            <Plus className="h-3.5 w-3.5" /> New Salary Structure
+          </Button>
         </div>
       </div>
 
@@ -168,15 +208,14 @@ export default function SalaryStructurePage() {
         <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
           <AlertCircle className="h-4 w-4" />
           <AlertTitle className="font-semibold text-sm">
-            Feature unavailable — backend pending
+            Salary structure data unavailable
           </AlertTitle>
           <AlertDescription className="text-xs mt-1 space-y-1">
             <p>
-              The Pay Component Master and Salary Structure API endpoints are awaiting backend deployment.
-              Component schemas and calculation method definitions are operational.
+              {loadError}
             </p>
             <p className="font-mono text-[11px] opacity-80">
-              Contract reference: <code>docs/PAYROLL_BACKEND_CONTRACT.md</code> • Requirements: <code>docs/PAYROLL_BACKEND_TODO.md</code>
+              Retry or contact your administrator if the error persists.
             </p>
           </AlertDescription>
         </Alert>
@@ -235,7 +274,7 @@ export default function SalaryStructurePage() {
                         <p className="font-semibold text-foreground text-sm">No Pay Components Found</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {backendUnavailable
-                            ? "Component master API pending backend deployment."
+                            ? loadError
                             : "Click 'New Pay Component' to create your first earning or deduction."}
                         </p>
                       </td>
@@ -297,7 +336,7 @@ export default function SalaryStructurePage() {
                         <p className="font-semibold text-foreground text-sm">No Salary Structures Defined</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {backendUnavailable
-                            ? "Salary structures API pending backend deployment."
+                            ? loadError
                             : "Define salary structure templates to assign standard compensation packages to employees."}
                         </p>
                       </td>
@@ -425,6 +464,24 @@ export default function SalaryStructurePage() {
               {creatingComponent ? "Creating..." : "Save Component"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={structureModalOpen} onOpenChange={setStructureModalOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader><DialogTitle>Create Salary Structure</DialogTitle><DialogDescription>Select the pay components for this template.</DialogDescription></DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            <Input aria-label="Structure code" placeholder="Structure code" value={structureCode} onChange={(e) => setStructureCode(e.target.value.toUpperCase())} />
+            <Input aria-label="Structure name" placeholder="Structure name" value={structureName} onChange={(e) => setStructureName(e.target.value)} />
+            <div className="max-h-48 overflow-y-auto space-y-2">
+              {components.map((component) => (
+                <label key={component.id} className="flex items-center gap-2">
+                  <input type="checkbox" checked={structureComponents.includes(component.id)} onChange={(e) => setStructureComponents((current) => e.target.checked ? [...current, component.id] : current.filter((id) => id !== component.id))} />
+                  {component.code} — {component.name}
+                </label>
+              ))}
+            </div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setStructureModalOpen(false)}>Cancel</Button><Button disabled={creatingStructure} onClick={handleCreateStructure}>{creatingStructure ? "Creating..." : "Create Structure"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -111,6 +111,7 @@ function normalizePeriod(raw: any): PayrollPeriod {
     status: String(pickFirst(raw?.status, "Draft")),
     isCurrent: Boolean(pickFirst(raw?.isCurrent, raw?.is_current, false)),
     isLocked: Boolean(pickFirst(raw?.isLocked, raw?.is_locked, false)),
+    attendanceLockedAt: toNullableString(pickFirst(raw?.attendanceLockedAt, raw?.attendance_locked_at)),
     totalEmployees: toNullableNumber(
       pickFirst(raw?.totalEmployees, raw?.total_employees, raw?.employeeCount, raw?.employee_count)
     ),
@@ -374,6 +375,20 @@ export const payrollApi = {
       headers: { "Idempotency-Key": generateIdempotencyKey() },
     });
     return unwrapPayload(res);
+  },
+
+  lockAttendance: async (cycleId: string): Promise<PayrollPeriod> => {
+    const res = await apiInstance.post(`/api/v2/payroll/cycles/${cycleId}/lock-attendance`, {}, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
+    return normalizePeriod(unwrapPayload(res));
+  },
+
+  unlockAttendance: async (cycleId: string, reason: string): Promise<PayrollPeriod> => {
+    const res = await apiInstance.post(`/api/v2/payroll/cycles/${cycleId}/unlock-attendance`, { reason }, {
+      headers: { "Idempotency-Key": generateIdempotencyKey() },
+    });
+    return normalizePeriod(unwrapPayload(res));
   },
 
   /**

@@ -178,8 +178,9 @@ export default function FullAndFinalPage() {
       toast.success("F&F settlement paid and exit documents generated.");
       setDetailModalOpen(false);
       void loadRecords();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || err?.response?.data?.message || "Failed to settle F&F. Check clearance and retry.");
+    } catch (err: unknown) {
+      const data = (err as { response?: { data?: { detail?: string; message?: string } } })?.response?.data;
+      toast.error(data?.detail || data?.message || "Failed to settle F&F. Check clearance and retry.");
     } finally {
       setFinalizing(false);
     }

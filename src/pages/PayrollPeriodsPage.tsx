@@ -400,6 +400,24 @@ export function PayrollPeriodsPage() {
     }
   };
 
+  const handleToggleAttendanceLock = async (period: PayrollPeriod) => {
+    if (!period.id) return;
+    const reason = period.attendanceLockedAt ? window.prompt("Reason for unlocking attendance (at least 2 characters):")?.trim() : undefined;
+    if (period.attendanceLockedAt && (!reason || reason.length < 2)) return;
+    setActionInProgressId(period.id);
+    try {
+      if (period.attendanceLockedAt) await payrollApi.unlockAttendance(period.id, reason!);
+      else await payrollApi.lockAttendance(period.id);
+      toast.success(period.attendanceLockedAt ? "Attendance unlocked." : "Attendance locked and payroll inputs synchronized.");
+      await fetchPeriods();
+    } catch (err: unknown) {
+      const data = (err as { response?: { data?: { detail?: string; message?: string } } })?.response?.data;
+      toast.error(data?.detail || data?.message || "Failed to update attendance lock.");
+    } finally {
+      setActionInProgressId(null);
+    }
+  };
+
   // ── Void Handler ────────────────────────────────────────────────────
   const handleVoidPeriod = (period: PayrollPeriod) => {
     if (!period.id) return;
@@ -749,6 +767,13 @@ export function PayrollPeriodsPage() {
                                 <Eye className="h-3.5 w-3.5" />
                                 <span>View Details</span>
                               </DropdownMenuItem>
+
+                              {canLockPeriod ? (
+                                <DropdownMenuItem onClick={() => void handleToggleAttendanceLock(period)} className="gap-2 cursor-pointer text-[13px]">
+                                  {period.attendanceLockedAt ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                                  <span>{period.attendanceLockedAt ? "Unlock Attendance" : "Lock Attendance"}</span>
+                                </DropdownMenuItem>
+                              ) : null}
 
                               {canLockPeriod ? (
                                 <DropdownMenuItem
