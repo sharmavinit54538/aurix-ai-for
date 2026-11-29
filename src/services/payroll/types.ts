@@ -1,3 +1,20 @@
+import type { PayrollRunValidationIssue } from "./types/runTypes";
+import type {
+  PayrollPreviewSummary,
+  PayrollPreviewValidationIssue,
+} from "./types/previewTypes";
+import type { PayrollApprovalInfo, PayrollAuditRecord } from "./types/reviewTypes";
+import type { PayrollFinalizationInfo } from "./types/finalizationTypes";
+
+export type {
+  PayrollApprovalInfo,
+  PayrollAuditRecord,
+  PayrollFinalizationInfo,
+  PayrollPreviewSummary,
+  PayrollPreviewValidationIssue,
+  PayrollRunValidationIssue,
+};
+
 export type PayrollStatus =
   | "Draft"
   | "draft"
@@ -82,12 +99,15 @@ export interface PayrollRunStatus {
     processed?: number | null;
     failed?: number | null;
   } | null;
-  steps?: PayrollRunStep[];
-  validationIssues?: PayrollValidationIssue[];
+  steps?: PayrollRunStep[] | null;
+  validationIssues?: Array<PayrollRunValidationIssue | PayrollValidationIssue> | null;
   error?: {
     message?: string;
     code?: string;
   } | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  [key: string]: unknown;
 }
 
 export interface PayrollValidationIssue {
@@ -111,20 +131,22 @@ export interface PayrollValidationIssue {
 
 export interface PayrollValidationSummary {
   runId?: string;
-  periodId?: string;
-  periodName?: string;
+  periodId?: string | null;
+  periodName?: string | null;
+  runStatus?: string | null;
   status?: PayrollStatus;
   totalIssues: number;
   errorsCount: number;
   warningsCount: number;
   infoCount?: number;
-  blockingCount?: number;
+  blockingCount?: number | null;
   affectedEmployeesCount?: number;
   criticalIssues?: number;
   warnings?: number;
   resolvedIssues?: number;
   lastValidatedAt?: string | null;
   issues: PayrollValidationIssue[];
+  [key: string]: unknown;
 }
 
 export interface PayrollEmployeeAttendance {
@@ -172,8 +194,10 @@ export interface PayrollEmployeeRecord {
   employmentStatus?: string | null;
   joiningDate?: string | null;
   location?: string | null;
+  periodId?: string | null;
   periodName?: string | null;
   runStatus?: PayrollStatus | null;
+  calculationStatus?: string | null;
   financialYear?: string | null;
   status: string;
   validationStatus?: "valid" | "warning" | "error" | string;
@@ -186,8 +210,8 @@ export interface PayrollEmployeeRecord {
   earnings?: PayrollEmployeeEarnings | null;
   deductions?: PayrollEmployeeDeductions | null;
   statutory?: {
-    employee?: { epf?: number | null; esi?: number | null; pt?: number | null } | null;
-    employer?: { epf?: number | null; esi?: number | null; eps?: number | null } | null;
+    employee?: { epf?: number | null; esi?: number | null; pt?: number | null; other?: number | null } | null;
+    employer?: { epf?: number | null; esi?: number | null; eps?: number | null; edli?: number | null; other?: number | null } | null;
   } | null;
   bankInfo?: {
     bankName?: string | null;
@@ -244,6 +268,7 @@ export interface PayrollSummaryMetrics {
   totalDeductions: number | null;
   netPayroll: number | null;
   employerContributions?: number | null;
+  employerContribution?: number | null;
   employerCost: number | null;
   totalPayrollCost?: number | null;
   pendingPayrollAmount?: number | null;
@@ -257,20 +282,23 @@ export interface PayrollSummaryMetrics {
 
 export interface PayrollPreviewData {
   runId: string;
-  periodId?: string;
-  periodName?: string;
+  periodId?: string | null;
+  periodName?: string | null;
   status: PayrollStatus;
+  runDate?: string | null;
+  generatedAt?: string | null;
   lastCalculatedAt?: string | null;
-  summary: PayrollSummaryMetrics;
+  summary: PayrollSummaryMetrics | PayrollPreviewSummary;
   validation?: {
     status?: string;
     totalIssues?: number;
     errorsCount?: number;
     warningsCount?: number;
-    errors: PayrollValidationIssue[];
-    warnings: PayrollValidationIssue[];
+    errors: Array<PayrollValidationIssue | PayrollPreviewValidationIssue>;
+    warnings: Array<PayrollValidationIssue | PayrollPreviewValidationIssue>;
   } | null;
   employees?: PayrollPreviewEmployee[];
+  [key: string]: unknown;
 }
 
 export interface PayrollAuditEntry {
@@ -283,11 +311,14 @@ export interface PayrollAuditEntry {
 
 export interface PayrollReviewData {
   runId: string;
-  periodId?: string;
-  periodName?: string;
+  periodId?: string | null;
+  periodName?: string | null;
   status: PayrollStatus;
+  validationStatus?: string | null;
+  runDate?: string | null;
+  generatedAt?: string | null;
   lastUpdatedAt?: string | null;
-  summary: PayrollSummaryMetrics;
+  summary: PayrollSummaryMetrics | PayrollPreviewSummary | null;
   validation?: {
     status?: string | null;
     totalIssues?: number;
@@ -295,46 +326,38 @@ export interface PayrollReviewData {
     warningsCount?: number;
     blockingCount?: number | null;
     affectedEmployeesCount?: number;
+    issues?: PayrollValidationIssue[];
   } | null;
-  approval?: {
-    status?: string | null;
-    approvedBy?: string | null;
-    approvedByName?: string | null;
-    approvedAt?: string | null;
-    rejectedBy?: string | null;
-    rejectedByName?: string | null;
-    rejectedAt?: string | null;
-    rejectionReason?: string | null;
-    comments?: string | null;
-  } | null;
-  auditLog?: PayrollAuditEntry[];
+  approval?: PayrollApprovalInfo | null;
+  auditLog?: Array<PayrollAuditEntry | PayrollAuditRecord> | null;
+  [key: string]: unknown;
 }
 
 export interface PayrollFinalizationData {
   runId: string;
-  periodId?: string;
-  periodName?: string;
+  periodId?: string | null;
+  periodName?: string | null;
   status: PayrollStatus;
   isFinalized?: boolean;
   isLocked?: boolean;
+  validationStatus?: string | null;
   approvalStatus?: string | null;
+  runDate?: string | null;
+  generatedAt?: string | null;
   lastUpdatedAt?: string | null;
-  summary: PayrollSummaryMetrics;
+  summary: PayrollSummaryMetrics | PayrollPreviewSummary | null;
   validation?: {
     status?: string | null;
+    totalIssues?: number;
     errorsCount?: number;
+    warningsCount?: number;
+    affectedEmployeesCount?: number;
     blockingCount?: number | null;
   } | null;
-  approval?: {
-    status?: string | null;
-  } | null;
-  finalization?: {
-    finalizedBy?: string | null;
-    finalizedByName?: string | null;
-    finalizedAt?: string | null;
-    referenceNumber?: string | null;
-    finalizationNotes?: string | null;
-  } | null;
+  approval?: PayrollApprovalInfo | null;
+  finalization?: PayrollFinalizationInfo | null;
+  auditLog?: Array<PayrollAuditEntry | PayrollAuditRecord> | null;
+  [key: string]: unknown;
 }
 
 export interface PayrollDashboardReadinessItem {
@@ -634,25 +657,32 @@ export interface GetRunEmployeesParams {
 export interface GetRunEmployeesResponse {
   items: PayrollPreviewEmployee[];
   total: number;
+  page?: number;
+  limit?: number;
   totalPages: number;
 }
 
 export interface PayslipHistoryItem {
   id: string;
-  runId?: string;
-  employeeId?: string;
-  employeeName?: string;
-  payslipNumber?: string;
-  periodName: string;
+  runId?: string | null;
+  employeeId?: string | null;
+  employeeName?: string | null;
+  department?: string | null;
+  payslipNumber?: string | null;
+  periodName?: string | null;
+  financialYear?: string | null;
   month: string;
   year: number;
   netPay: number | null;
   grossPay?: number | null;
+  grossEarnings?: number | null;
   totalDeductions?: number | null;
-  status?: string;
-  finalizedAt?: string;
-  paymentDate?: string;
-  downloadUrl?: string;
+  status?: string | null;
+  isFinalized?: boolean;
+  finalizedAt?: string | null;
+  paymentDate?: string | null;
+  downloadUrl?: string | null;
+  hasDocument?: boolean;
 }
 
 export interface PayrollPayslipData {
@@ -664,6 +694,8 @@ export interface PayrollPayslipData {
   referenceNumber?: string | null;
   status: PayrollStatus;
   isFinalized: boolean;
+  isLocked?: boolean;
+  periodId?: string | null;
   periodName: string;
   financialYear?: string | null;
   startDate?: string | null;
@@ -680,6 +712,7 @@ export interface PayrollPayslipData {
     designation?: string | null;
     location?: string | null;
     joiningDate?: string | null;
+    employmentStatus?: string | null;
     pan?: string | null;
     uan?: string | null;
     pfNumber?: string | null;
@@ -689,6 +722,7 @@ export interface PayrollPayslipData {
       accountNumber?: string | null;
       ifscCode?: string | null;
       accountHolderName?: string | null;
+      paymentMode?: string | null;
     } | null;
   };
   attendance: {
@@ -743,6 +777,13 @@ export interface PayrollPayslipData {
     taxableIncome: number | null;
     tds: number | null;
     netPay: number | null;
+  } | null;
+  document?: {
+    pdfUrl?: string | null;
+    downloadUrl?: string | null;
+    documentId?: string | null;
+    hasDocument?: boolean;
+    mimeType?: string | null;
   } | null;
   earningsBreakdown?: { name: string; amount: number }[];
   deductionsBreakdown?: { name: string; amount: number }[];

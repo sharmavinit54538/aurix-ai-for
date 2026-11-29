@@ -1,8 +1,7 @@
 import apiInstance from "@/api/apiInstance";
-import { extractData } from "../utils";
+import { extractData, requestWithFallback } from "../utils";
 import { normalizePayrollPayslipData } from "../normalizers";
 import type { PayrollPayslipData } from "../types";
-import { requestWithFallback } from "../utils";
 
 /**
  * Fetch payslip by unique payslip ID or reference.
@@ -16,8 +15,18 @@ export async function getPayslipById(payslipId: string): Promise<PayrollPayslipD
         skipCache: true,
       });
       const data = extractData<Record<string, unknown>>(res);
-      const runId = typeof data?.runId === "string" ? data.runId : "";
-      const employeeId = typeof data?.employeeId === "string" ? data.employeeId : "";
+      const runId =
+        typeof data?.runId === "string"
+          ? data.runId
+          : typeof data?.run_id === "string"
+            ? data.run_id
+            : "";
+      const employeeId =
+        typeof data?.employeeId === "string"
+          ? data.employeeId
+          : typeof data?.employee_id === "string"
+            ? data.employee_id
+            : "";
       return normalizePayrollPayslipData(runId, employeeId, data);
     },
     async () => {
@@ -26,8 +35,18 @@ export async function getPayslipById(payslipId: string): Promise<PayrollPayslipD
         skipCache: true,
       });
       const fbData = extractData<Record<string, unknown>>(fbRes);
-      const fbRunId = typeof fbData?.runId === "string" ? fbData.runId : "";
-      const fbEmpId = typeof fbData?.employeeId === "string" ? fbData.employeeId : "";
+      const fbRunId =
+        typeof fbData?.runId === "string"
+          ? fbData.runId
+          : typeof fbData?.run_id === "string"
+            ? fbData.run_id
+            : "";
+      const fbEmpId =
+        typeof fbData?.employeeId === "string"
+          ? fbData.employeeId
+          : typeof fbData?.employee_id === "string"
+            ? fbData.employee_id
+            : "";
       return normalizePayrollPayslipData(fbRunId, fbEmpId, fbData);
     }
   );

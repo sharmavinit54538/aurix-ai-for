@@ -8,6 +8,7 @@ export interface PayrollPreviewSummary {
   netPayroll: number | null;
   employerCost: number | null;
   employerContribution?: number | null;
+  employerContributions?: number | null;
   [key: string]: unknown;
 }
 

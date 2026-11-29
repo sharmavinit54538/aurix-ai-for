@@ -7,6 +7,7 @@ import {
 } from "./payroll/dashboardApi";
 import { normalizePayrollRunStatus } from "./payroll/normalizers/normalizeRunStatus";
 import {
+  normalizePayrollPayslipData,
   normalizePayslip,
   normalizePayslipHistoryItem,
 } from "./payroll/normalizers/normalizePayslip";
@@ -698,7 +699,10 @@ export const payrollApi = {
     const res = await apiInstance.get(
       `/api/v2/payroll/payslips/${runId}/${employeeId}`
     );
-    return normalizePayslip(unwrapPayload(res));
+    const data = unwrapPayload<unknown>(res);
+    return data && typeof data === "object"
+      ? normalizePayrollPayslipData(runId, employeeId, data)
+      : normalizePayslip(data);
   },
 
   /**

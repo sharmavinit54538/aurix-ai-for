@@ -1,4 +1,9 @@
-import type { PayrollPayslipData, PayslipHistoryItem } from "../types";
+import type {
+  PayrollFinalizationData,
+  PayrollPayslipData,
+  PayrollPreviewEmployee,
+  PayslipHistoryItem,
+} from "../types";
 import {
   formatPeriodLabel,
   normalizeAttendance,
@@ -110,10 +115,14 @@ export function normalizePayslip(raw: any): PayrollPayslipData | null {
     pickFirst(
       earnSrc.grossEarnings,
       earnSrc.gross_earnings,
+      earnSrc.grossPay,
+      earnSrc.gross_pay,
       raw.grossEarnings,
       raw.gross_earnings,
       raw.grossSalary,
       raw.gross_salary,
+      raw.grossPay,
+      raw.gross_pay,
       raw.gross
     ),
     pickFirst(earnSrc.gross_earnings_paise, raw.gross_paise, raw.grossEarningsPaise)
@@ -180,6 +189,21 @@ export function normalizePayslip(raw: any): PayrollPayslipData | null {
       raw.is_finalized ??
       ["finalized", "closed", "locked", "paid"].includes(status.toLowerCase())
   );
+  const isLocked =
+    raw.isLocked !== undefined || raw.is_locked !== undefined
+      ? Boolean(raw.isLocked ?? raw.is_locked)
+      : undefined;
+
+  const docSrc = raw.document && typeof raw.document === "object" ? raw.document : undefined;
+  const pdfUrl = toNullableString(pickFirst(docSrc?.pdfUrl, docSrc?.pdf_url, raw.pdfUrl, raw.pdf_url));
+  const downloadUrl = toNullableString(
+    pickFirst(docSrc?.downloadUrl, docSrc?.download_url, raw.downloadUrl, raw.download_url)
+  );
+  const documentId = toNullableString(pickFirst(docSrc?.documentId, docSrc?.document_id, raw.documentId, raw.document_id));
+  const hasDocument =
+    docSrc !== undefined || pdfUrl !== null || downloadUrl !== null || documentId !== null || raw.hasDocument !== undefined
+      ? Boolean(docSrc?.hasDocument ?? raw.hasDocument ?? (pdfUrl || downloadUrl || documentId))
+      : undefined;
 
   return {
     id: String(pickFirst(raw.id, raw.payslipId, raw.payslip_id, raw.runId, raw.run_id, "")),
@@ -195,6 +219,8 @@ export function normalizePayslip(raw: any): PayrollPayslipData | null {
     referenceNumber: toNullableString(pickFirst(raw.referenceNumber, raw.reference_number)),
     status,
     isFinalized,
+    ...(isLocked !== undefined ? { isLocked } : {}),
+    periodId: toNullableString(pickFirst(raw.periodId, raw.period_id, raw.cycleId, raw.cycle_id, raw.cycle?.id)),
     periodName: formatPeriodLabel(
       pickFirst(raw.periodName, raw.period_name, raw.cycle?.name),
       pickFirst(raw.periodMonth, raw.period_month, raw.month),
@@ -228,6 +254,7 @@ export function normalizePayslip(raw: any): PayrollPayslipData | null {
       designation: toNullableString(pickFirst(empSrc.designation, raw.designation)),
       location: toNullableString(pickFirst(empSrc.location, empSrc.workLocation, empSrc.work_location)),
       joiningDate: toNullableString(pickFirst(empSrc.joiningDate, empSrc.joining_date, empSrc.date_of_joining)),
+      employmentStatus: toNullableString(pickFirst(empSrc.employmentStatus, empSrc.employment_status)),
       pan: toNullableString(pickFirst(empSrc.pan, empSrc.panNumber, empSrc.pan_number, raw.pan)),
       uan: toNullableString(pickFirst(empSrc.uan, empSrc.uanNumber, empSrc.uan_number)),
       pfNumber: toNullableString(pickFirst(empSrc.pfNumber, empSrc.pf_number)),
@@ -313,6 +340,188 @@ export function normalizePayslip(raw: any): PayrollPayslipData | null {
       name: String(d.name || d.code || "Deduction"),
       amount: resolveMonetaryField(d.amount, d.amount_paise) ?? 0,
     })),
+    document:
+      docSrc !== undefined || pdfUrl !== null || downloadUrl !== null || documentId !== null || hasDocument !== undefined
+        ? {
+            pdfUrl,
+            downloadUrl,
+            documentId,
+            hasDocument,
+            mimeType: toNullableString(pickFirst(docSrc?.mimeType, docSrc?.mime_type, raw.mimeType, raw.mime_type)),
+          }
+        : null,
+  };
+}
+
+/**
+ * Canonical context-aware payslip normalizer expected by payslipsApi services
+ * (`getPayslip.ts` and `getPayslipById.ts`).
+ * Reuses `normalizePayslip` and supports fallback synthesis from employee detail
+ * and run finalization records without computing synthetic financial values.
+ */
+export function normalizePayrollPayslipData(
+  runId: string,
+  employeeId: string,
+  raw: unknown,
+  empFallback?: PayrollPreviewEmployee | null,
+  finalFallback?: PayrollFinalizationData | null
+): PayrollPayslipData {
+  const rawObj =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const hasRawData = Object.keys(rawObj).length > 0;
+
+  if (hasRawData) {
+    const normalized = normalizePayslip({
+      ...rawObj,
+      runId: rawObj.runId ?? rawObj.run_id ?? (runId || finalFallback?.runId || undefined),
+      employeeId:
+        rawObj.employeeId ?? rawObj.employee_id ?? (employeeId || empFallback?.employeeId || undefined),
+      periodId: rawObj.periodId ?? rawObj.period_id ?? finalFallback?.periodId ?? empFallback?.periodId,
+      periodName: rawObj.periodName ?? rawObj.period_name ?? finalFallback?.periodName ?? empFallback?.periodName,
+      finalizedAt: rawObj.finalizedAt ?? rawObj.finalized_at ?? finalFallback?.finalization?.finalizedAt,
+      finalizedByName:
+        rawObj.finalizedByName ?? rawObj.finalized_by_name ?? finalFallback?.finalization?.finalizedByName,
+      referenceNumber:
+        rawObj.referenceNumber ?? rawObj.reference_number ?? finalFallback?.finalization?.referenceNumber,
+    });
+
+    if (normalized) {
+      return {
+        ...normalized,
+        id: normalized.id || (runId && employeeId ? `${runId}_${employeeId}` : ""),
+        runId: normalized.runId || runId,
+        employeeId: normalized.employeeId || employeeId,
+      };
+    }
+  }
+
+  const empExtra = (empFallback ?? {}) as Record<string, unknown>;
+  const empStatutory = empFallback?.statutory;
+  const synthesized = normalizePayslip({
+    id: runId && employeeId ? `${runId}_${employeeId}` : empFallback?.id || "",
+    runId: runId || finalFallback?.runId || "",
+    employeeId: employeeId || empFallback?.employeeId || "",
+    status: finalFallback?.status ?? empFallback?.runStatus ?? empFallback?.status ?? "Processed",
+    isFinalized:
+      finalFallback?.isFinalized ?? finalFallback?.finalization?.isFinalized ?? undefined,
+    isLocked: finalFallback?.isLocked ?? finalFallback?.finalization?.isLocked ?? undefined,
+    periodId: finalFallback?.periodId ?? empFallback?.periodId ?? null,
+    periodName: finalFallback?.periodName ?? empFallback?.periodName ?? null,
+    financialYear: empFallback?.financialYear ?? null,
+    finalizedAt: finalFallback?.finalization?.finalizedAt ?? null,
+    finalizedByName: finalFallback?.finalization?.finalizedByName ?? null,
+    referenceNumber: finalFallback?.finalization?.referenceNumber ?? null,
+    netPay: empFallback?.netPay ?? null,
+    employee: empFallback
+      ? {
+          id: empFallback.employeeId || empFallback.id,
+          employeeCode: empFallback.employeeCode,
+          name: empFallback.name,
+          department: empFallback.department ?? null,
+          designation: empFallback.designation ?? null,
+          location: empFallback.location ?? null,
+          joiningDate: empFallback.joiningDate ?? null,
+          employmentStatus: empFallback.employmentStatus ?? null,
+          pan: empExtra.pan ?? empExtra.panNumber ?? empExtra.pan_number ?? null,
+          uan: empExtra.uan ?? empExtra.uanNumber ?? empExtra.uan_number ?? null,
+          pfNumber: empExtra.pfNumber ?? empExtra.pf_number ?? null,
+          esiNumber: empExtra.esiNumber ?? empExtra.esi_number ?? null,
+          bankInfo: empFallback.bankInfo ?? null,
+        }
+      : { id: employeeId },
+    attendance: empFallback?.attendance ?? {},
+    earnings: empFallback
+      ? {
+          ...(empFallback.earnings ?? {}),
+          otherAllowances: empFallback.earnings?.allowances ?? empFallback.allowances ?? null,
+          grossEarnings: empFallback.grossEarnings ?? null,
+        }
+      : {},
+    deductions: empFallback
+      ? {
+          ...(empFallback.deductions ?? {}),
+          pf: empFallback.deductions?.pf ?? empStatutory?.employee?.epf ?? empFallback.pf ?? null,
+          esi: empFallback.deductions?.esi ?? empStatutory?.employee?.esi ?? null,
+          pt: empFallback.deductions?.pt ?? empStatutory?.employee?.pt ?? null,
+          tds: empFallback.deductions?.tds ?? empFallback.deductions?.incomeTax ?? empFallback.tax ?? null,
+          otherDeductions: empFallback.deductions?.other ?? empFallback.other_deductions ?? null,
+          totalDeductions: empFallback.totalDeductions ?? null,
+        }
+      : {},
+    employerContributions: empStatutory?.employer
+      ? {
+          pf: empStatutory.employer.epf ?? null,
+          esi: empStatutory.employer.esi ?? null,
+          eps: empStatutory.employer.eps ?? null,
+          edli: empStatutory.employer.edli ?? null,
+        }
+      : null,
+    statutory: empStatutory?.employer
+      ? {
+          employerPf: empStatutory.employer.epf ?? null,
+          employerEsi: empStatutory.employer.esi ?? null,
+          eps: empStatutory.employer.eps ?? null,
+          edli: empStatutory.employer.edli ?? null,
+        }
+      : null,
+    ytd: empFallback?.ytd
+      ? {
+          grossEarnings: empFallback.ytd.gross ?? null,
+          taxableIncome: null,
+          tds: empFallback.ytd.tax ?? null,
+          netPay: empFallback.ytd.netPay ?? null,
+        }
+      : null,
+  });
+
+  if (synthesized) return synthesized;
+
+  return {
+    id: runId && employeeId ? `${runId}_${employeeId}` : "",
+    runId,
+    employeeId,
+    status: finalFallback?.status ?? "Processed",
+    isFinalized: Boolean(finalFallback?.isFinalized ?? false),
+    periodName: finalFallback?.periodName || "Payroll Cycle",
+    netPay: null,
+    employee: { id: employeeId || "—", name: "Employee", bankInfo: null },
+    attendance: {
+      workingDays: null,
+      paidDays: null,
+      presentDays: null,
+      leaveDays: null,
+      lopDays: null,
+      holidays: null,
+      weeklyOffs: null,
+      overtimeHours: null,
+    },
+    earnings: {
+      basic: null,
+      hra: null,
+      conveyance: null,
+      specialAllowance: null,
+      medicalAllowance: null,
+      otherAllowances: null,
+      overtime: null,
+      bonus: null,
+      incentives: null,
+      arrears: null,
+      reimbursements: null,
+      otherEarnings: null,
+      grossEarnings: null,
+    },
+    deductions: {
+      pf: null,
+      esi: null,
+      pt: null,
+      tds: null,
+      loan: null,
+      advance: null,
+      otherDeductions: null,
+      totalDeductions: null,
+    },
   };
 }
 
@@ -329,18 +538,21 @@ export function normalizePayslipHistoryItem(raw: any): PayslipHistoryItem {
   );
   const grossPay = resolveMonetaryField(
     pickFirst(raw?.grossPay, raw?.gross_pay, raw?.grossEarnings, raw?.gross_earnings),
-    pickFirst(raw?.gross_paise, raw?.grossPaise)
+    pickFirst(raw?.gross_paise, raw?.grossPaise, raw?.gross_earnings_paise)
   );
   const totalDeductions = resolveMonetaryField(
     pickFirst(raw?.totalDeductions, raw?.total_deductions),
     pickFirst(raw?.total_deductions_paise, raw?.totalDeductionsPaise)
   );
+  const status = toNullableString(raw?.status) ?? undefined;
 
   return {
     id: String(pickFirst(raw?.id, raw?.payslipId, raw?.payslip_id, raw?.runId, raw?.run_id, "")),
     runId: String(pickFirst(raw?.runId, raw?.run_id, "")),
     employeeId: String(pickFirst(raw?.employeeId, raw?.employee_id, "")),
-    employeeName: toNullableString(pickFirst(raw?.employeeName, raw?.employee_name)) ?? undefined,
+    employeeName: toNullableString(pickFirst(raw?.employeeName, raw?.employee_name, raw?.name)) ?? undefined,
+    department: toNullableString(pickFirst(raw?.department, raw?.employee?.department)) ?? null,
+    financialYear: toNullableString(pickFirst(raw?.financialYear, raw?.financial_year)) ?? null,
     payslipNumber: toNullableString(pickFirst(raw?.payslipNumber, raw?.payslip_number)) ?? undefined,
     periodName: formatPeriodLabel(
       pickFirst(raw?.periodName, raw?.period_name),
@@ -351,10 +563,19 @@ export function normalizePayslipHistoryItem(raw: any): PayslipHistoryItem {
     year: year ?? 0,
     netPay,
     grossPay,
+    grossEarnings: grossPay,
     totalDeductions,
-    status: toNullableString(raw?.status) ?? undefined,
+    status,
+    isFinalized: Boolean(
+      raw?.isFinalized ??
+        raw?.is_finalized ??
+        (status ? ["finalized", "closed", "locked", "paid"].includes(status.toLowerCase()) : false)
+    ),
     finalizedAt: toNullableString(pickFirst(raw?.finalizedAt, raw?.finalized_at)) ?? undefined,
     paymentDate: toNullableString(pickFirst(raw?.paymentDate, raw?.payment_date, raw?.payDate, raw?.pay_date)) ?? undefined,
-    downloadUrl: toNullableString(pickFirst(raw?.downloadUrl, raw?.download_url)) ?? undefined,
+    downloadUrl: toNullableString(pickFirst(raw?.downloadUrl, raw?.download_url, raw?.pdfUrl, raw?.pdf_url)) ?? undefined,
+    hasDocument: Boolean(
+      raw?.hasDocument || raw?.has_document || raw?.pdfUrl || raw?.pdf_url || raw?.downloadUrl || raw?.download_url
+    ),
   };
 }

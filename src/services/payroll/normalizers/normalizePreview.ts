@@ -2,7 +2,6 @@ import type {
   PayrollPreviewData,
   PayrollPreviewSummary,
   PayrollPreviewValidationIssue,
-  PayrollStatus,
 } from "../types";
 
 export function normalizePayrollPreviewData(runId: string, raw: unknown): PayrollPreviewData {
@@ -10,7 +9,15 @@ export function normalizePayrollPreviewData(runId: string, raw: unknown): Payrol
     return {
       runId,
       status: "Provision Generated",
-      summary: null,
+      summary: {
+        employeeCount: null,
+        grossPayroll: null,
+        totalEarnings: null,
+        totalDeductions: null,
+        netPayroll: null,
+        employerCost: null,
+        employerContribution: null,
+      },
     };
   }
 
@@ -77,6 +84,6 @@ export function normalizePayrollPreviewData(runId: string, raw: unknown): Payrol
     generatedAt,
     summary,
     validation,
-    ...raw,
+    ...r,
   };
 }

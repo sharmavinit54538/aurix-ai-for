@@ -13,6 +13,7 @@ export function normalizePayrollEmployee(item: unknown): PayrollPreviewEmployee 
       id: "",
       employeeId: "",
       name: isDev ? "[Name missing from API]" : "",
+      status: "",
       grossEarnings: null,
       totalDeductions: null,
       netPay: null,
@@ -120,10 +121,10 @@ export function normalizePayrollEmployee(item: unknown): PayrollPreviewEmployee 
   // Issues if present
   const rawIssues = it.issues || it.validation_issues || [];
   const issues = Array.isArray(rawIssues)
-    ? rawIssues.map((iss: unknown) => {
+    ? rawIssues.map((iss: unknown, idx: number) => {
         const i = (iss && typeof iss === "object" ? iss : {}) as Record<string, unknown>;
         return {
-          id: (i.id as string | undefined),
+          id: String(i.id || `issue-${idx}`),
           severity: String(i.severity || "warning"),
           message: String(i.message || iss),
         };

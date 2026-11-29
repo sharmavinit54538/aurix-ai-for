@@ -8,6 +8,7 @@ export function normalizePayrollPeriod(item: unknown): PayrollPeriod {
       name: "",
       startDate: "",
       endDate: "",
+      status: "" as PayrollStatus,
     };
   }
 

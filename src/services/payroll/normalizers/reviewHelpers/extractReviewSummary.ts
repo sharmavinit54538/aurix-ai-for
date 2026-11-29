@@ -59,6 +59,7 @@ export function extractReviewSummary(
       (rawSummary.employerContribution ??
       rawSummary.employer_contribution ??
       previewFallback?.summary?.employerContribution ??
+      previewFallback?.summary?.employerContributions ??
       null) as number | null,
   };
 }

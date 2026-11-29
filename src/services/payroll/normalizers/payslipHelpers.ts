@@ -111,6 +111,7 @@ export interface NormalizedBankInfo {
   accountNumber: string | null;
   ifscCode: string | null;
   accountHolderName: string | null;
+  paymentMode?: string | null;
 }
 
 export function normalizeBankInfo(raw: any): NormalizedBankInfo | null {
@@ -134,6 +135,9 @@ export function normalizeBankInfo(raw: any): NormalizedBankInfo | null {
     ifscCode: toNullableString(pickFirst(target.ifscCode, target.ifsc_code, target.ifsc)),
     accountHolderName: toNullableString(
       pickFirst(target.accountHolderName, target.account_holder_name)
+    ),
+    paymentMode: toNullableString(
+      pickFirst(target.paymentMode, target.payment_mode)
     ),
   };
 }

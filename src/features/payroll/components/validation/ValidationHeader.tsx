@@ -2,7 +2,7 @@ import { ValidationSubNavigation } from "./header/ValidationSubNavigation";
 import { ValidationPageHeader } from "./header/ValidationPageHeader";
 import { ProvisionalValidationNotice } from "./header/ProvisionalValidationNotice";
 import { ValidationSummaryCards } from "./header/ValidationSummaryCards";
-import { PayrollValidationSummary } from "@/services/payrollApi";
+import type { PayrollValidationSummary } from "@/services/payrollApi";
 import { getValidationStatusBadge } from "../../utils/payrollValidation.utils";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";

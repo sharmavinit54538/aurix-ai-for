@@ -19,7 +19,7 @@ export function usePayrollValidationActions(
     if (!runId) return;
     setIsValidating(true);
     try {
-      const res = await payrollApi.runPayrollValidation(runId);
+      const res = await payrollApi.revalidateRun(runId);
       toast.success(res?.message || "Payroll revalidation completed successfully.");
       setRevalidateModalOpen(false);
       await fetchValidationData();
