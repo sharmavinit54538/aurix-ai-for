@@ -287,74 +287,7 @@ const EMPLOYEE_NAV_SECTIONS: SidebarNavSection[] = [
 const MANAGER_NAV_SECTIONS: SidebarNavSection[] = [
   {
     items: [
-      {
-        to: "/dashboard/manager",
-        label: "Manager Portal",
-        icon: LayoutDashboard,
-        exact: true,
-      },
-      {
-        to: "/dashboard/announcements",
-        label: "Announcements",
-        icon: Megaphone,
-      },
-      {
-        to: "/dashboard/workforce",
-        label: "My Team",
-        icon: Users,
-      },
-      {
-        to: "/dashboard/timesheets",
-        label: "Timesheets",
-        icon: Timer,
-      },
-      {
-        to: "/dashboard/resources/expenses",
-        label: "Expense Claims",
-        icon: Receipt,
-      },
-      {
-        to: "/dashboard/recruitment/hiring-manager",
-        label: "Hiring Manager Hub",
-        icon: UserCheck,
-        badge: "Hot",
-      },
-      {
-        to: "/dashboard/recruitment/requisitions",
-        label: "Team Requisitions",
-        icon: FileSignature,
-      },
-      {
-        to: "/dashboard/recruitment/interviews",
-        label: "Interviews",
-        icon: CalendarClock,
-      },
-      {
-        to: "/dashboard/performance",
-        label: "Performance",
-        icon: Target,
-      },
-      {
-        to: "/dashboard/reports",
-        label: "Reports",
-        icon: BarChart3,
-      },
-      {
-        to: "/dashboard/autopilot",
-        label: "OneHR",
-        icon: Layers,
-      },
-      {
-        to: "/dashboard/ai-hub",
-        label: "AI Assistant",
-        icon: Brain,
-      },
-      HELP_NAV_ITEM,
-      {
-        to: "/dashboard/settings",
-        label: "Settings",
-        icon: Settings,
-      },
+      { to: "/dashboard/manager", label: "Dashboard", icon: LayoutDashboard, exact: true },
     ],
   },
 ];
@@ -449,12 +382,10 @@ const EXECUTIVE_NAV_SECTIONS: SidebarNavSection[] = [
 
 const IT_ADMIN_NAV_SECTIONS: SidebarNavSection[] = [
   {
-    title: "IT ADMINISTRATION",
     items: [
       { to: "/dashboard/admin", label: "IT Overview", icon: LayoutDashboard, exact: true },
       { to: "/dashboard/assets", label: "Asset Management", icon: Package },
       { to: "/dashboard/helpdesk", label: "IT Helpdesk", icon: ShieldCheck },
-      HELP_NAV_ITEM,
       { to: "/dashboard/settings/profile", label: "My Settings", icon: Settings },
     ],
   },
@@ -899,7 +830,7 @@ export function DashboardShell() {
                   const Icon = item.icon;
                   return (
                     <Link
-                      key={item.to}
+                      key={`${item.to}-${item.label}`}
                       to={item.to as string}
                       title={collapsed ? item.label : undefined}
                       aria-current={active ? "page" : undefined}

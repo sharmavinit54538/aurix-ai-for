@@ -8,7 +8,6 @@ import {
   Plus,
 } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
-import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -245,22 +244,16 @@ export function RequisitionsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Job Requisitions"
-        description="Department headcount requests and budget approvals synced with the backend"
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              className="gap-1.5 bg-gradient-brand text-brand-foreground shadow-glow"
-              onClick={() => setCreateOpen(true)}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New Requisition
-            </Button>
-          </div>
-        }
-      />
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          className="gap-1.5 bg-gradient-brand text-brand-foreground shadow-glow"
+          onClick={() => setCreateOpen(true)}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          New Requisition
+        </Button>
+      </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[

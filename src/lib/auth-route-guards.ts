@@ -124,7 +124,7 @@ export async function guardDashboardRoute(locationHref?: string): Promise<void> 
   if (role === "hr_admin" && !isUserOnboardingComplete(ws.user)) {
     throw redirect({ to: "/onboarding" as any });
   }
-  if ((role === "employee" || role === "manager") && !isUserOnboardingComplete(ws.user)) {
+  if (role === "employee" && !isUserOnboardingComplete(ws.user)) {
     throw redirect({ to: "/employee-onboarding" as any });
   }
 }

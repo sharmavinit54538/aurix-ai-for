@@ -70,6 +70,27 @@ describe("Role-Based Dashboard Routing", () => {
       expect(getDefaultDashboardPath(pendingHr)).toBe("/onboarding");
     });
 
+    it("routes managers to their dashboard regardless of employee onboarding data", () => {
+      for (const onboarding_completed of [undefined, false, true]) {
+        expect(getDefaultDashboardPath({
+          id: "manager-1",
+          name: "Manager",
+          email: "manager@example.com",
+          role: "manager",
+          is_verified: true,
+          onboarding_completed,
+        })).toBe("/dashboard/manager");
+      }
+      expect(getDefaultDashboardPath({
+        id: "employee-1",
+        name: "Employee",
+        email: "employee@example.com",
+        role: "employee",
+        is_verified: true,
+        onboarding_completed: false,
+      })).toBe("/employee-onboarding");
+    });
+
     it("routes recruiter with full user object to /dashboard/recruitment", () => {
       const recruiter: AuthUserPayload = {
         id: "3",

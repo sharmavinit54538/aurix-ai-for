@@ -42,10 +42,6 @@ export default function ItOperationsPage() {
 
   return (
     <main className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold">IT operations</h1>
-        <p className="text-sm text-muted-foreground">Organization assets and support activity</p>
-      </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map(({ label, value, loading, error, to }) => (
           <Link key={label} to={to} className="rounded-xl border bg-card p-5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`View ${label.toLowerCase()}`}>

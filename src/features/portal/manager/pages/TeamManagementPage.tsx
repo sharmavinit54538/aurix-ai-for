@@ -246,7 +246,7 @@ export function TeamManagementPage() {
         <CardContent className="pt-0">
           {error && (
             <div className="p-4 text-center text-destructive">
-              Failed to load team data. <Button variant="link" size="sm" onClick={() => refetch()}>Retry</Button>
+              Failed to load team data: {error.message} <Button variant="link" size="sm" onClick={() => refetch()}>Retry</Button>
             </div>
           )}
           {!error && (!teamData?.items || teamData.items.length === 0) && (

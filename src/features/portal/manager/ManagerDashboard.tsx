@@ -52,6 +52,8 @@ import type {
   LeaveRequest,
 } from "./types";
 import { useManagerDashboard, usePendingApprovals } from "@/hooks/useManagerApi";
+import { logout } from "@/lib/auth-bootstrap";
+import { managerDashboardLinkGroups } from "./managerDashboardLinks";
 
 const fadeUp = {
   initial: { opacity: 0, y: 20 },
@@ -1133,6 +1135,40 @@ function ReportsSection() {
   );
 }
 
+function ManagerNavigationCards() {
+  return (
+    <div className="space-y-6" aria-label="Manager tools">
+      {managerDashboardLinkGroups.map((group) => (
+        <section key={group.title} aria-label={group.title} className="space-y-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{group.title}</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {group.links.map((link) => {
+              const Icon = link.icon ?? group.icon;
+              const content = (
+                <>
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm font-semibold text-foreground">{link.label}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" />
+                </>
+              );
+              const className = "group flex min-h-20 items-center gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+              return link.to ? (
+                <Link key={link.label} to={link.to as any} className={className}>{content}</Link>
+              ) : (
+                <button key={link.label} type="button" onClick={() => void logout({ redirect: true })} className={className}>
+                  {content}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function ManagerDashboard() {
   const ws = useAurix();
   const firstName = ws.user?.fullName?.split(" ")[0] ?? "Manager";
@@ -1164,6 +1200,7 @@ export function ManagerDashboard() {
           <dd className="text-2xl font-semibold">{value}</dd>
         </div>)}
       </dl>}
+      <ManagerNavigationCards />
       <div className="grid gap-4 lg:grid-cols-2"><LeaveCenter /><NotificationsSection /></div>
       <Link to="/dashboard/manager/reports" className="inline-flex text-primary underline">View team reports</Link>
     </div>

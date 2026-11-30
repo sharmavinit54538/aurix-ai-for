@@ -332,7 +332,7 @@ export const managerApi = {
     if (params?.departmentId) searchParams.set("department_id", params.departmentId);
     if (params?.status) searchParams.set("status", params.status);
 
-    const res = await api.get(`/manager/team?${searchParams.toString()}`, {
+    const res = await api.get(`/managers/team?${searchParams.toString()}`, {
       headers: { "x-skip-cache": "true" },
     });
     return unwrapPaginated<TeamMember>(res);

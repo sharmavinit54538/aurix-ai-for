@@ -54,7 +54,7 @@ export function getDefaultDashboardPath(target?: RoleOrUser): string {
       return "/onboarding";
     }
 
-    if ((role === "employee" || role === "manager") && !onboardingCompleted) {
+    if (role === "employee" && !onboardingCompleted) {
       return "/employee-onboarding";
     }
 
