@@ -4,7 +4,6 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
-  Today,
   Filter,
   Download,
   Plus,
@@ -163,7 +162,7 @@ export function RosterPage() {
                 <ChevronRight className="h-4 w-4" />
               </Button>
               <Button variant="outline" size="icon" onClick={goToToday} className="ml-auto">
-                <Today className="h-4 w-4" />
+                <Calendar className="h-4 w-4" />
               </Button>
             </div>
 

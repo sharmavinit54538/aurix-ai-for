@@ -4,7 +4,6 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
-  Today,
   Grid,
   List,
   Filter,
@@ -18,6 +17,7 @@ import {
   Gift,
   Clock,
   AlertTriangle,
+  Calendar as TodayIcon,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api";
@@ -203,7 +203,7 @@ export function TeamCalendarPage() {
                 <ChevronRight className="h-4 w-4" />
               </Button>
               <Button variant="outline" size="icon" onClick={goToToday} className="ml-auto">
-                <Today className="h-4 w-4" />
+                <TodayIcon className="h-4 w-4" />
               </Button>
             </div>
 
