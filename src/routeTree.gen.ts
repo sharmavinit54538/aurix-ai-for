@@ -152,16 +152,23 @@ import { Route as DashboardManagerApprovalsRouteImport } from './routes/dashboar
 import { Route as DashboardManagerAttendanceRouteImport } from './routes/dashboard.manager.attendance'
 import { Route as DashboardManagerAttendanceHubRouteImport } from './routes/dashboard.manager.attendance-hub'
 import { Route as DashboardManagerCalendarRouteImport } from './routes/dashboard.manager.calendar'
+import { Route as DashboardManagerHelpdeskRouteImport } from './routes/dashboard.manager.helpdesk'
 import { Route as DashboardManagerLeavesRouteImport } from './routes/dashboard.manager.leaves'
+import { Route as DashboardManagerLeavesApprovalsRouteImport } from './routes/dashboard.manager.leaves-approvals'
 import { Route as DashboardManagerMyTeamRouteImport } from './routes/dashboard.manager.my-team'
 import { Route as DashboardManagerOffboardingRouteImport } from './routes/dashboard.manager.offboarding'
 import { Route as DashboardManagerOnboardingRouteImport } from './routes/dashboard.manager.onboarding'
 import { Route as DashboardManagerPerformanceRouteImport } from './routes/dashboard.manager.performance'
+import { Route as DashboardManagerPerformanceHubRouteImport } from './routes/dashboard.manager.performance-hub'
 import { Route as DashboardManagerReportsRouteImport } from './routes/dashboard.manager.reports'
+import { Route as DashboardManagerReportsHubRouteImport } from './routes/dashboard.manager.reports-hub'
 import { Route as DashboardManagerRosterRouteImport } from './routes/dashboard.manager.roster'
+import { Route as DashboardManagerSettingsRouteImport } from './routes/dashboard.manager.settings'
 import { Route as DashboardManagerTasksRouteImport } from './routes/dashboard.manager.tasks'
+import { Route as DashboardManagerTasksHubRouteImport } from './routes/dashboard.manager.tasks-hub'
 import { Route as DashboardManagerTeamRouteImport } from './routes/dashboard.manager.team'
 import { Route as DashboardManagerTimesheetsRouteImport } from './routes/dashboard.manager.timesheets'
+import { Route as DashboardManagerWorkspaceRouteImport } from './routes/dashboard.manager.workspace'
 import { Route as DashboardMeetingsIndexRouteImport } from './routes/dashboard.meetings.index'
 import { Route as DashboardMeetingsMeetingIdRouteImport } from './routes/dashboard.meetings.$meetingId'
 import { Route as DashboardPayrollIndexRouteImport } from './routes/dashboard.payroll.index'
@@ -1069,11 +1076,23 @@ const DashboardManagerCalendarRoute =
     path: '/calendar',
     getParentRoute: () => DashboardManagerRoute,
   } as any)
+const DashboardManagerHelpdeskRoute =
+  DashboardManagerHelpdeskRouteImport.update({
+    id: '/helpdesk',
+    path: '/helpdesk',
+    getParentRoute: () => DashboardManagerRoute,
+  } as any)
 const DashboardManagerLeavesRoute = DashboardManagerLeavesRouteImport.update({
   id: '/leaves',
   path: '/leaves',
   getParentRoute: () => DashboardManagerRoute,
 } as any)
+const DashboardManagerLeavesApprovalsRoute =
+  DashboardManagerLeavesApprovalsRouteImport.update({
+    id: '/leaves-approvals',
+    path: '/leaves-approvals',
+    getParentRoute: () => DashboardManagerRoute,
+  } as any)
 const DashboardManagerMyTeamRoute = DashboardManagerMyTeamRouteImport.update({
   id: '/my-team',
   path: '/my-team',
@@ -1097,21 +1116,45 @@ const DashboardManagerPerformanceRoute =
     path: '/performance',
     getParentRoute: () => DashboardManagerRoute,
   } as any)
+const DashboardManagerPerformanceHubRoute =
+  DashboardManagerPerformanceHubRouteImport.update({
+    id: '/performance-hub',
+    path: '/performance-hub',
+    getParentRoute: () => DashboardManagerRoute,
+  } as any)
 const DashboardManagerReportsRoute = DashboardManagerReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
   getParentRoute: () => DashboardManagerRoute,
 } as any)
+const DashboardManagerReportsHubRoute =
+  DashboardManagerReportsHubRouteImport.update({
+    id: '/reports-hub',
+    path: '/reports-hub',
+    getParentRoute: () => DashboardManagerRoute,
+  } as any)
 const DashboardManagerRosterRoute = DashboardManagerRosterRouteImport.update({
   id: '/roster',
   path: '/roster',
   getParentRoute: () => DashboardManagerRoute,
 } as any)
+const DashboardManagerSettingsRoute =
+  DashboardManagerSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => DashboardManagerRoute,
+  } as any)
 const DashboardManagerTasksRoute = DashboardManagerTasksRouteImport.update({
   id: '/tasks',
   path: '/tasks',
   getParentRoute: () => DashboardManagerRoute,
 } as any)
+const DashboardManagerTasksHubRoute =
+  DashboardManagerTasksHubRouteImport.update({
+    id: '/tasks-hub',
+    path: '/tasks-hub',
+    getParentRoute: () => DashboardManagerRoute,
+  } as any)
 const DashboardManagerTeamRoute = DashboardManagerTeamRouteImport.update({
   id: '/team',
   path: '/team',
@@ -1121,6 +1164,12 @@ const DashboardManagerTimesheetsRoute =
   DashboardManagerTimesheetsRouteImport.update({
     id: '/timesheets',
     path: '/timesheets',
+    getParentRoute: () => DashboardManagerRoute,
+  } as any)
+const DashboardManagerWorkspaceRoute =
+  DashboardManagerWorkspaceRouteImport.update({
+    id: '/workspace',
+    path: '/workspace',
     getParentRoute: () => DashboardManagerRoute,
   } as any)
 const DashboardMeetingsIndexRoute = DashboardMeetingsIndexRouteImport.update({
@@ -2209,16 +2258,23 @@ export interface FileRoutesByFullPath {
   '/dashboard/manager/attendance': typeof DashboardManagerAttendanceRoute
   '/dashboard/manager/attendance-hub': typeof DashboardManagerAttendanceHubRoute
   '/dashboard/manager/calendar': typeof DashboardManagerCalendarRoute
+  '/dashboard/manager/helpdesk': typeof DashboardManagerHelpdeskRoute
   '/dashboard/manager/leaves': typeof DashboardManagerLeavesRoute
+  '/dashboard/manager/leaves-approvals': typeof DashboardManagerLeavesApprovalsRoute
   '/dashboard/manager/my-team': typeof DashboardManagerMyTeamRoute
   '/dashboard/manager/offboarding': typeof DashboardManagerOffboardingRoute
   '/dashboard/manager/onboarding': typeof DashboardManagerOnboardingRoute
   '/dashboard/manager/performance': typeof DashboardManagerPerformanceRoute
+  '/dashboard/manager/performance-hub': typeof DashboardManagerPerformanceHubRoute
   '/dashboard/manager/reports': typeof DashboardManagerReportsRoute
+  '/dashboard/manager/reports-hub': typeof DashboardManagerReportsHubRoute
   '/dashboard/manager/roster': typeof DashboardManagerRosterRoute
+  '/dashboard/manager/settings': typeof DashboardManagerSettingsRoute
   '/dashboard/manager/tasks': typeof DashboardManagerTasksRoute
+  '/dashboard/manager/tasks-hub': typeof DashboardManagerTasksHubRoute
   '/dashboard/manager/team': typeof DashboardManagerTeamRoute
   '/dashboard/manager/timesheets': typeof DashboardManagerTimesheetsRoute
+  '/dashboard/manager/workspace': typeof DashboardManagerWorkspaceRoute
   '/dashboard/meetings/$meetingId': typeof DashboardMeetingsMeetingIdRoute
   '/dashboard/payroll/compensation': typeof DashboardPayrollCompensationRoute
   '/dashboard/payroll/full-and-final': typeof DashboardPayrollFullAndFinalRoute
@@ -2501,16 +2557,23 @@ export interface FileRoutesByTo {
   '/dashboard/manager/attendance': typeof DashboardManagerAttendanceRoute
   '/dashboard/manager/attendance-hub': typeof DashboardManagerAttendanceHubRoute
   '/dashboard/manager/calendar': typeof DashboardManagerCalendarRoute
+  '/dashboard/manager/helpdesk': typeof DashboardManagerHelpdeskRoute
   '/dashboard/manager/leaves': typeof DashboardManagerLeavesRoute
+  '/dashboard/manager/leaves-approvals': typeof DashboardManagerLeavesApprovalsRoute
   '/dashboard/manager/my-team': typeof DashboardManagerMyTeamRoute
   '/dashboard/manager/offboarding': typeof DashboardManagerOffboardingRoute
   '/dashboard/manager/onboarding': typeof DashboardManagerOnboardingRoute
   '/dashboard/manager/performance': typeof DashboardManagerPerformanceRoute
+  '/dashboard/manager/performance-hub': typeof DashboardManagerPerformanceHubRoute
   '/dashboard/manager/reports': typeof DashboardManagerReportsRoute
+  '/dashboard/manager/reports-hub': typeof DashboardManagerReportsHubRoute
   '/dashboard/manager/roster': typeof DashboardManagerRosterRoute
+  '/dashboard/manager/settings': typeof DashboardManagerSettingsRoute
   '/dashboard/manager/tasks': typeof DashboardManagerTasksRoute
+  '/dashboard/manager/tasks-hub': typeof DashboardManagerTasksHubRoute
   '/dashboard/manager/team': typeof DashboardManagerTeamRoute
   '/dashboard/manager/timesheets': typeof DashboardManagerTimesheetsRoute
+  '/dashboard/manager/workspace': typeof DashboardManagerWorkspaceRoute
   '/dashboard/meetings/$meetingId': typeof DashboardMeetingsMeetingIdRoute
   '/dashboard/payroll/compensation': typeof DashboardPayrollCompensationRoute
   '/dashboard/payroll/full-and-final': typeof DashboardPayrollFullAndFinalRoute
@@ -2815,16 +2878,23 @@ export interface FileRoutesById {
   '/dashboard/manager/attendance': typeof DashboardManagerAttendanceRoute
   '/dashboard/manager/attendance-hub': typeof DashboardManagerAttendanceHubRoute
   '/dashboard/manager/calendar': typeof DashboardManagerCalendarRoute
+  '/dashboard/manager/helpdesk': typeof DashboardManagerHelpdeskRoute
   '/dashboard/manager/leaves': typeof DashboardManagerLeavesRoute
+  '/dashboard/manager/leaves-approvals': typeof DashboardManagerLeavesApprovalsRoute
   '/dashboard/manager/my-team': typeof DashboardManagerMyTeamRoute
   '/dashboard/manager/offboarding': typeof DashboardManagerOffboardingRoute
   '/dashboard/manager/onboarding': typeof DashboardManagerOnboardingRoute
   '/dashboard/manager/performance': typeof DashboardManagerPerformanceRoute
+  '/dashboard/manager/performance-hub': typeof DashboardManagerPerformanceHubRoute
   '/dashboard/manager/reports': typeof DashboardManagerReportsRoute
+  '/dashboard/manager/reports-hub': typeof DashboardManagerReportsHubRoute
   '/dashboard/manager/roster': typeof DashboardManagerRosterRoute
+  '/dashboard/manager/settings': typeof DashboardManagerSettingsRoute
   '/dashboard/manager/tasks': typeof DashboardManagerTasksRoute
+  '/dashboard/manager/tasks-hub': typeof DashboardManagerTasksHubRoute
   '/dashboard/manager/team': typeof DashboardManagerTeamRoute
   '/dashboard/manager/timesheets': typeof DashboardManagerTimesheetsRoute
+  '/dashboard/manager/workspace': typeof DashboardManagerWorkspaceRoute
   '/dashboard/meetings/$meetingId': typeof DashboardMeetingsMeetingIdRoute
   '/dashboard/payroll/compensation': typeof DashboardPayrollCompensationRoute
   '/dashboard/payroll/full-and-final': typeof DashboardPayrollFullAndFinalRoute
@@ -3133,16 +3203,23 @@ export interface FileRouteTypes {
     | '/dashboard/manager/attendance'
     | '/dashboard/manager/attendance-hub'
     | '/dashboard/manager/calendar'
+    | '/dashboard/manager/helpdesk'
     | '/dashboard/manager/leaves'
+    | '/dashboard/manager/leaves-approvals'
     | '/dashboard/manager/my-team'
     | '/dashboard/manager/offboarding'
     | '/dashboard/manager/onboarding'
     | '/dashboard/manager/performance'
+    | '/dashboard/manager/performance-hub'
     | '/dashboard/manager/reports'
+    | '/dashboard/manager/reports-hub'
     | '/dashboard/manager/roster'
+    | '/dashboard/manager/settings'
     | '/dashboard/manager/tasks'
+    | '/dashboard/manager/tasks-hub'
     | '/dashboard/manager/team'
     | '/dashboard/manager/timesheets'
+    | '/dashboard/manager/workspace'
     | '/dashboard/meetings/$meetingId'
     | '/dashboard/payroll/compensation'
     | '/dashboard/payroll/full-and-final'
@@ -3425,16 +3502,23 @@ export interface FileRouteTypes {
     | '/dashboard/manager/attendance'
     | '/dashboard/manager/attendance-hub'
     | '/dashboard/manager/calendar'
+    | '/dashboard/manager/helpdesk'
     | '/dashboard/manager/leaves'
+    | '/dashboard/manager/leaves-approvals'
     | '/dashboard/manager/my-team'
     | '/dashboard/manager/offboarding'
     | '/dashboard/manager/onboarding'
     | '/dashboard/manager/performance'
+    | '/dashboard/manager/performance-hub'
     | '/dashboard/manager/reports'
+    | '/dashboard/manager/reports-hub'
     | '/dashboard/manager/roster'
+    | '/dashboard/manager/settings'
     | '/dashboard/manager/tasks'
+    | '/dashboard/manager/tasks-hub'
     | '/dashboard/manager/team'
     | '/dashboard/manager/timesheets'
+    | '/dashboard/manager/workspace'
     | '/dashboard/meetings/$meetingId'
     | '/dashboard/payroll/compensation'
     | '/dashboard/payroll/full-and-final'
@@ -3738,16 +3822,23 @@ export interface FileRouteTypes {
     | '/dashboard/manager/attendance'
     | '/dashboard/manager/attendance-hub'
     | '/dashboard/manager/calendar'
+    | '/dashboard/manager/helpdesk'
     | '/dashboard/manager/leaves'
+    | '/dashboard/manager/leaves-approvals'
     | '/dashboard/manager/my-team'
     | '/dashboard/manager/offboarding'
     | '/dashboard/manager/onboarding'
     | '/dashboard/manager/performance'
+    | '/dashboard/manager/performance-hub'
     | '/dashboard/manager/reports'
+    | '/dashboard/manager/reports-hub'
     | '/dashboard/manager/roster'
+    | '/dashboard/manager/settings'
     | '/dashboard/manager/tasks'
+    | '/dashboard/manager/tasks-hub'
     | '/dashboard/manager/team'
     | '/dashboard/manager/timesheets'
+    | '/dashboard/manager/workspace'
     | '/dashboard/meetings/$meetingId'
     | '/dashboard/payroll/compensation'
     | '/dashboard/payroll/full-and-final'
@@ -4964,11 +5055,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardManagerCalendarRouteImport
       parentRoute: typeof DashboardManagerRoute
     }
+    '/dashboard/manager/helpdesk': {
+      id: '/dashboard/manager/helpdesk'
+      path: '/helpdesk'
+      fullPath: '/dashboard/manager/helpdesk'
+      preLoaderRoute: typeof DashboardManagerHelpdeskRouteImport
+      parentRoute: typeof DashboardManagerRoute
+    }
     '/dashboard/manager/leaves': {
       id: '/dashboard/manager/leaves'
       path: '/leaves'
       fullPath: '/dashboard/manager/leaves'
       preLoaderRoute: typeof DashboardManagerLeavesRouteImport
+      parentRoute: typeof DashboardManagerRoute
+    }
+    '/dashboard/manager/leaves-approvals': {
+      id: '/dashboard/manager/leaves-approvals'
+      path: '/leaves-approvals'
+      fullPath: '/dashboard/manager/leaves-approvals'
+      preLoaderRoute: typeof DashboardManagerLeavesApprovalsRouteImport
       parentRoute: typeof DashboardManagerRoute
     }
     '/dashboard/manager/my-team': {
@@ -4999,11 +5104,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardManagerPerformanceRouteImport
       parentRoute: typeof DashboardManagerRoute
     }
+    '/dashboard/manager/performance-hub': {
+      id: '/dashboard/manager/performance-hub'
+      path: '/performance-hub'
+      fullPath: '/dashboard/manager/performance-hub'
+      preLoaderRoute: typeof DashboardManagerPerformanceHubRouteImport
+      parentRoute: typeof DashboardManagerRoute
+    }
     '/dashboard/manager/reports': {
       id: '/dashboard/manager/reports'
       path: '/reports'
       fullPath: '/dashboard/manager/reports'
       preLoaderRoute: typeof DashboardManagerReportsRouteImport
+      parentRoute: typeof DashboardManagerRoute
+    }
+    '/dashboard/manager/reports-hub': {
+      id: '/dashboard/manager/reports-hub'
+      path: '/reports-hub'
+      fullPath: '/dashboard/manager/reports-hub'
+      preLoaderRoute: typeof DashboardManagerReportsHubRouteImport
       parentRoute: typeof DashboardManagerRoute
     }
     '/dashboard/manager/roster': {
@@ -5013,11 +5132,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardManagerRosterRouteImport
       parentRoute: typeof DashboardManagerRoute
     }
+    '/dashboard/manager/settings': {
+      id: '/dashboard/manager/settings'
+      path: '/settings'
+      fullPath: '/dashboard/manager/settings'
+      preLoaderRoute: typeof DashboardManagerSettingsRouteImport
+      parentRoute: typeof DashboardManagerRoute
+    }
     '/dashboard/manager/tasks': {
       id: '/dashboard/manager/tasks'
       path: '/tasks'
       fullPath: '/dashboard/manager/tasks'
       preLoaderRoute: typeof DashboardManagerTasksRouteImport
+      parentRoute: typeof DashboardManagerRoute
+    }
+    '/dashboard/manager/tasks-hub': {
+      id: '/dashboard/manager/tasks-hub'
+      path: '/tasks-hub'
+      fullPath: '/dashboard/manager/tasks-hub'
+      preLoaderRoute: typeof DashboardManagerTasksHubRouteImport
       parentRoute: typeof DashboardManagerRoute
     }
     '/dashboard/manager/team': {
@@ -5032,6 +5165,13 @@ declare module '@tanstack/react-router' {
       path: '/timesheets'
       fullPath: '/dashboard/manager/timesheets'
       preLoaderRoute: typeof DashboardManagerTimesheetsRouteImport
+      parentRoute: typeof DashboardManagerRoute
+    }
+    '/dashboard/manager/workspace': {
+      id: '/dashboard/manager/workspace'
+      path: '/workspace'
+      fullPath: '/dashboard/manager/workspace'
+      preLoaderRoute: typeof DashboardManagerWorkspaceRouteImport
       parentRoute: typeof DashboardManagerRoute
     }
     '/dashboard/meetings/': {
@@ -6502,16 +6642,23 @@ interface DashboardManagerRouteChildren {
   DashboardManagerAttendanceRoute: typeof DashboardManagerAttendanceRoute
   DashboardManagerAttendanceHubRoute: typeof DashboardManagerAttendanceHubRoute
   DashboardManagerCalendarRoute: typeof DashboardManagerCalendarRoute
+  DashboardManagerHelpdeskRoute: typeof DashboardManagerHelpdeskRoute
   DashboardManagerLeavesRoute: typeof DashboardManagerLeavesRoute
+  DashboardManagerLeavesApprovalsRoute: typeof DashboardManagerLeavesApprovalsRoute
   DashboardManagerMyTeamRoute: typeof DashboardManagerMyTeamRoute
   DashboardManagerOffboardingRoute: typeof DashboardManagerOffboardingRoute
   DashboardManagerOnboardingRoute: typeof DashboardManagerOnboardingRoute
   DashboardManagerPerformanceRoute: typeof DashboardManagerPerformanceRoute
+  DashboardManagerPerformanceHubRoute: typeof DashboardManagerPerformanceHubRoute
   DashboardManagerReportsRoute: typeof DashboardManagerReportsRoute
+  DashboardManagerReportsHubRoute: typeof DashboardManagerReportsHubRoute
   DashboardManagerRosterRoute: typeof DashboardManagerRosterRoute
+  DashboardManagerSettingsRoute: typeof DashboardManagerSettingsRoute
   DashboardManagerTasksRoute: typeof DashboardManagerTasksRoute
+  DashboardManagerTasksHubRoute: typeof DashboardManagerTasksHubRoute
   DashboardManagerTeamRoute: typeof DashboardManagerTeamRoute
   DashboardManagerTimesheetsRoute: typeof DashboardManagerTimesheetsRoute
+  DashboardManagerWorkspaceRoute: typeof DashboardManagerWorkspaceRoute
   DashboardManagerIndexRoute: typeof DashboardManagerIndexRoute
 }
 
@@ -6520,16 +6667,23 @@ const DashboardManagerRouteChildren: DashboardManagerRouteChildren = {
   DashboardManagerAttendanceRoute: DashboardManagerAttendanceRoute,
   DashboardManagerAttendanceHubRoute: DashboardManagerAttendanceHubRoute,
   DashboardManagerCalendarRoute: DashboardManagerCalendarRoute,
+  DashboardManagerHelpdeskRoute: DashboardManagerHelpdeskRoute,
   DashboardManagerLeavesRoute: DashboardManagerLeavesRoute,
+  DashboardManagerLeavesApprovalsRoute: DashboardManagerLeavesApprovalsRoute,
   DashboardManagerMyTeamRoute: DashboardManagerMyTeamRoute,
   DashboardManagerOffboardingRoute: DashboardManagerOffboardingRoute,
   DashboardManagerOnboardingRoute: DashboardManagerOnboardingRoute,
   DashboardManagerPerformanceRoute: DashboardManagerPerformanceRoute,
+  DashboardManagerPerformanceHubRoute: DashboardManagerPerformanceHubRoute,
   DashboardManagerReportsRoute: DashboardManagerReportsRoute,
+  DashboardManagerReportsHubRoute: DashboardManagerReportsHubRoute,
   DashboardManagerRosterRoute: DashboardManagerRosterRoute,
+  DashboardManagerSettingsRoute: DashboardManagerSettingsRoute,
   DashboardManagerTasksRoute: DashboardManagerTasksRoute,
+  DashboardManagerTasksHubRoute: DashboardManagerTasksHubRoute,
   DashboardManagerTeamRoute: DashboardManagerTeamRoute,
   DashboardManagerTimesheetsRoute: DashboardManagerTimesheetsRoute,
+  DashboardManagerWorkspaceRoute: DashboardManagerWorkspaceRoute,
   DashboardManagerIndexRoute: DashboardManagerIndexRoute,
 }
 

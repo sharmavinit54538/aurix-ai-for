@@ -67,7 +67,7 @@ import { useAuthReady } from "@/lib/auth-bootstrap";
 import { getDefaultDashboardPath } from "@/lib/role-routing";
 import { normalizeRole } from "@/lib/roles";
 import { useCurrentRole } from "@/lib/use-current-role";
-import { managerDashboardLinkGroups } from "@/features/portal/manager/managerDashboardLinks";
+import { MANAGER_CATEGORIES } from "@/features/portal/manager/managerDashboardLinks";
 import { UserProfileMenu } from "./UserProfileMenu";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { GeminiIcon } from "@/components/icons/GeminiIcon";
