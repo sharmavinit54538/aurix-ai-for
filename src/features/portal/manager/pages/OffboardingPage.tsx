@@ -86,12 +86,6 @@ export function OffboardingPage() {
   if (isLoading && !offboardingData) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-semibold">Team Offboarding</h1>
-            <p className="text-muted-foreground">Manage employee exits and clearances</p>
-          </div>
-        </div>
         <Card>
           <CardContent className="pt-0 p-6">
             <div className="space-y-3">
@@ -107,13 +101,6 @@ export function OffboardingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold">Team Offboarding</h1>
-          <p className="text-muted-foreground">Manage employee exits and clearances</p>
-        </div>
-      </div>
-
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-col sm:flex-row gap-4">

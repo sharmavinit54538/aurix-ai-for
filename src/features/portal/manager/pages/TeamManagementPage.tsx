@@ -162,12 +162,6 @@ export function TeamManagementPage() {
   if (isLoading && !teamData) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-semibold">My Team</h1>
-            <p className="text-muted-foreground">Team directory and employee management</p>
-          </div>
-        </div>
         <Card>
           <CardContent className="pt-0">
             <div className="space-y-4">
@@ -185,21 +179,15 @@ export function TeamManagementPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold">My Team</h1>
-          <p className="text-muted-foreground">Team directory and employee management</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={exportData} className="gap-2">
-            <Download className="h-4 w-4" />
-            Export
-          </Button>
-          <Button className="gap-2" onClick={() => setSelectedEmployee(null) && setDetailView("profile")}>
-            <UserPlus className="h-4 w-4" />
-            Add Member
-          </Button>
-        </div>
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="outline" onClick={exportData} className="gap-2">
+          <Download className="h-4 w-4" />
+          Export
+        </Button>
+        <Button className="gap-2" onClick={() => setSelectedEmployee(null) && setDetailView("profile")}>
+          <UserPlus className="h-4 w-4" />
+          Add Member
+        </Button>
       </div>
 
       <Card>

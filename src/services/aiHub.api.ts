@@ -196,7 +196,7 @@ function mapHttpStatusToFriendlyError(
         message: "Too many requests right now. Please wait a moment before retrying.",
         code: "rate_limited",
         status: 429,
-        retryable: true,
+        retryable: false,
         retryAfterMs,
       };
     case 502:
@@ -275,7 +275,15 @@ async function withRetry<T>(
       lastErr = err;
       const norm = normalizeAIError(err);
       const allow = options?.shouldRetry ? options.shouldRetry(err) : norm.retryable;
-      if (!allow || attempt >= maxRetries || norm.code === "cancelled" || norm.status === 401 || norm.status === 403) {
+      if (
+        !allow ||
+        attempt >= maxRetries ||
+        norm.code === "cancelled" ||
+        norm.status === 401 ||
+        norm.status === 403 ||
+        norm.status === 404 ||
+        norm.status === 429
+      ) {
         throw err;
       }
       const jitter = Math.floor(Math.random() * 250);

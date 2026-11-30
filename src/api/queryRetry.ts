@@ -10,10 +10,10 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
       ? error.status
       : undefined;
 
-  return (
-    typeof status === "number" &&
-    [0, 408, 429, 500, 502, 503, 504].includes(status)
-  );
+  if (typeof status !== "number") return false;
+  if ([401, 403, 404, 429, 500].includes(status)) return false;
+
+  return [0, 408, 502, 503, 504].includes(status);
 }
 
 export function queryRetryDelay(attemptIndex: number): number {

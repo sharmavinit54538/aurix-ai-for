@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAurix } from "@/lib/aurix-store";
+import { normalizeRole } from "@/lib/roles";
 import { EmployeeMyAssetsView } from "@/features/portal/employee/components/EmployeeMyAssetsView";
 import type { Asset } from "@/features/assets";
 import {
@@ -33,6 +34,9 @@ export function AssetsPage() {
   // Detail Sheet state
   const [detailAsset, setDetailAsset] = useState<Asset | null>(null);
 
+  const normalizedRole = normalizeRole(authWs.user?.role);
+  const isPersonalRole = normalizedRole === "employee" || normalizedRole === "manager";
+
   // Data fetching hook
   const {
     assets,
@@ -42,12 +46,14 @@ export function AssetsPage() {
     categoryChartData,
     repairCostChartData,
     searchParams,
-  } = useAssetsData(q, statusFilter, setDetailAsset);
+  } = useAssetsData(q, statusFilter, setDetailAsset, {
+    enableAnalytics: !isPersonalRole,
+  });
 
   // Forms and mutations hook
   const forms = useAssetForms(assets, detailAsset, setDetailAsset);
 
-  const isEmployee = authWs.user?.role === "employee" || searchParams?.view === "my";
+  const isEmployee = isPersonalRole || searchParams?.view === "my";
 
   // Search & Status filters
   const filteredAssets = useMemo(() => {

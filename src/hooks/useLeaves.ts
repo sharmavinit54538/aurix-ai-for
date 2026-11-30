@@ -39,7 +39,6 @@ export function useMyLeaveBalances() {
     queryKey: leavesKeys.balances(),
     queryFn: getMyLeaveBalances,
     staleTime: 30_000,
-    retry: 1,
   });
 }
 
@@ -72,7 +71,6 @@ export function useMyLeaveHistory(page = 1, limit = 20) {
     queryKey: leavesKeys.history(page, limit),
     queryFn: () => getMyLeaveHistory(page, limit),
     staleTime: 30_000,
-    retry: 1,
     placeholderData: (previousData) => previousData,
   });
 }
@@ -87,7 +85,6 @@ export function usePendingApprovals(enabled = true) {
     queryFn: getPendingApprovals,
     enabled,
     staleTime: 30_000,
-    retry: 1,
     refetchInterval: enabled ? 30_000 : false,
   });
 }
@@ -102,7 +99,6 @@ export function useCompanyEmployees(query?: string, page = 1, limit = 50) {
     queryFn: () => getCompanyEmployees(query, page, limit),
     enabled: query !== undefined || true,
     staleTime: 60_000,
-    retry: 1,
     placeholderData: (previousData) => previousData,
   });
 }
@@ -117,7 +113,6 @@ export function useEmployeeLeaveBalances(employeeId: string | null) {
     queryFn: () => getEmployeeLeaveBalances(employeeId!),
     enabled: !!employeeId,
     staleTime: 30_000,
-    retry: 1,
   });
 }
 
@@ -130,7 +125,6 @@ export function useAllLeaveRequests(params: LeaveAllRequestsParams = {}) {
     queryKey: leavesKeys.allRequests(params),
     queryFn: () => getAllLeaveRequests(params),
     staleTime: 30_000,
-    retry: 1,
     placeholderData: (previousData) => previousData,
   });
 }

@@ -77,11 +77,7 @@ export function TimesheetsPage() {
   if (isLoading && !timesheetsData) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-semibold">Timesheets</h1>
-            <p className="text-muted-foreground">Review and approve team timesheets</p>
-          </div>
+        <div className="flex items-center justify-end">
           <Button variant="outline" onClick={() => {}} disabled>
             <RefreshCw className="h-4 w-4 animate-spin" />
           </Button>
@@ -101,11 +97,7 @@ export function TimesheetsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold">Timesheets</h1>
-          <p className="text-muted-foreground">Review and approve team timesheets</p>
-        </div>
+      <div className="flex items-center justify-end">
         <Button variant="outline" className="gap-2" onClick={() => {}}>
           <RefreshCw className="h-4 w-4" />
           Refresh

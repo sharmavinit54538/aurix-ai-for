@@ -12,7 +12,6 @@ export function useDocumentCategories() {
     queryFn: () => documentsApi.getCategories(),
     staleTime: 15 * 60 * 1000, // 15 mins cache
     gcTime: 60 * 60 * 1000,
-    retry: 2,
   });
 
   const categories = useMemo(() => query.data ?? [], [query.data]);

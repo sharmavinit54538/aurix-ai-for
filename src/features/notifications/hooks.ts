@@ -15,6 +15,8 @@ import {
   type UnreadCountData,
 } from "@/services/notificationsApi";
 import { useAurix } from "@/lib/aurix-store";
+import { useAuthReady } from "@/lib/auth-bootstrap";
+import { shouldRetryQuery } from "@/api/queryRetry";
 
 // ─────────────────────────────────────────────────────────────
 // 1. Query Keys
@@ -88,6 +90,7 @@ export function useNotifications(
   options?: { enabled?: boolean },
 ) {
   const { user } = useAurix();
+  const authReady = useAuthReady();
   const userId = user?.id || "anonymous";
 
   const query = useInfiniteQuery<
@@ -99,7 +102,7 @@ export function useNotifications(
   >({
     queryKey: notificationKeys.list(userId, filters),
     initialPageParam: null,
-    enabled: options?.enabled ?? true,
+    enabled: authReady && Boolean(user) && (options?.enabled ?? true),
     queryFn: async ({ pageParam }) => {
       return notificationsApi.getNotifications({
         ...filters,
@@ -131,6 +134,7 @@ export function useNotifications(
  */
 export function useUnreadCount() {
   const { user } = useAurix();
+  const authReady = useAuthReady();
   const userId = user?.id || "anonymous";
   const queryClient = useQueryClient();
   const isCircuitBroken = isUnreadCountCircuitBroken();
@@ -138,18 +142,14 @@ export function useUnreadCount() {
   const query = useQuery<UnreadCountData, Error>({
     queryKey: notificationKeys.unreadCount(userId),
     queryFn: () => notificationsApi.getUnreadCount(),
-    enabled: !isCircuitBroken,
+    enabled: authReady && Boolean(user) && !isCircuitBroken,
     refetchInterval: isCircuitBroken
       ? false
       : () => (typeof document !== "undefined" && document.visibilityState === "visible" ? 60_000 : false),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: !isCircuitBroken,
     staleTime: 1000 * 30,
-    retry: (failureCount, error: any) => {
-      const status = error?.status || error?.response?.status;
-      if (status === 404 || (status && status >= 500)) return false;
-      return failureCount < 2;
-    },
+    retry: shouldRetryQuery,
   });
 
   // Derive unread count from notifications list if circuit breaker is tripped or query failed

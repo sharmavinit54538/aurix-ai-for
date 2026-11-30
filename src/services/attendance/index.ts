@@ -33,6 +33,10 @@ import {
   updateHoliday,
   deleteHoliday,
   importHolidays,
+  archiveHoliday,
+  restoreHoliday,
+  exportHolidays,
+  getHolidayStatistics,
 } from "./holidaysApi";
 import {
   resolveCurrentEmployee,
@@ -109,6 +113,10 @@ export const attendanceApi = {
   updateHoliday,
   deleteHoliday,
   importHolidays,
+  archiveHoliday,
+  restoreHoliday,
+  exportHolidays,
+  getHolidayStatistics,
 
   // 6. Employee Portal Self-Service Methods
   resolveCurrentEmployee,

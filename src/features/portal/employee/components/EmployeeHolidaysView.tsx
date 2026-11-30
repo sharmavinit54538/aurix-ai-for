@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   Palmtree,
   Calendar,
@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { useAuthReady } from "@/lib/auth-bootstrap";
 import { attendanceApi, HolidayRecord } from "@/services/attendanceApi";
 
 interface EmployeeHolidaysViewProps {
@@ -45,6 +46,7 @@ const MONTH_NAMES = [
 const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
+  const authReady = useAuthReady();
   const [holidays, setHolidays] = useState<HolidayRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
   const [selectedHoliday, setSelectedHoliday] = useState<HolidayRecord | null>(null);
   const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
 
-  const loadHolidays = async (showNotice = false) => {
+  const loadHolidays = useCallback(async (showNotice = false) => {
     setLoading(true);
     setError(null);
     try {
@@ -69,7 +71,7 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
         year: selectedYear,
         branch: regionFilter !== "all" ? regionFilter : branch || undefined,
       });
-      setHolidays(data);
+      setHolidays(Array.isArray(data) ? data : []);
       if (showNotice) {
         toast.success("Holidays updated from server");
       }
@@ -81,11 +83,12 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedYear, regionFilter, branch]);
 
   useEffect(() => {
-    loadHolidays();
-  }, [selectedYear, regionFilter]);
+    if (!authReady) return;
+    void loadHolidays();
+  }, [authReady, loadHolidays]);
 
   // Unique regions extracted from holidays + current employee branch
   const availableRegions = useMemo(() => {

@@ -16,6 +16,7 @@ import { clearQueryCache } from "./query-client";
 import { store } from "@/redux/store";
 import { settingsApi } from "@/redux/settingsApi";
 import { clearRecruitment } from "@/features/admin/recruitment/recruitmentSlice";
+import { resetManagerDashboard } from "@/store/managerDashboard/managerDashboardSlice";
 
 export { getDefaultDashboardPath, getSafeRedirectUrl };
 
@@ -82,6 +83,7 @@ export function persistAuthSession(
   }
   if (!user) {
     aurix.set({ isRestoring: false, user: null });
+    store.dispatch(resetManagerDashboard());
     emit();
     return;
   }
@@ -354,6 +356,7 @@ export async function logout(options?: { redirect?: boolean }): Promise<void> {
     clearQueryCache();
     store.dispatch(settingsApi.util.resetApiState());
     store.dispatch(clearRecruitment());
+    store.dispatch(resetManagerDashboard());
     safeStorage.clear(typeof window !== "undefined" ? window.sessionStorage : undefined);
     
     // Broadcast logout to other tabs
@@ -380,6 +383,7 @@ export async function forceLocalLogout(): Promise<void> {
   clearQueryCache();
   store.dispatch(settingsApi.util.resetApiState());
   store.dispatch(clearRecruitment());
+  store.dispatch(resetManagerDashboard());
   safeStorage.clear(typeof window !== "undefined" ? window.sessionStorage : undefined);
   broadcastLogout();
   if (typeof window !== "undefined") {

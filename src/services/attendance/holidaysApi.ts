@@ -21,8 +21,7 @@ export async function getHolidays(params?: { branch?: string; year?: number }): 
   const qs = query.toString();
 
   const res = await api.get(`calendar/holidays${qs ? `?${qs}` : ""}`);
-  const data = extractListPayload<{ items: any[] }>(res);
-  const items = data?.items ?? [];
+  const items = extractListPayload(res) as any[];
 
   return items.map((item: any) => ({
     id: item.id || item._id,

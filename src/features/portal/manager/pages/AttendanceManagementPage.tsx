@@ -135,12 +135,6 @@ export function AttendanceManagementPage() {
   if (attendanceLoading && !attendanceData) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-semibold">Team Attendance</h1>
-            <p className="text-muted-foreground">Monitor and manage team attendance</p>
-          </div>
-        </div>
         <Card>
           <CardContent className="pt-0">
             <div className="space-y-4 p-4">
@@ -165,17 +159,11 @@ export function AttendanceManagementPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold">Team Attendance</h1>
-          <p className="text-muted-foreground">Monitor and manage team attendance</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={handleExport} className="gap-2">
-            <Download className="h-4 w-4" />
-            Export
-          </Button>
-        </div>
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="outline" onClick={handleExport} className="gap-2">
+          <Download className="h-4 w-4" />
+          Export
+        </Button>
       </div>
 
       <Card>

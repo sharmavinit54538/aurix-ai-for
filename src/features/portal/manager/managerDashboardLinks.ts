@@ -375,6 +375,19 @@ export function getManagerCategoryById(id: ManagerCategoryId): ManagerCategoryCo
   return MANAGER_CATEGORIES.find((cat) => cat.id === id);
 }
 
+export function getManagerCategoryLandingBackTarget(
+  pathname: string,
+): { to: string; label: string } | null {
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const match = MANAGER_CATEGORIES.find(
+    (cat) => cat.id !== "overview" && normalized === cat.to,
+  );
+  if (match) {
+    return { to: "/dashboard/manager", label: "Back to Overview" };
+  }
+  return null;
+}
+
 export function getManagerBackTarget(
   pathname: string,
   hasSearchSection = false,
@@ -385,7 +398,11 @@ export function getManagerBackTarget(
     normalized === "/dashboard/attendance/shifts" ||
     normalized.startsWith("/dashboard/attendance/shifts/") ||
     normalized === "/dashboard/attendance/rosters" ||
-    normalized.startsWith("/dashboard/attendance/rosters/")
+    normalized.startsWith("/dashboard/attendance/rosters/") ||
+    normalized === "/dashboard/attendance/checkin" ||
+    normalized.startsWith("/dashboard/attendance/checkin/") ||
+    normalized === "/dashboard/attendance/holidays" ||
+    normalized.startsWith("/dashboard/attendance/holidays/")
   ) {
     return { to: "/dashboard/attendance", label: "Back to My Attendance" };
   }
@@ -395,6 +412,22 @@ export function getManagerBackTarget(
     (normalized === "/dashboard/settings" && hasSearchSection)
   ) {
     return { to: "/dashboard/settings", label: "Back to Personal Settings" };
+  }
+
+  if (normalized.startsWith("/dashboard/helpdesk/")) {
+    return { to: "/dashboard/helpdesk", label: "Back to My Tickets" };
+  }
+
+  if (normalized.startsWith("/dashboard/payroll/payslips/")) {
+    return { to: "/dashboard/payroll/payslips", label: "Back to My Payslips" };
+  }
+
+  if (normalized.startsWith("/dashboard/manager/reports/")) {
+    return { to: "/dashboard/manager/reports", label: "Back to Team Reports" };
+  }
+
+  if (normalized === "/dashboard/employees" || normalized.startsWith("/dashboard/employees/")) {
+    return { to: "/dashboard/manager/team", label: "Back to Team Directory" };
   }
 
   let bestMatch: { cat: ManagerCategoryConfig; prefixLength: number } | null = null;

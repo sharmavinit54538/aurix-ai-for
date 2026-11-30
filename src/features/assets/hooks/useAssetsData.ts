@@ -8,9 +8,11 @@ import type { Asset, AssetStats, AssetAlert } from "../types";
 export function useAssetsData(
   q: string,
   statusFilter: string,
-  onSelectScanAsset?: (asset: Asset) => void
+  onSelectScanAsset?: (asset: Asset) => void,
+  options?: { enableAnalytics?: boolean }
 ) {
   const navigate = useNavigate();
+  const enableAnalytics = options?.enableAnalytics ?? true;
 
   // Queries
   const { data: listData, isLoading } = useQuery({
@@ -27,6 +29,7 @@ export function useAssetsData(
   const { data: analyticsData } = useQuery<any>({
     queryKey: ["assets-analytics"],
     queryFn: () => api.get<any>("assets/analytics"),
+    enabled: enableAnalytics,
   });
 
   const assets: Asset[] = useMemo(() => {

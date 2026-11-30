@@ -45,6 +45,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAurix } from "@/lib/aurix-store";
+import { normalizeRole } from "@/lib/roles";
 import type { Asset, AssetCategory, AssetStatus } from "@/lib/hrms/types";
 import { toast } from "sonner";
 import { api } from "@/api";
@@ -142,8 +143,9 @@ export function EmployeeMyAssetsView({ apiAssets, isLoading = false }: EmployeeM
       return false;
     });
 
-    // If backend returned scoped assets for the logged-in employee without assigned_to or all belonging to them:
-    if (matched.length === 0 && authWs.user?.role === "employee" && sourceAssets.length > 0) {
+    // If backend returned scoped assets for the logged-in user without assigned_to or all belonging to them:
+    const currentRole = normalizeRole(authWs.user?.role);
+    if (matched.length === 0 && (currentRole === "employee" || currentRole === "manager") && sourceAssets.length > 0) {
       const hasOther = sourceAssets.some((a: any) => {
         const assigned = (a.assignedTo || a.assigned_to || "").toString().trim().toLowerCase();
         return assigned && assigned !== currentName && !assigned.includes(currentName);

@@ -824,7 +824,7 @@ function MyAssets() {
 function EmployeeCalendar() {
   const { data: holData, isLoading } = useQuery({
     queryKey: ["employee-dashboard-holidays"],
-    queryFn: () => api.get<any>("/holidays"),
+    queryFn: () => api.get<any>("/calendar/holidays"),
   });
 
   const events: any[] = Array.isArray(holData?.data?.items)

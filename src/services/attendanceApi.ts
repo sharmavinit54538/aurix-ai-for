@@ -5,6 +5,18 @@ import {
   getWeeklyAttendance as fetchAttendanceWeeklyCanonical,
   getAttendanceRateKPI as fetchAttendanceRateKPICanonical,
 } from "./attendance/todayAttendanceApi";
+import {
+  getHolidays,
+  createHoliday,
+  updateHoliday,
+  deleteHoliday,
+  importHolidays,
+  archiveHoliday,
+  restoreHoliday,
+  exportHolidays,
+  getHolidayStatistics,
+} from "./attendance/holidaysApi";
+import { resolveCurrentEmployee as resolveCurrentEmployeeFromPortal } from "./attendance/portalSelfServiceApi";
 import type {
   AttendanceRecord,
   AttendanceSummary,
@@ -277,8 +289,11 @@ export const attendanceApi = {
     };
   },
   resolveCurrentEmployee: async () => {
-    const res = await apiInstance.get("/employees/me");
-    return res.data?.data ?? res.data ?? null;
+    try {
+      return await resolveCurrentEmployeeFromPortal();
+    } catch {
+      return null;
+    }
   },
   getShiftSummary: async (): Promise<FaceShiftSummary> => {
     const res = await apiInstance.get("/attendance/shift-summary");
@@ -328,8 +343,27 @@ export const attendanceApi = {
   getAttendanceRateKPI: async (
     filters?: AttendanceAnalyticsFilters,
   ): Promise<AttendanceRateKPIResponse> => fetchAttendanceRateKPICanonical(filters),
+  getHolidays,
+  createHoliday,
+  updateHoliday,
+  deleteHoliday,
+  importHolidays,
+  archiveHoliday,
+  restoreHoliday,
+  exportHolidays,
+  getHolidayStatistics,
 };
 
-export { createHoliday, updateHoliday, deleteHoliday, importHolidays, archiveHoliday, restoreHoliday, exportHolidays, getHolidayStatistics } from "./attendance/holidaysApi";
+export {
+  getHolidays,
+  createHoliday,
+  updateHoliday,
+  deleteHoliday,
+  importHolidays,
+  archiveHoliday,
+  restoreHoliday,
+  exportHolidays,
+  getHolidayStatistics,
+};
 
 export default attendanceApi;

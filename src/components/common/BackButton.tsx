@@ -2,8 +2,12 @@ import React from "react";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  getManagerBackTarget,
+  getManagerCategoryLandingBackTarget,
+} from "@/features/portal/manager/managerDashboardLinks";
+import { getDefaultDashboardPath } from "@/lib/role-paths";
 import { useCurrentRole } from "@/lib/use-current-role";
-import { getManagerBackTarget } from "@/features/portal/manager/managerDashboardLinks";
 import { cn } from "@/lib/utils";
 
 /**
@@ -66,15 +70,19 @@ export function isRouteExcluded(
   });
 }
 
-function getSensibleFallback(pathname: string): string {
+function getSensibleFallback(pathname: string, role?: string | null): string {
   if (!pathname) return "/";
-  if (pathname.startsWith("/dashboard/settings")) {
-    return "/dashboard";
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (normalized.startsWith("/dashboard/settings")) {
+    return "/dashboard/settings";
   }
-  if (pathname.startsWith("/dashboard")) {
-    return "/dashboard";
+  if (normalized.startsWith("/dashboard/payroll/reports/")) {
+    return "/dashboard/payroll/reports";
   }
-  if (pathname.startsWith("/blog/")) {
+  if (normalized.startsWith("/dashboard")) {
+    return getDefaultDashboardPath(role);
+  }
+  if (normalized.startsWith("/blog/")) {
     return "/blog";
   }
   return "/";
@@ -133,28 +141,41 @@ export const BackButton: React.FC<BackButtonProps> = ({
 
   const managerBackTarget =
     currentRole === "manager"
-      ? getManagerBackTarget(normalizedPath, hasSectionParam)
+      ? getManagerBackTarget(normalizedPath, hasSectionParam) ??
+        getManagerCategoryLandingBackTarget(normalizedPath)
       : null;
 
+  const isPayrollSubReport =
+    normalizedPath.startsWith("/dashboard/payroll/reports/") &&
+    normalizedPath !== "/dashboard/payroll/reports";
+
+  const defaultHierarchicalTarget = isSettingsSection
+    ? { to: "/dashboard/settings", label: "Back to Settings" }
+    : normalizedPath === "/dashboard/settings"
+      ? {
+          to: getDefaultDashboardPath(currentRole),
+          label: "Back to Overview",
+        }
+      : isPayrollSubReport
+        ? { to: "/dashboard/payroll/reports", label: "Back to All Reports" }
+        : null;
+
+  const resolvedTarget = managerBackTarget ?? defaultHierarchicalTarget;
+
   const effectiveLabel =
-    label === "Back"
-      ? managerBackTarget?.label ?? (isSettingsSection ? "Back to Settings" : label)
-      : label;
+    label === "Back" ? resolvedTarget?.label ?? label : label;
 
   const canGoBackInApp = (): boolean => {
     if (typeof window === "undefined") return false;
     try {
-      if (typeof router?.history?.canGoBack === "function") {
-        return router.history.canGoBack();
-      }
-      // TanStack Router tracks in-app history depth in location.state.__TSR_index
+      // Strictly require a positive numeric TanStack Router history index.
+      // Note: router.history.canGoBack() returns `state.__TSR_index !== 0`,
+      // which falsely evaluates to `true` when __TSR_index is `undefined`
+      // (for instance on page refresh or direct URL entry).
       const tsrIndex =
         (router?.history?.location?.state as any)?.__TSR_index ??
         (window.history?.state as any)?.__TSR_index;
-      if (typeof tsrIndex === "number") {
-        return tsrIndex > 0;
-      }
-      return (window.history?.length ?? 0) > 1;
+      return typeof tsrIndex === "number" && tsrIndex > 0;
     } catch {
       return false;
     }
@@ -168,53 +189,31 @@ export const BackButton: React.FC<BackButtonProps> = ({
       return;
     }
 
+    const roleFallback = getSensibleFallback(pathname, currentRole);
+
     try {
-      if (managerBackTarget) {
+      if (resolvedTarget) {
         navigate({
-          to: managerBackTarget.to as any,
-          ...(isSettingsSection ? { search: {} as any } : {}),
+          to: resolvedTarget.to as any,
+          search: {} as any,
         });
         return;
       }
-
-      // Special handling for Settings sections and sub-routes:
-      // If we are in a Settings section (?section=...) or sub-route (/dashboard/settings/*),
-      // clicking Back must always return to the Settings overview hub (/dashboard/settings),
-      // never popping history to unrelated modules like Workforce or Dashboard overview.
-      if (isSettingsSection) {
-        navigate({ to: "/dashboard/settings" as any, search: {} as any });
-        return;
-      }
-
-      // Navigating back from the Settings main overview hub returns directly to the Dashboard home
-      if (normalizedPath === "/dashboard/settings") {
-        navigate({ to: "/dashboard" as any });
-        return;
-      }
-
-      const roleFallback =
-        currentRole === "manager" && pathname.startsWith("/dashboard")
-          ? "/dashboard/manager"
-          : getSensibleFallback(pathname);
 
       if (canGoBackInApp()) {
         router.history.back();
       } else {
         const targetFallback = fallbackTo || roleFallback;
-        navigate({ to: targetFallback as any });
+        navigate({ to: targetFallback as any, search: {} as any });
       }
     } catch (error) {
       console.error("BackButton navigation error:", error);
-      const roleFallback =
-        currentRole === "manager" && pathname.startsWith("/dashboard")
-          ? "/dashboard/manager"
-          : getSensibleFallback(pathname);
       try {
-        const targetFallback = fallbackTo || roleFallback;
-        navigate({ to: targetFallback as any });
+        const targetFallback = resolvedTarget?.to || fallbackTo || roleFallback;
+        navigate({ to: targetFallback as any, search: {} as any });
       } catch {
         if (typeof window !== "undefined") {
-          window.location.href = fallbackTo || roleFallback;
+          window.location.href = resolvedTarget?.to || fallbackTo || roleFallback;
         }
       }
     }
@@ -223,6 +222,7 @@ export const BackButton: React.FC<BackButtonProps> = ({
   return (
     <div className={cn("flex items-center", className)}>
       <Button
+        type="button"
         variant="ghost"
         size="sm"
         onClick={handleClick}

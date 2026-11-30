@@ -78,12 +78,6 @@ export function OnboardingPage() {
   if (isLoading && !onboardingData) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-semibold">Team Onboarding</h1>
-            <p className="text-muted-foreground">Track and manage new employee onboarding</p>
-          </div>
-        </div>
         <Card>
           <CardContent className="pt-0 p-6">
             <div className="space-y-3">
@@ -99,13 +93,6 @@ export function OnboardingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold">Team Onboarding</h1>
-          <p className="text-muted-foreground">Track and manage new employee onboarding</p>
-        </div>
-      </div>
-
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-col sm:flex-row gap-4">

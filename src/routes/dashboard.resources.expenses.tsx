@@ -7,7 +7,7 @@ const EmployeeExpensesPage = lazyFeaturePage(() => import("@/pages/EmployeeExpen
 
 function RoleAwareExpensesPage() {
   const currentRole = useCurrentRole();
-  if (currentRole === "employee") {
+  if (currentRole === "employee" || currentRole === "manager") {
     return <EmployeeExpensesPage />;
   }
   return <AdminExpensesPage />;

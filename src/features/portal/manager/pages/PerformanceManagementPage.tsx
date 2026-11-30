@@ -122,12 +122,6 @@ export function PerformanceManagementPage() {
   if (isLoading && !performanceData) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-semibold">Team Performance</h1>
-            <p className="text-muted-foreground">Goals, reviews, feedback, and development tracking</p>
-          </div>
-        </div>
         <Card>
           <CardContent className="pt-0 p-6">
             <div className="space-y-4">
@@ -151,17 +145,11 @@ export function PerformanceManagementPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold">Team Performance</h1>
-          <p className="text-muted-foreground">Goals, reviews, feedback, and development tracking</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={handleExport} className="gap-2">
-            <Download className="h-4 w-4" />
-            Export
-          </Button>
-        </div>
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="outline" onClick={handleExport} className="gap-2">
+          <Download className="h-4 w-4" />
+          Export
+        </Button>
       </div>
 
       <Card>
