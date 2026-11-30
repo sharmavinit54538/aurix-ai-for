@@ -21,6 +21,7 @@ import {
   fetchEmployeeSettings,
   updateEmployeeSettings,
   isMissingApiError,
+  assertBackendSupportedChanges,
 } from "../../api";
 import type { DepartmentItem, DesignationItem, EmployeeSettingsForm } from "../../types";
 import { UnsavedChangesBanner } from "../UnsavedChangesBanner";
@@ -140,6 +141,7 @@ export function EmployeesSection({ canEdit, onDirtyChange }: EmployeesSectionPro
 
     setSubmitting(true);
     try {
+      assertBackendSupportedChanges(rules, initialRules, ["noticePeriodDays", "allowPastJoiningDate", "maxPastJoiningDays", "statuses", "employmentTypes"]);
       await updateEmployeeSettings(rules);
       setInitialRules(rules);
       toast.success("Employee settings saved successfully!");

@@ -24,6 +24,25 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+function responseErrorMessage(data: unknown): string | undefined {
+  if (!data || typeof data !== "object") return undefined;
+  const body = data as Record<string, unknown>;
+  if (Array.isArray(body.detail)) {
+    const issues = body.detail.flatMap((issue: unknown) => {
+      if (!issue || typeof issue !== "object") return [];
+      const entry = issue as { loc?: unknown; msg?: unknown };
+      if (typeof entry.msg !== "string") return [];
+      const field = Array.isArray(entry.loc) ? entry.loc.slice(1).join(".") : "";
+      return [`${field ? `${field}: ` : ""}${entry.msg}`];
+    });
+    if (issues.length) return issues.join("; ");
+  }
+  for (const key of ["detail", "message", "error"] as const) {
+    if (typeof body[key] === "string" && body[key]) return body[key];
+  }
+  return undefined;
+}
+
 export async function apiRequest<T = unknown>(
   path: string,
   options: RequestOptions & { method?: string } = {},
@@ -49,17 +68,7 @@ export async function apiRequest<T = unknown>(
     if (axios.isAxiosError(err)) {
       const status = err.response?.status ?? 0;
       const resData = err.response?.data;
-      const message =
-        (resData &&
-          typeof resData === "object" &&
-          ("detail" in resData || "message" in resData || "error" in resData) &&
-          String(
-            (resData as Record<string, unknown>).detail ||
-              (resData as Record<string, unknown>).message ||
-              (resData as Record<string, unknown>).error,
-          )) ||
-        err.message ||
-        `Request failed with status ${status}`;
+      const message = responseErrorMessage(resData) || err.message || `Request failed with status ${status}`;
       throw new ApiError(message, status, resData);
     }
     if (err instanceof ApiError) {

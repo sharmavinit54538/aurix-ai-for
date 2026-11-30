@@ -1141,103 +1141,31 @@ export function ManagerDashboard() {
   const greeting =
     hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
-  const { data: dashboardData, isLoading, error, refetch } = useManagerDashboard();
-  const { data: pendingApprovals } = usePendingApprovals();
-
-  useEffect(() => {
-    if (error) {
-      toast.error("Failed to load dashboard data. Please try again.");
-    }
-  }, [error]);
-
-  if (isLoading) {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-32 bg-muted rounded-2xl border border-border" />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-          {[...Array(8)].map((_, i) => (
-            <div key={i} className="h-32 bg-muted rounded-2xl border border-border" />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 h-64 bg-muted rounded-2xl border border-border" />
-          <div className="h-64 bg-muted rounded-2xl border border-border" />
-        </div>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="h-64 bg-muted rounded-2xl border border-border" />
-          <div className="h-64 bg-muted rounded-2xl border border-border" />
-        </div>
-        <div className="h-64 bg-muted rounded-2xl border border-border" />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="h-64 bg-muted rounded-2xl border border-border" />
-          <div className="h-64 bg-muted rounded-2xl border border-border" />
-        </div>
-        <div className="h-64 bg-muted rounded-2xl border border-border" />
-        <div className="h-64 bg-muted rounded-2xl border border-border" />
-      </div>
-    );
-  }
-
-  const kpis = dashboardData?.kpis || [];
-  const teamMembers = dashboardData?.teamMembers || [];
-  const attendanceSummary = dashboardData?.attendanceSummary || [];
-  const weeklyAttendance = dashboardData?.weeklyAttendance || [];
-  const attendanceRecords = dashboardData?.attendanceRecords || [];
-  const performanceMonthly = dashboardData?.performanceMonthly || [];
-  const teamGoals = dashboardData?.teamGoals || [];
-  const topPerformers = dashboardData?.topPerformers || [];
-  const lowPerformers = dashboardData?.lowPerformers || [];
-  const hiringRequests = dashboardData?.hiringRequests || [];
-  const managerInterviews = dashboardData?.managerInterviews || [];
-  const candidatePipeline = dashboardData?.candidatePipeline || [];
-  const teamAssetSummary = dashboardData?.teamAssetSummary || [];
-  const teamAssets = dashboardData?.teamAssets || [];
-  const aiInsights = dashboardData?.aiInsights || [];
+  const { data, isLoading, isFetching, error, refetch } = useManagerDashboard();
+  const metrics = data && [
+    ["Direct reports", data.direct_reports_count],
+    ["Team attendance", `${data.team_attendance_rate}%`],
+    ["Pending leave approvals", data.pending_leave_approvals],
+    ["Upcoming reviews", data.upcoming_reviews],
+    ["Team productivity score", data.team_productivity_score],
+  ];
 
   return (
     <div className="space-y-6">
       <ManagerHeader greeting={greeting} userName={firstName} companyName={companyName} />
-
-      <KpiCards kpis={kpis} />
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <TeamOverview teamMembers={teamMembers} />
-        </div>
-        <NotificationsSection />
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <AttendanceCenter
-          attendanceSummary={attendanceSummary}
-          weeklyAttendance={weeklyAttendance}
-          attendanceRecords={attendanceRecords}
-        />
-        <LeaveCenter />
-      </div>
-
-      <PerformanceCenter
-        performanceMonthly={performanceMonthly}
-        teamGoals={teamGoals}
-        topPerformers={topPerformers}
-        lowPerformers={lowPerformers}
-      />
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <RecruitmentSection
-          hiringRequests={hiringRequests}
-          managerInterviews={managerInterviews}
-          candidatePipeline={candidatePipeline}
-        />
-        <AssetsSection
-          assetSummary={teamAssetSummary}
-          assets={teamAssets}
-        />
-      </div>
-
-      <AIInsights insights={aiInsights} />
-
-      <ReportsSection />
+      {isLoading && <p role="status">Loading team overview?</p>}
+      {error && <div role="alert" className="rounded-xl border p-4">
+        <p>Could not load the team overview. {error.message}</p>
+        <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>Retry</Button>
+      </div>}
+      {metrics && <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {metrics.map(([label, value]) => <div key={label} className="rounded-xl border bg-card p-4">
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="text-2xl font-semibold">{value}</dd>
+        </div>)}
+      </dl>}
+      <div className="grid gap-4 lg:grid-cols-2"><LeaveCenter /><NotificationsSection /></div>
+      <Link to="/dashboard/manager/reports" className="inline-flex text-primary underline">View team reports</Link>
     </div>
   );
 }

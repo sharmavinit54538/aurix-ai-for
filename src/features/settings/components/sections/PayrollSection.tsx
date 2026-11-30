@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { fetchPayrollSettings, updatePayrollSettings, isMissingApiError } from "../../api";
+import { fetchPayrollSettings, updatePayrollSettings, isMissingApiError, assertBackendSupportedChanges } from "../../api";
 import { statutoryApi } from "@/features/payroll/api/statutoryApi";
 import { paiseToRupees } from "@/lib/format";
 import type { PayrollSettingsForm, SalaryComponentItem } from "../../types";
@@ -145,6 +145,7 @@ export function PayrollSection({ canEdit, onDirtyChange }: PayrollSectionProps) 
 
     setSubmitting(true);
     try {
+      assertBackendSupportedChanges(formData, initialData, ["ptEnabled", "tdsWindowOpen", "passwordProtectedPayslips", "showLeaveBalanceOnPayslip"]);
       await updatePayrollSettings(formData);
       setInitialData(formData);
       toast.success("Payroll configuration updated successfully!");

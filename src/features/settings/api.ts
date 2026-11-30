@@ -1,4 +1,4 @@
-import { api, apiInstance } from "@/api";
+import { apiInstance } from "@/api";
 import { aurix } from "@/lib/aurix-store";
 import { profileApi } from "@/services/profileApi";
 import type { UpdateCurrentUserPayload } from "@/store/profile/profileTypes";
@@ -32,6 +32,18 @@ export function isMissingApiError(err: unknown): err is MissingApiErrorDetails {
     err !== null &&
     (err as Record<string, unknown>).isMissingApi === true
   );
+}
+
+export function assertBackendSupportedChanges<T extends object>(
+  current: T,
+  original: T | null,
+  unsupported: readonly (keyof T)[],
+): void {
+  if (!original) return;
+  const changed = unsupported.filter((key) => JSON.stringify(current[key]) !== JSON.stringify(original[key]));
+  if (changed.length) {
+    throw new Error(`Backend does not support saving: ${changed.map(String).join(", ")}.`);
+  }
 }
 
 function createMissingApiError(
@@ -87,7 +99,7 @@ export async function fetchCompanySettings(): Promise<CompanySettingsForm> {
     state: String(data.state || ""),
     country: String(data.country || ""),
     postalCode: String(data.postal_code || data.postalCode || data.zip || ""),
-    contactEmail: String(data.email || data.contactEmail || ""),
+    contactEmail: String(data.email || ""),
     contactPhone: String(data.phone || data.contactPhone || ""),
     website: String(data.website || ""),
     timezone: String(data.timezone || ""),
@@ -109,12 +121,8 @@ export async function updateCompanySettings(
     city: data.city,
     state: data.state,
     country: data.country,
-    postal_code: data.postalCode,
     timezone: data.timezone,
     currency: data.currency,
-    fiscal_year_start: data.financialYearStart,
-    fiscal_year_end: data.financialYearEnd,
-    logo_url: data.logoUrl,
   };
 
   const res = await apiInstance.put("/api/v1/settings/company", payload);
@@ -124,7 +132,7 @@ export async function updateCompanySettings(
     const currentWs = aurix.get();
     aurix.set({
       company: {
-        id: String(updated.id || currentWs.company?.id || "default"),
+        id: String(updated.id || currentWs.company?.id || ""),
         name: String(updated.name),
         email: updated.email ? String(updated.email) : undefined,
         phone: updated.phone ? String(updated.phone) : undefined,
@@ -346,10 +354,10 @@ export async function fetchEmployeeSettings(): Promise<EmployeeSettingsForm> {
     const res = await apiInstance.get("/settings/employees");
     const data = extractPayload<Record<string, unknown>>(res, {});
     return {
-      idPrefix: String(data.idPrefix || "EMP-"),
-      idNumberLength: Number(data.idNumberLength || 4),
-      idSuffix: String(data.idSuffix || ""),
-      probationDays: Number(data.probationDays || 90),
+      idPrefix: String(data.employee_id_prefix ?? "EMP"),
+      idNumberLength: Number(String(data.employee_id_format ?? "").match(/sequence:0?(\d+)d/)?.[1] ?? 4),
+      idSuffix: "",
+      probationDays: Number(data.probation_period_days ?? 90),
       noticePeriodDays: Number(data.noticePeriodDays || 30),
       allowPastJoiningDate: Boolean(data.allowPastJoiningDate ?? true),
       maxPastJoiningDays: Number(data.maxPastJoiningDays || 60),
@@ -370,7 +378,11 @@ export async function fetchEmployeeSettings(): Promise<EmployeeSettingsForm> {
 
 export async function updateEmployeeSettings(form: EmployeeSettingsForm): Promise<void> {
   try {
-    await apiInstance.put("/settings/employees", form);
+    await apiInstance.put("/settings/employees", {
+      employee_id_prefix: form.idPrefix,
+      employee_id_format: `${form.idPrefix}-{sequence:0${form.idNumberLength}d}${form.idSuffix}`,
+      probation_period_days: form.probationDays,
+    });
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {
       throw createMissingApiError("PUT", "/api/v1/settings/employees", "Employee Rules & Formats");
@@ -450,13 +462,21 @@ export async function fetchLeaveSettings(): Promise<LeaveSettingsForm> {
     const res = await apiInstance.get("/settings/leaves");
     const data = extractPayload<Record<string, unknown>>(res, {});
     return {
-      leaveTypes: Array.isArray(data.leaveTypes)
-        ? (data.leaveTypes as LeaveSettingsForm["leaveTypes"])
+      leaveTypes: Array.isArray(data.leave_types)
+        ? (data.leave_types as Record<string, unknown>[]).map((item) => ({
+            id: String(item.id ?? ""),
+            name: String(item.name ?? ""),
+            annualQuota: Number(item.annual_entitlement ?? 0),
+            carryForwardAllowed: Boolean(item.carry_forward),
+            maxCarryForwardDays: Number(data.max_carry_forward_days ?? 0),
+            requiresAttachment: false,
+            paid: true,
+            requiresApproval: Boolean(item.requires_approval),
+          }))
         : [],
-      approvalWorkflow:
-        (data.approvalWorkflow as LeaveSettingsForm["approvalWorkflow"]) || "single_manager",
+      approvalWorkflow: String(data.approval_workflow ?? "MANAGER_THEN_HR").toLowerCase() as LeaveSettingsForm["approvalWorkflow"],
       autoApproveDaysAfterPending: Number(data.autoApproveDaysAfterPending || 7),
-      allowNegativeBalance: Boolean(data.allowNegativeBalance ?? false),
+      allowNegativeBalance: Boolean(data.negative_balance_allowed ?? false),
       notifyOnLeaveRequest: Boolean(data.notifyOnLeaveRequest ?? true),
       notifyOnApprovalDecision: Boolean(data.notifyOnApprovalDecision ?? true),
     };
@@ -470,7 +490,18 @@ export async function fetchLeaveSettings(): Promise<LeaveSettingsForm> {
 
 export async function updateLeaveSettings(form: LeaveSettingsForm): Promise<void> {
   try {
-    await apiInstance.put("/settings/leaves", form);
+    await apiInstance.put("/settings/leaves", {
+      approval_workflow: form.approvalWorkflow.toUpperCase(),
+      negative_balance_allowed: form.allowNegativeBalance,
+      max_carry_forward_days: Math.max(0, ...form.leaveTypes.map((item) => item.maxCarryForwardDays)),
+      leave_types: form.leaveTypes.map((item) => ({
+        id: item.id,
+        name: item.name,
+        annual_entitlement: item.annualQuota,
+        carry_forward: item.carryForwardAllowed,
+        requires_approval: item.requiresApproval ?? true,
+      })),
+    });
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {
       throw createMissingApiError("PUT", "/api/v1/settings/leaves", "Leave Policy & Allowances");
@@ -485,28 +516,28 @@ export async function updateLeaveSettings(form: LeaveSettingsForm): Promise<void
 
 export async function fetchPayrollSettings(): Promise<PayrollSettingsForm> {
   try {
-    const res = await apiInstance.get("/settings/payroll");
+    const res = await apiInstance.get("/payroll/settings");
     const data = extractPayload<Record<string, unknown>>(res, {});
     return {
-      payFrequency: (data.payFrequency as PayrollSettingsForm["payFrequency"]) || "monthly",
-      currency: "INR (₹)",
-      salaryStructureName: String(data.salaryStructureName || "Standard Indian CTC"),
-      components: Array.isArray(data.components)
-        ? (data.components as PayrollSettingsForm["components"])
+      payFrequency: String(data.pay_cycle_type ?? "MONTHLY").toLowerCase() as PayrollSettingsForm["payFrequency"],
+      currency: String(data.currency ?? "INR"),
+      salaryStructureName: String(data.settings_data && typeof data.settings_data === "object" ? (data.settings_data as Record<string, unknown>).salaryStructureName ?? "" : ""),
+      components: data.settings_data && typeof data.settings_data === "object" && Array.isArray((data.settings_data as Record<string, unknown>).components)
+        ? ((data.settings_data as Record<string, unknown>).components as PayrollSettingsForm["components"])
         : [],
-      pfEnabled: Boolean(data.pfEnabled ?? false),
-      pfEmployeePercent: Number(data.pfEmployeePercent ?? 0),
-      pfEmployerPercent: Number(data.pfEmployerPercent ?? 0),
-      pfWageCeiling: Number(data.pfWageCeiling ?? 0),
-      esiEnabled: Boolean(data.esiEnabled ?? false),
-      esiEmployeePercent: Number(data.esiEmployeePercent ?? 0),
-      esiEmployerPercent: Number(data.esiEmployerPercent ?? 0),
-      esiWageCeiling: Number(data.esiWageCeiling ?? 0),
-      ptEnabled: Boolean(data.ptEnabled ?? false),
-      ptState: String(data.ptState || ""),
+      pfEnabled: Boolean(data.pf_enabled),
+      pfEmployeePercent: Number(data.employee_pf_rate ?? 0) * 100,
+      pfEmployerPercent: Number(data.employer_pf_rate ?? 0) * 100,
+      pfWageCeiling: Number(data.pf_wage_ceiling ?? 0),
+      esiEnabled: Boolean(data.esi_enabled),
+      esiEmployeePercent: Number(data.employee_esi_rate ?? 0) * 100,
+      esiEmployerPercent: Number(data.employer_esi_rate ?? 0) * 100,
+      esiWageCeiling: Number(data.esi_wage_ceiling ?? 0),
+      ptEnabled: Boolean(data.pt_state),
+      ptState: String(data.pt_state ?? ""),
       tdsWindowOpen: Boolean(data.tdsWindowOpen ?? false),
-      tdsDefaultRegime: (data.tdsDefaultRegime as PayrollSettingsForm["tdsDefaultRegime"]) || "new",
-      payslipGenerationDay: Number(data.payslipGenerationDay || 1),
+      tdsDefaultRegime: String(data.default_tax_regime ?? "NEW").toLowerCase() as PayrollSettingsForm["tdsDefaultRegime"],
+      payslipGenerationDay: Number(data.salary_payment_date ?? 1),
       passwordProtectedPayslips: Boolean(data.passwordProtectedPayslips ?? false),
       showLeaveBalanceOnPayslip: Boolean(data.showLeaveBalanceOnPayslip ?? false),
     };
@@ -514,7 +545,7 @@ export async function fetchPayrollSettings(): Promise<PayrollSettingsForm> {
     if (getErrorStatus(err) === 404) {
       throw createMissingApiError(
         "GET",
-        "/api/v1/settings/payroll",
+        "/api/v1/payroll/settings",
         "Statutory Payroll & Structures",
       );
     }
@@ -524,12 +555,27 @@ export async function fetchPayrollSettings(): Promise<PayrollSettingsForm> {
 
 export async function updatePayrollSettings(form: PayrollSettingsForm): Promise<void> {
   try {
-    await apiInstance.put("/settings/payroll", form);
+    await apiInstance.put("/payroll/settings", {
+      pay_cycle_type: form.payFrequency.toUpperCase(),
+      currency: form.currency,
+      pf_enabled: form.pfEnabled,
+      employee_pf_rate: form.pfEmployeePercent / 100,
+      employer_pf_rate: form.pfEmployerPercent / 100,
+      pf_wage_ceiling: form.pfWageCeiling,
+      esi_enabled: form.esiEnabled,
+      employee_esi_rate: form.esiEmployeePercent / 100,
+      employer_esi_rate: form.esiEmployerPercent / 100,
+      esi_wage_ceiling: form.esiWageCeiling,
+      pt_state: form.ptState || undefined,
+      default_tax_regime: form.tdsDefaultRegime.toUpperCase(),
+      salary_payment_date: form.payslipGenerationDay,
+      settings_data: { salaryStructureName: form.salaryStructureName, components: form.components },
+    });
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {
       throw createMissingApiError(
         "PUT",
-        "/api/v1/settings/payroll",
+        "/api/v1/payroll/settings",
         "Statutory Payroll & Structures",
       );
     }
@@ -562,11 +608,20 @@ export async function fetchDocumentSettings(): Promise<DocumentSettingsForm> {
     const res = await apiInstance.get("/settings/documents");
     const data = extractPayload<Record<string, unknown>>(res, {});
     return {
-      documentTypes: Array.isArray(data.documentTypes)
-        ? (data.documentTypes as DocumentSettingsForm["documentTypes"])
+      documentTypes: Array.isArray(data.document_categories)
+        ? (data.document_categories as Record<string, unknown>[]).map((item) => ({
+            id: String(item.id ?? ""),
+            name: String(item.name ?? ""),
+            mandatory: Boolean(item.required),
+            allowedFormats: Array.isArray(data.allowed_file_types) ? data.allowed_file_types as string[] : [],
+            maxSizeMb: Number(data.max_file_size_mb ?? 0),
+            requiresHrVerification: Boolean(data.verification_required),
+            hasExpiry: Number(item.expiry_months ?? 0) > 0,
+            expiryMonths: Number(item.expiry_months ?? 0),
+          }))
         : [],
-      expiryReminderDays: Array.isArray(data.expiryReminderDays)
-        ? (data.expiryReminderDays as number[])
+      expiryReminderDays: Array.isArray(data.expiry_reminder_days)
+        ? (data.expiry_reminder_days as number[])
         : [30, 15, 7],
       salarySlipWatermark: Boolean(data.salarySlipWatermark ?? true),
       salarySlipVisibleToEmployee: Boolean(data.salarySlipVisibleToEmployee ?? true),
@@ -584,7 +639,15 @@ export async function fetchDocumentSettings(): Promise<DocumentSettingsForm> {
 
 export async function updateDocumentSettings(form: DocumentSettingsForm): Promise<void> {
   try {
-    await apiInstance.put("/settings/documents", form);
+    await apiInstance.put("/settings/documents", {
+      expiry_reminder_days: form.expiryReminderDays,
+      document_categories: form.documentTypes.map((item) => ({
+        id: item.id,
+        name: item.name,
+        required: item.mandatory,
+        expiry_months: item.hasExpiry ? item.expiryMonths ?? 12 : 0,
+      })),
+    });
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {
       throw createMissingApiError("PUT", "/api/v1/settings/documents", "Document & Slip Policies");
@@ -602,12 +665,19 @@ export async function fetchAssetSettings(): Promise<AssetSettingsForm> {
     const res = await apiInstance.get("/settings/assets");
     const data = extractPayload<Record<string, unknown>>(res, {});
     return {
-      categories: Array.isArray(data.categories)
-        ? (data.categories as AssetSettingsForm["categories"])
+      categories: Array.isArray(data.asset_categories)
+        ? (data.asset_categories as Record<string, unknown>[]).map((item) => ({
+            id: String(item.id ?? ""),
+            name: String(item.name ?? ""),
+            description: "",
+            requiresSerialNumber: false,
+            requiresWarrantyTracking: false,
+            defaultUsefulLifeYears: Number(item.default_useful_life_years ?? 0),
+          }))
         : [],
       requireEmployeeAcknowledgment: Boolean(data.requireEmployeeAcknowledgment ?? true),
       mandatoryClearanceOnExit: Boolean(data.mandatoryClearanceOnExit ?? true),
-      notifyWarrantyExpiryDays: Number(data.notifyWarrantyExpiryDays || 30),
+      notifyWarrantyExpiryDays: Number(Array.isArray(data.warranty_reminder_days) ? data.warranty_reminder_days[0] : 30),
       notifyAssetReturnDays: Number(data.notifyAssetReturnDays || 7),
     };
   } catch (err: unknown) {
@@ -624,7 +694,14 @@ export async function fetchAssetSettings(): Promise<AssetSettingsForm> {
 
 export async function updateAssetSettings(form: AssetSettingsForm): Promise<void> {
   try {
-    await apiInstance.put("/settings/assets", form);
+    await apiInstance.put("/settings/assets", {
+      warranty_reminder_days: [form.notifyWarrantyExpiryDays],
+      asset_categories: form.categories.map((item) => ({
+        id: item.id,
+        name: item.name,
+        default_useful_life_years: item.defaultUsefulLifeYears,
+      })),
+    });
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {
       throw createMissingApiError(

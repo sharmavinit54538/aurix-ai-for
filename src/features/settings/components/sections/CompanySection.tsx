@@ -18,6 +18,7 @@ import {
   uploadCompanyLogo,
   uploadCompanyStamp,
   isMissingApiError,
+  assertBackendSupportedChanges,
 } from "../../api";
 import type { CompanySettingsForm } from "../../types";
 import { UnsavedChangesBanner } from "../UnsavedChangesBanner";
@@ -177,6 +178,7 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
 
     setSubmitting(true);
     try {
+      assertBackendSupportedChanges(formData, initialData, ["address", "postalCode", "financialYearStart", "financialYearEnd"]);
       const saved = await updateCompanySettings(formData);
       setInitialData(saved);
       setFormData(saved);

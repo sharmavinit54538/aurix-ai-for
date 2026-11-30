@@ -297,6 +297,7 @@ export interface LeaveTypeItem {
   maxCarryForwardDays: number;
   requiresAttachment: boolean;
   paid: boolean;
+  requiresApproval?: boolean;
 }
 
 export interface LeaveSettingsForm {
@@ -347,6 +348,7 @@ export interface DocumentTypeItem {
   maxSizeMb: number;
   requiresHrVerification: boolean;
   hasExpiry: boolean;
+  expiryMonths?: number;
 }
 
 export interface DocumentSettingsForm {
@@ -365,6 +367,7 @@ export interface AssetCategoryItem {
   description?: string;
   requiresSerialNumber: boolean;
   requiresWarrantyTracking: boolean;
+  defaultUsefulLifeYears?: number;
 }
 
 export interface AssetSettingsForm {

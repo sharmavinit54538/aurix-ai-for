@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fetchAssetSettings, updateAssetSettings, isMissingApiError } from "../../api";
+import { fetchAssetSettings, updateAssetSettings, isMissingApiError, assertBackendSupportedChanges } from "../../api";
 import type { AssetSettingsForm, AssetCategoryItem } from "../../types";
 import { UnsavedChangesBanner } from "../UnsavedChangesBanner";
 
@@ -87,7 +87,6 @@ export function AssetsSection({ canEdit, onDirtyChange }: AssetsSectionProps) {
     } catch (err: unknown) {
       if (isMissingApiError(err)) {
         setMissingNotice(err.message);
-        setInitialData(formData);
       } else {
         const msg = (err as { message?: string })?.message || "Failed to load asset settings.";
         toast.error(msg);
@@ -95,7 +94,7 @@ export function AssetsSection({ canEdit, onDirtyChange }: AssetsSectionProps) {
     } finally {
       setLoading(false);
     }
-  }, [formData]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -133,6 +132,7 @@ export function AssetsSection({ canEdit, onDirtyChange }: AssetsSectionProps) {
 
     setSubmitting(true);
     try {
+      assertBackendSupportedChanges(formData, initialData, ["requireEmployeeAcknowledgment", "mandatoryClearanceOnExit", "notifyAssetReturnDays"]);
       await updateAssetSettings(formData);
       setInitialData(formData);
       toast.success("Asset configuration saved successfully!");

@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronDown, ChevronRight, LogOut, Menu, X } from "lucide-react";
+import { ChevronDown, LogOut, Menu, X } from "lucide-react";
 import { useAurix } from "@/lib/aurix-store";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -39,52 +39,52 @@ const MANAGER_NAV_SECTIONS: NavSection[] = [
     title: "Team Management",
     items: [
       { label: "My Team", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Directory", to: "/dashboard/manager/team/directory", icon: <Menu className="h-4 w-4" /> },
-      { label: "Employee Profiles", to: "/dashboard/manager/team/profiles", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Calendar", to: "/dashboard/manager/team/calendar", icon: <Menu className="h-4 w-4" /> },
-      { label: "Reporting Hierarchy", to: "/dashboard/manager/team/hierarchy", icon: <Menu className="h-4 w-4" /> },
+      { label: "Team Directory", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
+      { label: "Employee Profiles", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
+      { label: "Team Calendar", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
+      { label: "Reporting Hierarchy", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
     ],
   },
   {
     title: "Attendance",
     items: [
       { label: "Team Attendance", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Attendance History", to: "/dashboard/manager/attendance/history", icon: <Menu className="h-4 w-4" /> },
-      { label: "Attendance Regularization", to: "/dashboard/manager/attendance/regularization", icon: <Menu className="h-4 w-4" /> },
-      { label: "Shift Schedule", to: "/dashboard/manager/attendance/shifts", icon: <Menu className="h-4 w-4" /> },
-      { label: "Shift Change Requests", to: "/dashboard/manager/attendance/shift-changes", icon: <Menu className="h-4 w-4" /> },
-      { label: "Attendance Analytics", to: "/dashboard/manager/attendance/analytics", icon: <Menu className="h-4 w-4" /> },
+      { label: "Attendance History", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
+      { label: "Attendance Regularization", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
+      { label: "Shift Schedule", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
+      { label: "Shift Change Requests", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
+      { label: "Attendance Analytics", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
     ],
   },
   {
     title: "Leave Management",
     items: [
       { label: "Leave Requests", to: "/dashboard/manager/leaves", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Leave Calendar", to: "/dashboard/manager/leaves/calendar", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Leave History", to: "/dashboard/manager/leaves/history", icon: <Menu className="h-4 w-4" /> },
-      { label: "Leave Balance", to: "/dashboard/manager/leaves/balances", icon: <Menu className="h-4 w-4" /> },
+      { label: "Team Leave Calendar", to: "/dashboard/manager/leaves", icon: <Menu className="h-4 w-4" /> },
+      { label: "Team Leave History", to: "/dashboard/manager/leaves", icon: <Menu className="h-4 w-4" /> },
+      { label: "Leave Balance", to: "/dashboard/manager/leaves", icon: <Menu className="h-4 w-4" /> },
     ],
   },
   {
     title: "Approvals",
     items: [
-      { label: "Leave Approvals", to: "/dashboard/manager/approvals/leaves", icon: <Menu className="h-4 w-4" /> },
-      { label: "Attendance Approvals", to: "/dashboard/manager/approvals/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Expense Approvals", to: "/dashboard/manager/approvals/expenses", icon: <Menu className="h-4 w-4" /> },
-      { label: "Travel Approvals", to: "/dashboard/manager/approvals/travel", icon: <Menu className="h-4 w-4" /> },
-      { label: "Timesheet Approvals", to: "/dashboard/manager/approvals/timesheets", icon: <Menu className="h-4 w-4" /> },
-      { label: "WFH Approvals", to: "/dashboard/manager/approvals/wfh", icon: <Menu className="h-4 w-4" /> },
-      { label: "Shift Change Approvals", to: "/dashboard/manager/approvals/shift-changes", icon: <Menu className="h-4 w-4" /> },
+      { label: "Leave Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
+      { label: "Attendance Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
+      { label: "Expense Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
+      { label: "Travel Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
+      { label: "Timesheet Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
+      { label: "WFH Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
+      { label: "Shift Change Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
     ],
   },
   {
     title: "Performance",
     items: [
       { label: "Team Performance", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Goals & OKRs", to: "/dashboard/manager/performance/goals", icon: <Menu className="h-4 w-4" /> },
-      { label: "Employee Feedback", to: "/dashboard/manager/performance/feedback", icon: <Menu className="h-4 w-4" /> },
-      { label: "Performance Reviews", to: "/dashboard/manager/performance/reviews", icon: <Menu className="h-4 w-4" /> },
-      { label: "Training & Development", to: "/dashboard/manager/performance/training", icon: <Menu className="h-4 w-4" /> },
+      { label: "Goals & OKRs", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
+      { label: "Employee Feedback", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
+      { label: "Performance Reviews", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
+      { label: "Training & Development", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
     ],
   },
   {
@@ -100,10 +100,10 @@ const MANAGER_NAV_SECTIONS: NavSection[] = [
   {
     title: "Reports",
     items: [
-      { label: "Attendance Reports", to: "/dashboard/manager/reports/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Leave Reports", to: "/dashboard/manager/reports/leaves", icon: <Menu className="h-4 w-4" /> },
-      { label: "Performance Reports", to: "/dashboard/manager/reports/performance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Productivity Reports", to: "/dashboard/manager/reports/productivity", icon: <Menu className="h-4 w-4" /> },
+      { label: "Attendance Reports", to: "/dashboard/manager/reports", icon: <Menu className="h-4 w-4" /> },
+      { label: "Leave Reports", to: "/dashboard/manager/reports", icon: <Menu className="h-4 w-4" /> },
+      { label: "Performance Reports", to: "/dashboard/manager/reports", icon: <Menu className="h-4 w-4" /> },
+      { label: "Team Productivity Reports", to: "/dashboard/manager/reports", icon: <Menu className="h-4 w-4" /> },
     ],
   },
   {
@@ -144,6 +144,7 @@ function NavItemComponent({
 }) {
   const hasChildren = item.children && item.children.length > 0;
   const indent = level * 16;
+  const location = useLocation();
 
   if (hasChildren) {
     return (
@@ -186,11 +187,11 @@ function NavItemComponent({
   }
 
   const isExactActive = item.exact
-    ? useLocation().pathname === item.to
+    ? location.pathname === item.to
     : item.matchPrefixes
-    ? item.matchPrefixes.some((prefix) => useLocation().pathname.startsWith(prefix))
+    ? item.matchPrefixes.some((prefix) => location.pathname.startsWith(prefix))
     : item.to
-    ? useLocation().pathname.startsWith(item.to)
+    ? location.pathname.startsWith(item.to)
     : false;
 
   const isLogout = item.to === "/logout";

@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { fetchLeaveSettings, updateLeaveSettings, isMissingApiError } from "../../api";
+import { fetchLeaveSettings, updateLeaveSettings, isMissingApiError, assertBackendSupportedChanges } from "../../api";
 import type { LeaveSettingsForm, LeaveTypeItem } from "../../types";
 import { UnsavedChangesBanner } from "../UnsavedChangesBanner";
 
@@ -105,7 +105,6 @@ export function LeaveSection({ canEdit, onDirtyChange }: LeaveSectionProps) {
     } catch (err: unknown) {
       if (isMissingApiError(err)) {
         setMissingNotice(err.message);
-        setInitialData(formData);
       } else {
         const msg = (err as { message?: string })?.message || "Failed to load leave settings.";
         toast.error(msg);
@@ -113,7 +112,7 @@ export function LeaveSection({ canEdit, onDirtyChange }: LeaveSectionProps) {
     } finally {
       setLoading(false);
     }
-  }, [formData]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -165,6 +164,7 @@ export function LeaveSection({ canEdit, onDirtyChange }: LeaveSectionProps) {
 
     setSubmitting(true);
     try {
+      assertBackendSupportedChanges(formData, initialData, ["autoApproveDaysAfterPending", "notifyOnLeaveRequest", "notifyOnApprovalDecision"]);
       await updateLeaveSettings(formData);
       setInitialData(formData);
       toast.success("Leave policies updated successfully!");

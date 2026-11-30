@@ -11,6 +11,7 @@ import {
   fetchDocumentSettings,
   updateDocumentSettings,
   isMissingApiError,
+  assertBackendSupportedChanges,
 } from "../../api";
 import type { DocumentSettingsForm, DocumentTypeItem } from "../../types";
 import { UnsavedChangesBanner } from "../UnsavedChangesBanner";
@@ -113,7 +114,6 @@ export function DocumentsSection({ canEdit, onDirtyChange }: DocumentsSectionPro
     } catch (err: unknown) {
       if (isMissingApiError(err)) {
         setMissingNotice(err.message);
-        setInitialData(formData);
       } else {
         const msg = (err as { message?: string })?.message || "Failed to load document settings.";
         toast.error(msg);
@@ -121,7 +121,7 @@ export function DocumentsSection({ canEdit, onDirtyChange }: DocumentsSectionPro
     } finally {
       setLoading(false);
     }
-  }, [formData]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -133,6 +133,7 @@ export function DocumentsSection({ canEdit, onDirtyChange }: DocumentsSectionPro
 
     setSubmitting(true);
     try {
+      assertBackendSupportedChanges(formData, initialData, ["salarySlipWatermark", "salarySlipVisibleToEmployee", "provisionSlipLockedRequired", "provisionSlipVisibleToEmployee"]);
       await updateDocumentSettings(formData);
       setInitialData(formData);
       toast.success("Document policies updated successfully!");

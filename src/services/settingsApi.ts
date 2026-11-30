@@ -16,8 +16,8 @@ export const settingsApi = {
     return api.patch("/settings", data);
   },
   getNotificationSettings: async (): Promise<NotificationSettings> => {
-    const res = await api.get<any>("/settings/notifications");
-    const d = res?.data ?? res ?? {};
+    const res = await api.get<{ data: NotificationSettings }>("/settings/notifications");
+    const d = res.data;
     return {
       emailNotifications: Boolean(d.emailNotifications ?? false),
       inAppAlerts: Boolean(d.inAppAlerts ?? false),
@@ -29,8 +29,8 @@ export const settingsApi = {
   updateNotificationSettings: async (
     data: Partial<NotificationSettings>,
   ): Promise<NotificationSettings> => {
-    const res = await api.patch<any>("/settings/notifications", data);
-    const d = res?.data ?? res ?? {};
+    const res = await api.put<{ data: NotificationSettings }>("/settings/notifications", data);
+    const d = res.data;
     return {
       emailNotifications: Boolean(d.emailNotifications ?? data.emailNotifications ?? false),
       inAppAlerts: Boolean(d.inAppAlerts ?? data.inAppAlerts ?? false),

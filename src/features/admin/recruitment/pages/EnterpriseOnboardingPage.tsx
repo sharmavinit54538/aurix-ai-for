@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "@/api";
 import {
   Users, Laptop, ShieldCheck, Check
 } from "lucide-react";
@@ -27,24 +28,96 @@ interface NewHireOnboarding {
   tasks: OnboardingTask[];
 }
 
-const INITIAL_HIRES: NewHireOnboarding[] = [];
+interface OnboardingRecord {
+  employee_id: string;
+  employee_code: string;
+  name: string;
+  department: string | null;
+  designation: string | null;
+  joining_date: string | null;
+  completion_percentage: number;
+}
+
+interface ChecklistRecord {
+  items: Array<{ id: string; category: string; title: string; owner_role: string; status: string; due_date: string | null }>;
+}
 
 export function EnterpriseOnboardingPage() {
-  const [newHires, setNewHires] = useState<NewHireOnboarding[]>(INITIAL_HIRES);
+  const [newHires, setNewHires] = useState<NewHireOnboarding[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedHireId, setSelectedHireId] = useState<string>("");
   const [deptFilter, setDeptFilter] = useState<string>("all");
 
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const response = await api.get<{ data: OnboardingRecord[] }>("/admin/employee-onboarding");
+        const hires = response.data.map((record) => ({
+          id: record.employee_id,
+          employeeName: record.name,
+          role: record.designation || "",
+          department: record.department || "",
+          joinDate: record.joining_date || "",
+          dayOneReadinessScore: record.completion_percentage,
+          laptopAssigned: "",
+          accessGranted: [],
+          tasks: [],
+        }));
+        if (!cancelled) {
+          setNewHires(hires);
+          setSelectedHireId(hires[0]?.id ?? "");
+        }
+      } catch (error) {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : "Could not load onboarding cases.");
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedHireId) return;
+    let cancelled = false;
+    void api.get<{ data: ChecklistRecord }>(`/admin/employee-onboarding/${selectedHireId}/joining-checklist`)
+      .then((response) => {
+        if (cancelled) return;
+        setNewHires((hires) => hires.map((hire) => hire.id === selectedHireId ? {
+          ...hire,
+          tasks: response.data.items.map((item) => ({
+            id: item.id,
+            department: (["HR", "IT", "Admin", "Finance", "Manager"].includes(item.category) ? item.category : "Admin") as OnboardingTask["department"],
+            title: item.title,
+            assignee: item.owner_role,
+            status: item.status === "COMPLETED" ? "Completed" : "Pending",
+            dueDate: item.due_date || "",
+          })),
+        } : hire));
+      })
+      .catch((error: unknown) => { if (!cancelled) toast.error(error instanceof Error ? error.message : "Could not load checklist."); });
+    return () => { cancelled = true; };
+  }, [selectedHireId]);
+
   const activeHire = newHires.find((h) => h.id === selectedHireId) || newHires[0] || null;
 
-  const handleToggleTaskStatus = (taskId: string) => {
+  const handleToggleTaskStatus = async (taskId: string) => {
     if (!activeHire) return;
+    try {
+      await api.post(`/admin/employee-onboarding/${activeHire.id}/joining-checklist/${taskId}/complete`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not complete task.");
+      return;
+    }
     const updated = newHires.map((hire) => {
       if (hire.id !== activeHire.id) return hire;
       return {
         ...hire,
         tasks: hire.tasks.map((t) =>
           t.id === taskId
-            ? { ...t, status: t.status === "Completed" ? ("Pending" as const) : ("Completed" as const) }
+            ? { ...t, status: "Completed" as const }
             : t
         ),
       };
@@ -68,6 +141,8 @@ export function EnterpriseOnboardingPage() {
   return (
     <div className="space-y-6">
 
+      {loadError && <div role="alert" className="rounded-lg border border-destructive p-4 text-sm text-destructive">{loadError}</div>}
+      {isLoading && <div className="text-sm text-muted-foreground">Loading onboarding cases…</div>}
       {/* Main Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left Col: New Hires List */}
@@ -192,6 +267,7 @@ export function EnterpriseOnboardingPage() {
 
                   <Button
                     size="sm"
+                    disabled={t.status === "Completed"}
                     variant={t.status === "Completed" ? "outline" : "default"}
                     className="h-7 text-xs px-2.5 shrink-0 gap-1"
                     onClick={() => handleToggleTaskStatus(t.id)}

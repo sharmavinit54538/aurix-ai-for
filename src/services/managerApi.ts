@@ -146,22 +146,11 @@ export interface AIInsight {
 }
 
 export interface ManagerDashboardData {
-  kpis: ManagerKpi[];
-  teamMembers: TeamMember[];
-  departmentDistribution: DepartmentDistribution[];
-  attendanceSummary: AttendanceSummaryItem[];
-  weeklyAttendance: WeeklyAttendanceDataPoint[];
-  attendanceRecords: AttendanceActionRecord[];
-  teamGoals: TeamGoal[];
-  performanceMonthly: PerformanceMonthlyData[];
-  topPerformers: TopPerformer[];
-  lowPerformers: LowPerformer[];
-  hiringRequests: HiringRequest[];
-  managerInterviews: ManagerInterview[];
-  candidatePipeline: CandidatePipelineStage[];
-  teamAssetSummary: TeamAssetSummary[];
-  teamAssets: TeamAsset[];
-  aiInsights: AIInsight[];
+  direct_reports_count: number;
+  team_attendance_rate: number;
+  pending_leave_approvals: number;
+  upcoming_reviews: number;
+  team_productivity_score: number;
 }
 
 export interface TeamAttendanceFilters {
@@ -329,10 +318,10 @@ function unwrapPaginated<T>(res: any): { items: T[]; meta: LeavePaginationMeta }
 
 export const managerApi = {
   async getDashboardData(): Promise<ManagerDashboardData> {
-    const res = await api.get("/manager/dashboard", {
+    const res = await api.get<{ data: ManagerDashboardData }>("/managers/dashboard", {
       headers: { "x-skip-cache": "true" },
     });
-    return unwrapData<ManagerDashboardData>(res);
+    return res.data;
   },
 
   async getTeamMembers(params?: { page?: number; limit?: number; search?: string; departmentId?: string; status?: string }): Promise<{ items: TeamMember[]; meta: { total: number; page: number; limit: number; pages: number } }> {
