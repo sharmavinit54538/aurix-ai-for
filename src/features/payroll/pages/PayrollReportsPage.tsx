@@ -150,9 +150,9 @@ function IndependentReportCard({
 
   const targetHref = `${route.path}${filterQueryString}`;
 
-  const secondaryText = kpi?.secondaryLabel && kpi?.secondaryValue
+  const secondaryText = kpi?.secondaryLabel && kpi?.secondaryValue != null
     ? `${kpi.secondaryLabel}: ${kpi.secondaryValue}`
-    : kpi?.previousPeriodValue
+    : kpi?.previousPeriodValue != null
       ? `Prev period: ${kpi.previousPeriodValue}`
       : typeof kpi?.recordCount === "number"
         ? `${formatCount(kpi.recordCount)} record${kpi.recordCount === 1 ? "" : "s"}`

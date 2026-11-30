@@ -954,8 +954,10 @@ export const reportAnalyticsApi = {
               "—"
           ),
         })) as ChartDataPoint[];
-    } catch {
-      return [];
+    } catch (err) {
+      const status = getHttpStatus(err);
+      if (status === 404 || status === 501) return [];
+      throw err;
     }
   },
 };

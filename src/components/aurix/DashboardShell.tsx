@@ -770,6 +770,7 @@ export function DashboardShell() {
                   to={homeLink}
                   className="flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
+                  <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0" />
                   <span className="font-display text-base font-semibold tracking-tight truncate text-foreground">OFC360</span>
                 </Link>
                 <div className="flex items-center gap-1 shrink-0">
@@ -797,11 +798,11 @@ export function DashboardShell() {
               <button
                 type="button"
                 onClick={() => setCollapsed(false)}
-                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Expand sidebar"
                 title="OFC360 - Expand sidebar"
               >
-                <PanelLeft className="h-4 w-4" aria-hidden="true" />
+                <img src="/favicon.svg" alt="" className="h-8 w-8" />
               </button>
             )}
           </div>

@@ -151,6 +151,7 @@ export function EmployeeDetailPage({
   onResetPassword,
   onDeactivate,
   onActivate,
+  onboardingStatus,
 }: EmployeeDetailPageProps) {
   const [activeTab, setActiveTab] = useState<string>("overview");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);

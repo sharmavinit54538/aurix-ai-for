@@ -575,19 +575,62 @@ export const managerApi = {
 
   async getRoster(params?: { startDate?: string; endDate?: string; departmentId?: string }): Promise<any[]> {
     const searchParams = new URLSearchParams();
-    if (params?.startDate) searchParams.set("start_date", params.startDate);
-    if (params?.endDate) searchParams.set("end_date", params.endDate);
-    if (params?.departmentId) searchParams.set("department_id", params.departmentId);
+    if (params?.startDate) searchParams.set("date_from", params.startDate);
+    if (params?.endDate) searchParams.set("date_to", params.endDate);
+    if (params?.departmentId) searchParams.set("department", params.departmentId);
 
-    const res = await api.get(`/manager/roster?${searchParams.toString()}`, {
+    const res = await api.get(`/attendance/rosters?${searchParams.toString()}`, {
       headers: { "x-skip-cache": "true" },
     });
-    return unwrapData<any[]>(res);
+    const data = unwrapData<any[]>(res);
+    
+    return data.map((item: any) => ({
+      employee_id: item.employeeId || item.employee_id,
+      date: item.date,
+      shift_name: item.shift,
+      shift_type: item.shift?.toLowerCase().includes("night") ? "night" : 
+                  item.shift?.toLowerCase().includes("evening") ? "evening" : 
+                  item.shift?.toLowerCase().includes("morning") ? "morning" : "off",
+      shift_id: item.shiftId || item.shift_id,
+      start_time: item.startTime || item.start_time,
+      end_time: item.endTime || item.end_time,
+      working_hours: item.workingHours ?? item.working_hours,
+      break_time: item.breakTime || item.break_time,
+      location: item.location,
+      manager: item.manager,
+      status: item.status,
+      id: item.id,
+    }));
   },
 
   async updateRoster(data: { employeeId: string; date: string; shiftId: string }): Promise<any> {
-    const res = await api.post("/manager/roster", data);
-    return unwrapData<any>(res);
+    const searchParams = new URLSearchParams();
+    searchParams.set("employee_id", data.employeeId);
+    searchParams.set("date_from", data.date);
+    searchParams.set("date_to", data.date);
+    
+    const existingRes = await api.get(`/attendance/rosters?${searchParams.toString()}`, {
+      headers: { "x-skip-cache": "true" },
+    });
+    const existingData = unwrapData<any[]>(existingRes);
+    const existingEntry = existingData.find((item: any) => 
+      (item.employeeId || item.employee_id) === data.employeeId && item.date === data.date
+    );
+
+    const payload = {
+      employee_id: data.employeeId,
+      date: data.date,
+      shift: data.shiftId,
+      shift_id: data.shiftId,
+    };
+
+    if (existingEntry) {
+      const res = await api.put(`/attendance/rosters/${existingEntry.id}`, payload);
+      return unwrapData<any>(res);
+    } else {
+      const res = await api.post("/attendance/rosters", payload);
+      return unwrapData<any>(res);
+    }
   },
 
   async getOnboardingEmployees(params?: { page?: number; limit?: number; status?: string }): Promise<{ items: any[]; meta: LeavePaginationMeta }> {

@@ -17,7 +17,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
-    "check:contract": "npx tsx scripts/check-api-contract.ts",
+    "check:contract": "node scripts/check-api-contract.ts",
     "favicon": "tsx scripts/generate-favicon.ts"
   },
   "dependencies": {

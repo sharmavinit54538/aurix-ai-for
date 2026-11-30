@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from "react";
+import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   Calendar,
@@ -160,6 +161,10 @@ export function AttendanceManagementPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-end gap-2">
+        <Button variant="outline" onClick={() => setActiveTab("shifts")} className="gap-2">
+          <Clock className="h-4 w-4" />
+          Shift Schedule
+        </Button>
         <Button variant="outline" onClick={handleExport} className="gap-2">
           <Download className="h-4 w-4" />
           Export
@@ -230,7 +235,7 @@ export function AttendanceManagementPage() {
         </CardHeader>
         <CardContent className="pt-0">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-7">
+            <TabsList className="flex w-full justify-start overflow-x-auto">
               <TabsTrigger value="daily">Daily</TabsTrigger>
               <TabsTrigger value="weekly">Weekly</TabsTrigger>
               <TabsTrigger value="monthly">Monthly</TabsTrigger>
@@ -564,6 +569,11 @@ export function AttendanceManagementPage() {
             </TabsContent>
 
             <TabsContent value="shifts" className="mt-4">
+              <div className="mb-4 flex justify-end">
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/dashboard/manager/roster">Manage Shifts</Link>
+                </Button>
+              </div>
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
