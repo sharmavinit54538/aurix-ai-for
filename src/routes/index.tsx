@@ -2,9 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAuthReady } from "@/lib/auth-bootstrap";
 import { useAurix } from "@/lib/aurix-store";
-import { hasValidAccessToken } from "@/api";
 import {
-  isHrOnboardingCompletedInStorage,
   isInviteTokenActivated,
   resolveRootEntryDestination,
 } from "@/lib/onboarding-once";
@@ -30,9 +28,7 @@ function IndexRouteComponent() {
     if (!authReady || ws.isRestoring) return;
     const dest = resolveRootEntryDestination({
       user: ws.user,
-      hasAccessToken: hasValidAccessToken(),
       demoInviteActivated: isInviteTokenActivated("emp_invite_demo"),
-      hrOnboardingCompleted: isHrOnboardingCompletedInStorage(),
     });
     navigate({
       to: dest.to as any,

@@ -1,17 +1,16 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { api } from "@/api/client";
+import { employeeHealthApi } from "@/services/employeeHealthApi";
 
 export const fetchEmployeeHealthDashboard = createAsyncThunk(
   "employeeHealth/fetchDashboard",
   async () => {
-    const res = await api.get<any>("/ai/employee-health");
-    const d = res?.data ?? res ?? {};
+    const d = await employeeHealthApi.getDashboard();
     return {
-      kpis: Array.isArray(d.kpis) ? d.kpis : [],
-      summary: d.summary ?? { totalMonitored: 0, highBurnoutCount: 0 },
-      burnoutTrend: Array.isArray(d.burnoutTrend) ? d.burnoutTrend : [],
+      kpis: d.kpi ?? [],
+      summary: d.summary ?? null,
+      burnoutTrend: d.burnoutRiskTrend ?? [],
       overtimeByTeam: Array.isArray(d.overtimeByTeam) ? d.overtimeByTeam : [],
-      lastUpdated: d.lastUpdated || new Date().toISOString(),
+      lastUpdated: d.summary?.lastAnalysis ?? null,
     };
   },
 );

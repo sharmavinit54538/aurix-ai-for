@@ -141,7 +141,7 @@ function normalizeUser(raw: unknown, tokenRole?: string | null): AuthUserPayload
         : typeof user.emailVerifiedAt === "string"
           ? user.emailVerifiedAt
           : undefined,
-    onboarding_completed: Boolean(user.onboarding_completed ?? user.onboardingCompleted ?? false),
+    onboarding_completed: Boolean(user.onboarding_completed ?? user.onboardingCompleted ?? user.onboardingComplete ?? false),
     created_at: typeof user.created_at === "string" ? user.created_at : undefined,
     company_id:
       typeof user.company_id === "string" || typeof user.company_id === "number"

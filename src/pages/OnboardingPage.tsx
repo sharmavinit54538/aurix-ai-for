@@ -28,10 +28,8 @@ import { CountrySelect } from "@/components/common/CountrySelect";
 import { getDefaultTimezoneForCountry } from "@/lib/country-timezone-data";
 import { getDefaultDashboardPath } from "@/lib/role-paths";
 import {
-  isHrOnboardingCompletedInStorage,
   isInviteTokenActivated,
   isUserOnboardingComplete,
-  markHrOnboardingCompletedInStorage,
   markInviteTokenActivated,
   resolveOnboardingGuardRedirect,
 } from "@/lib/onboarding-once";
@@ -219,7 +217,6 @@ export function OnboardingPage() {
       hasInviteToken: Boolean(token),
       inviteAlreadyActivated: isInviteTokenActivated(token),
       justCompleted: justCompletedRef.current,
-      hrOnboardingCompleted: isHrOnboardingCompletedInStorage(),
     });
     if (guardRedirect) {
       setResuming(false);
@@ -273,7 +270,6 @@ export function OnboardingPage() {
         }
 
         if (backendCompleted) {
-          markHrOnboardingCompletedInStorage(true);
           const updatedUser = ws.user ? { ...ws.user, onboardingComplete: true } : null;
           if (updatedUser) {
             aurix.set({ user: updatedUser });
@@ -288,7 +284,6 @@ export function OnboardingPage() {
           const progressRes: any = await api.get("onboarding/progress");
           const progress = progressRes?.data ?? progressRes;
           if (progress?.onboarding_completed) {
-            markHrOnboardingCompletedInStorage(true);
             const updatedUser = ws.user ? { ...ws.user, onboardingComplete: true } : null;
             if (updatedUser) {
               aurix.set({ user: updatedUser });
@@ -396,7 +391,6 @@ export function OnboardingPage() {
     setLoading(true);
     try {
       await api.post("onboarding/complete");
-      markHrOnboardingCompletedInStorage(true);
       justCompletedRef.current = true;
 
       if (ws.user) {

@@ -6,9 +6,8 @@ import {
   resolveRootEntryDestination,
   markInviteTokenActivated,
   isInviteTokenActivated,
-  markHrOnboardingCompletedInStorage,
-  isHrOnboardingCompletedInStorage,
 } from "./onboarding-once";
+import { getDefaultDashboardPath } from "./role-paths";
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -41,6 +40,11 @@ test("isUserOnboardingComplete checks all supported completion flags", () => {
   assert.equal(isUserOnboardingComplete({ onboarding_completed: true }), true);
   assert.equal(isUserOnboardingComplete({ onboardingCompleted: true }), true);
   assert.equal(isUserOnboardingComplete({ is_onboarded: true }), true);
+});
+
+test("HR Admin without a completion flag enters onboarding once", () => {
+  assert.equal(getDefaultDashboardPath({ id: "hr-existing", role: "hr_admin", emailVerified: true } as any), "/onboarding");
+  assert.equal(getDefaultDashboardPath({ id: "hr-existing", role: "hr_admin", emailVerified: true, onboardingComplete: true } as any), "/dashboard");
 });
 
 test("resolveOnboardingGuardRedirect redirects already-onboarded users away from /onboarding", () => {
@@ -98,18 +102,16 @@ test("resolveOnboardingGuardRedirect permits one-time onboarding only when incom
   );
 });
 
-test("resolveRootEntryDestination enters demo onboarding once, then always routes to dashboard", () => {
+test("resolveRootEntryDestination uses each HR Admin's completion state", () => {
   const placeholderUser = { id: "usr-1", role: "hr_admin", emailVerified: true, onboardingComplete: true };
 
-  // First-ever visit: allowed to open one-time employee demo onboarding
+  // A completed HR Admin does not enter a browser-local demo flow.
   assert.deepEqual(
     resolveRootEntryDestination({
       user: placeholderUser,
-      hasAccessToken: false,
       demoInviteActivated: false,
-      hrOnboardingCompleted: false,
     }),
-    { to: "/onboarding", search: { token: "emp_invite_demo" } },
+    { to: "/dashboard" },
   );
 
   // After employee completes onboarding once: never goes back to onboarding
@@ -117,9 +119,7 @@ test("resolveRootEntryDestination enters demo onboarding once, then always route
   assert.deepEqual(
     resolveRootEntryDestination({
       user: activatedEmployee,
-      hasAccessToken: true,
       demoInviteActivated: true,
-      hrOnboardingCompleted: false,
     }),
     { to: "/dashboard/employee" },
   );
@@ -128,9 +128,7 @@ test("resolveRootEntryDestination enters demo onboarding once, then always route
   assert.deepEqual(
     resolveRootEntryDestination({
       user: placeholderUser,
-      hasAccessToken: false,
       demoInviteActivated: true,
-      hrOnboardingCompleted: false,
     }),
     { to: "/dashboard" },
   );
@@ -139,20 +137,24 @@ test("resolveRootEntryDestination enters demo onboarding once, then always route
   assert.deepEqual(
     resolveRootEntryDestination({
       user: { id: "hr-2", role: "hr_admin", emailVerified: true, onboardingComplete: false },
-      hasAccessToken: true,
       demoInviteActivated: false,
-      hrOnboardingCompleted: false,
     }),
     { to: "/onboarding" },
+  );
+
+  assert.equal(
+    resolveOnboardingGuardRedirect({
+      user: { id: "hr-2", role: "hr_admin", emailVerified: true, onboardingComplete: false },
+      hasInviteToken: false,
+    }),
+    null,
   );
 
   // Authenticated but unverified user goes to /verify-email
   assert.deepEqual(
     resolveRootEntryDestination({
       user: { id: "hr-unv", role: "hr_admin", emailVerified: false, onboardingComplete: false },
-      hasAccessToken: true,
       demoInviteActivated: false,
-      hrOnboardingCompleted: false,
     }),
     { to: "/verify-email" },
   );
@@ -166,16 +168,10 @@ test("resolveRootEntryDestination enters demo onboarding once, then always route
   );
 });
 
-test("storage helpers persist activated tokens and HR onboarding completion idempotently", () => {
+test("invite token storage is idempotent", () => {
   const storage = createMemoryStorage();
   assert.equal(isInviteTokenActivated("emp_invite_demo", storage), false);
   markInviteTokenActivated("emp_invite_demo", storage);
   markInviteTokenActivated("emp_invite_demo", storage);
   assert.equal(isInviteTokenActivated("emp_invite_demo", storage), true);
-
-  assert.equal(isHrOnboardingCompletedInStorage(storage), false);
-  markHrOnboardingCompletedInStorage(true, storage);
-  assert.equal(isHrOnboardingCompletedInStorage(storage), true);
-  markHrOnboardingCompletedInStorage(false, storage);
-  assert.equal(isHrOnboardingCompletedInStorage(storage), false);
 });

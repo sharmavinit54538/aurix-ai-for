@@ -16,6 +16,7 @@ export interface PolicyAssistantSummary {
 export interface PolicyAssistantDashboardData {
   summary?: PolicyAssistantSummary;
   recentQueries?: Array<{ question: string; answer?: string; timestamp?: string }>;
+  messages?: PolicyMessage[];
 }
 
 export interface PolicyAnswerResponse {

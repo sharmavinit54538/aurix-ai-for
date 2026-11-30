@@ -101,7 +101,7 @@ export function normalizePerformanceCoachData(
     ? rawTrend.map((t: any, idx: number) => ({
         q: t.q ?? t.label ?? t.period ?? `Q${idx + 1}`,
         team: Number(t.team ?? t.score ?? 0),
-        top: Number(t.top ?? (t.score ? Number(t.score) + 0.6 : 0)),
+        top: Number(t.top ?? 0),
       }))
     : [];
 
@@ -182,7 +182,7 @@ export const performanceCoachApi = {
     return rawList.map((t: any, idx: number) => ({
       q: t.q ?? t.label ?? t.period ?? `Q${idx + 1}`,
       team: Number(t.team ?? t.score ?? 0),
-      top: Number(t.top ?? (t.score ? Number(t.score) + 0.6 : 0)),
+      top: Number(t.top ?? 0),
     }));
   },
 

@@ -3,12 +3,13 @@ import {
   askPolicyQuestion,
   fetchPolicyAssistantDashboard,
 } from "./policyAssistantThunk";
+import type { PolicyMessage } from "./policyAssistantTypes";
 
 export interface PolicyAssistantState {
   asking: boolean;
   loading: boolean;
   error: string | null;
-  messages: Array<{ id: string; sender: "user" | "assistant"; text: string }>;
+  messages: PolicyMessage[];
   summary: any;
 }
 
@@ -48,6 +49,7 @@ export const policyAssistantSlice = createSlice({
       })
       .addCase(askPolicyQuestion.pending, (state) => {
         state.asking = true;
+        state.error = null;
       })
       .addCase(askPolicyQuestion.fulfilled, (state, action) => {
         state.asking = false;
@@ -55,8 +57,9 @@ export const policyAssistantSlice = createSlice({
           state.messages.push(action.payload);
         }
       })
-      .addCase(askPolicyQuestion.rejected, (state) => {
+      .addCase(askPolicyQuestion.rejected, (state, action) => {
         state.asking = false;
+        state.error = action.error.message || "Could not answer the policy question";
       });
   },
 });

@@ -1,16 +1,16 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { api } from "@/api/client";
+import { performanceCoachApi } from "@/services/performanceCoachApi";
 
 export const fetchPerformanceCoachDashboard = createAsyncThunk(
   "performanceCoach/fetchDashboard",
   async () => {
-    const res = await api.get<any>("/ai/performance-coach");
-    const d = res?.data ?? res ?? {};
+    const d = await performanceCoachApi.getDashboard();
     return {
-      kpis: Array.isArray(d.kpis) ? d.kpis : [],
-      summary: d.summary ?? { activeCoaches: 0, topSkillTarget: "" },
-      progressTrend: Array.isArray(d.progressTrend) ? d.progressTrend : [],
-      lastUpdated: d.lastUpdated || new Date().toISOString(),
+      kpis: d.kpi ?? [],
+      summary: d.summary ?? null,
+      progressTrend: d.performanceTrend ?? [],
+      attainment: d.kpiAttainment ?? [],
+      lastUpdated: d.summary?.lastAnalysis ?? null,
     };
   },
 );

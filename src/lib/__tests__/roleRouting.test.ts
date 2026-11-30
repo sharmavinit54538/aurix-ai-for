@@ -68,6 +68,7 @@ describe("Role-Based Dashboard Routing", () => {
         onboarding_completed: false,
       };
       expect(getDefaultDashboardPath(pendingHr)).toBe("/onboarding");
+      expect(getDefaultDashboardPath({ ...pendingHr, onboarding_completed: undefined })).toBe("/onboarding");
     });
 
     it("routes managers to their dashboard regardless of employee onboarding data", () => {
@@ -135,6 +136,11 @@ describe("Role-Based Dashboard Routing", () => {
       );
       expect(getSafeRedirectUrl("/dashboard/payroll", hrUser)).toBe("/dashboard/payroll");
       expect(getSafeRedirectUrl("/dashboard/employee", employeeUser)).toBe("/dashboard/employee");
+    });
+
+    it("does not let an old dashboard link bypass pending HR onboarding", () => {
+      const pendingHr = { ...hrUser, onboarding_completed: false };
+      expect(getSafeRedirectUrl("/dashboard/payroll", pendingHr)).toBe("/onboarding");
     });
 
     it("rejects unauthorized redirect targets and falls back to role dashboard", () => {

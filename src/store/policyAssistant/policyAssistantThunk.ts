@@ -1,17 +1,13 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { api } from "@/api/client";
+import { policyAssistantApi } from "@/services/policyAssistantApi";
 
 export const fetchPolicyAssistantDashboard = createAsyncThunk(
   "policyAssistant/fetchDashboard",
   async () => {
-    const res = await api.get<any>("/ai/policy-assistant");
-    const d = res?.data ?? res ?? {};
+    const d = await policyAssistantApi.getDashboard();
     return {
-      messages: Array.isArray(d.messages) ? d.messages : [],
+      messages: d.messages ?? [],
       summary: d.summary ?? null,
-      loading: false,
-      asking: false,
-      error: null,
     };
   },
 );
@@ -19,12 +15,12 @@ export const fetchPolicyAssistantDashboard = createAsyncThunk(
 export const askPolicyQuestion = createAsyncThunk(
   "policyAssistant/askQuestion",
   async (question: string) => {
-    const res = await api.post<any>("/ai/policy-assistant/ask", { question });
-    const d = res?.data ?? res ?? {};
+    const d = await policyAssistantApi.askQuestion(question);
     return {
-      id: String(d.id || `msg-${Date.now()}`),
-      sender: "assistant" as const,
-      text: String(d.text || d.answer || d.reply || ""),
+      id: `msg-${Date.now()}`,
+      role: "ai" as const,
+      text: d.answer,
+      sources: d.sources,
     };
   },
 );

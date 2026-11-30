@@ -41,6 +41,7 @@ import { Route as AiDocumentGeneratorRouteImport } from './routes/ai.document-ge
 import { Route as AiEmployeeHealthRouteImport } from './routes/ai.employee-health'
 import { Route as AiLeaveAssistantRouteImport } from './routes/ai.leave-assistant'
 import { Route as AiMeetingIntelligenceRouteImport } from './routes/ai.meeting-intelligence'
+import { Route as AiPayrollInsightsRouteImport } from './routes/ai.payroll-insights'
 import { Route as AiPerformanceCoachRouteImport } from './routes/ai.performance-coach'
 import { Route as AiPolicyAssistantRouteImport } from './routes/ai.policy-assistant'
 import { Route as AiRecruiterRouteImport } from './routes/ai.recruiter'
@@ -489,6 +490,11 @@ const AiLeaveAssistantRoute = AiLeaveAssistantRouteImport.update({
 const AiMeetingIntelligenceRoute = AiMeetingIntelligenceRouteImport.update({
   id: '/meeting-intelligence',
   path: '/meeting-intelligence',
+  getParentRoute: () => AiRoute,
+} as any)
+const AiPayrollInsightsRoute = AiPayrollInsightsRouteImport.update({
+  id: '/payroll-insights',
+  path: '/payroll-insights',
   getParentRoute: () => AiRoute,
 } as any)
 const AiPerformanceCoachRoute = AiPerformanceCoachRouteImport.update({
@@ -2155,6 +2161,7 @@ export interface FileRoutesByFullPath {
   '/ai/employee-health': typeof AiEmployeeHealthRoute
   '/ai/leave-assistant': typeof AiLeaveAssistantRoute
   '/ai/meeting-intelligence': typeof AiMeetingIntelligenceRoute
+  '/ai/payroll-insights': typeof AiPayrollInsightsRoute
   '/ai/performance-coach': typeof AiPerformanceCoachRoute
   '/ai/policy-assistant': typeof AiPolicyAssistantRoute
   '/ai/recruiter': typeof AiRecruiterRoute
@@ -2474,6 +2481,7 @@ export interface FileRoutesByTo {
   '/ai/employee-health': typeof AiEmployeeHealthRoute
   '/ai/leave-assistant': typeof AiLeaveAssistantRoute
   '/ai/meeting-intelligence': typeof AiMeetingIntelligenceRoute
+  '/ai/payroll-insights': typeof AiPayrollInsightsRoute
   '/ai/performance-coach': typeof AiPerformanceCoachRoute
   '/ai/policy-assistant': typeof AiPolicyAssistantRoute
   '/ai/recruiter': typeof AiRecruiterRoute
@@ -2775,6 +2783,7 @@ export interface FileRoutesById {
   '/ai/employee-health': typeof AiEmployeeHealthRoute
   '/ai/leave-assistant': typeof AiLeaveAssistantRoute
   '/ai/meeting-intelligence': typeof AiMeetingIntelligenceRoute
+  '/ai/payroll-insights': typeof AiPayrollInsightsRoute
   '/ai/performance-coach': typeof AiPerformanceCoachRoute
   '/ai/policy-assistant': typeof AiPolicyAssistantRoute
   '/ai/recruiter': typeof AiRecruiterRoute
@@ -3100,6 +3109,7 @@ export interface FileRouteTypes {
     | '/ai/employee-health'
     | '/ai/leave-assistant'
     | '/ai/meeting-intelligence'
+    | '/ai/payroll-insights'
     | '/ai/performance-coach'
     | '/ai/policy-assistant'
     | '/ai/recruiter'
@@ -3419,6 +3429,7 @@ export interface FileRouteTypes {
     | '/ai/employee-health'
     | '/ai/leave-assistant'
     | '/ai/meeting-intelligence'
+    | '/ai/payroll-insights'
     | '/ai/performance-coach'
     | '/ai/policy-assistant'
     | '/ai/recruiter'
@@ -3719,6 +3730,7 @@ export interface FileRouteTypes {
     | '/ai/employee-health'
     | '/ai/leave-assistant'
     | '/ai/meeting-intelligence'
+    | '/ai/payroll-insights'
     | '/ai/performance-coach'
     | '/ai/policy-assistant'
     | '/ai/recruiter'
@@ -4276,6 +4288,13 @@ declare module '@tanstack/react-router' {
       path: '/meeting-intelligence'
       fullPath: '/ai/meeting-intelligence'
       preLoaderRoute: typeof AiMeetingIntelligenceRouteImport
+      parentRoute: typeof AiRoute
+    }
+    '/ai/payroll-insights': {
+      id: '/ai/payroll-insights'
+      path: '/payroll-insights'
+      fullPath: '/ai/payroll-insights'
+      preLoaderRoute: typeof AiPayrollInsightsRouteImport
       parentRoute: typeof AiRoute
     }
     '/ai/performance-coach': {
@@ -6314,6 +6333,7 @@ interface AiRouteChildren {
   AiEmployeeHealthRoute: typeof AiEmployeeHealthRoute
   AiLeaveAssistantRoute: typeof AiLeaveAssistantRoute
   AiMeetingIntelligenceRoute: typeof AiMeetingIntelligenceRoute
+  AiPayrollInsightsRoute: typeof AiPayrollInsightsRoute
   AiPerformanceCoachRoute: typeof AiPerformanceCoachRoute
   AiPolicyAssistantRoute: typeof AiPolicyAssistantRoute
   AiRecruiterRoute: typeof AiRecruiterRoute
@@ -6332,6 +6352,7 @@ const AiRouteChildren: AiRouteChildren = {
   AiEmployeeHealthRoute: AiEmployeeHealthRoute,
   AiLeaveAssistantRoute: AiLeaveAssistantRoute,
   AiMeetingIntelligenceRoute: AiMeetingIntelligenceRoute,
+  AiPayrollInsightsRoute: AiPayrollInsightsRoute,
   AiPerformanceCoachRoute: AiPerformanceCoachRoute,
   AiPolicyAssistantRoute: AiPolicyAssistantRoute,
   AiRecruiterRoute: AiRecruiterRoute,

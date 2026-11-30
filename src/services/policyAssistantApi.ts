@@ -37,18 +37,12 @@ export function normalizePolicyAssistantData(
 }
 
 export const policyAssistantApi = {
-  /**
-   * Policy Assistant is a chat-based assistant without a backend dashboard endpoint.
-   * Returns a baseline state without making invalid network calls.
-   */
   async getDashboard(): Promise<PolicyAssistantDashboardData> {
+    const response = await apiInstance.get("/api/v1/ai-hub/policy-assistant");
+    const data = response.data?.data ?? response.data;
     return {
-      summary: {
-        queriesCount: 0,
-        complianceRate: 100,
-        lastAnalysis: "Live Knowledge Base",
-      },
-      recentQueries: [],
+      ...normalizePolicyAssistantData(data),
+      messages: Array.isArray(data?.messages) ? data.messages : [],
     };
   },
 

@@ -435,8 +435,8 @@ try {
         createdAt: String(item.created_at || new Date().toISOString()),
         updatedAt: item.updated_at ? String(item.updated_at) : undefined,
       }));
-    } catch {
-      return [];
+    } catch (error) {
+      throw error;
     }
   },
 

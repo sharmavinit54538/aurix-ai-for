@@ -6,8 +6,5 @@ export const selectPerformanceCoachKPIs = (state: RootState) => state.performanc
 export const selectPerformanceCoachSummary = (state: RootState) => state.performanceCoach?.data?.summary ?? {};
 export const selectPerformanceCoachProgressTrend = (state: RootState) => state.performanceCoach?.data?.progressTrend ?? [];
 export const selectPerformanceCoachTrend = (state: RootState) => state.performanceCoach?.data?.progressTrend ?? [];
-export const selectPerformanceCoachAttainment = (state: RootState) => state.performanceCoach?.data?.attainment ?? [
-  { name: "Q1 Goals", percentage: 92 },
-  { name: "Q2 Goals", percentage: 88 },
-];
+export const selectPerformanceCoachAttainment = (state: RootState) => state.performanceCoach?.data?.attainment ?? [];
 export const selectPerformanceCoachLastUpdated = (state: RootState) => state.performanceCoach?.data?.lastUpdated ?? null;

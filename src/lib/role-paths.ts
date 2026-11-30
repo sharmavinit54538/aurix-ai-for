@@ -48,7 +48,7 @@ export function getDefaultDashboardPath(target?: RoleOrUser): string {
       (target as any).onboarding_completed ??
       (target as any).onboardingCompleted ??
       (target as any).onboardingComplete;
-    const onboardingCompleted = rawOnboarding !== undefined ? Boolean(rawOnboarding) : true;
+    const onboardingCompleted = rawOnboarding !== undefined ? Boolean(rawOnboarding) : role !== "hr_admin";
 
     if (role === "hr_admin" && !onboardingCompleted) {
       return "/onboarding";

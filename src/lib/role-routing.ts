@@ -59,6 +59,11 @@ export function getSafeRedirectUrl(
 ): string {
   const fallback = getDefaultDashboardPath(userOrRole);
 
+  // An unfinished HR setup takes precedence over an old deep link.
+  if (fallback === "/onboarding") {
+    return fallback;
+  }
+
   if (!targetUrl || typeof targetUrl !== "string") {
     return fallback;
   }

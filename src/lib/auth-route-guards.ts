@@ -70,6 +70,10 @@ export async function guardOnboardingRoute(search?: Record<string, unknown>): Pr
   if (isUserOnboardingComplete(ws.user)) {
     throw redirect({ to: getDefaultDashboardPath(ws.user) as any });
   }
+
+  if (normalizeRole(ws.user.role) !== "hr_admin") {
+    throw redirect({ to: getDefaultDashboardPath(ws.user) as any });
+  }
 }
 
 export async function guardEmployeeOnboardingRoute(search?: Record<string, unknown>): Promise<void> {

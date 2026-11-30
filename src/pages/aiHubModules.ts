@@ -10,7 +10,6 @@ import {
   HeartPulse,
   BookOpen,
   FilePlus2,
-  Video,
   ShieldCheck,
   MessageSquare,
   LineChart as LineChartIcon,
@@ -107,14 +106,6 @@ export const AI_MODULES_LIST: AIModuleDef[] = [
     icon: FilePlus2,
     to: "/dashboard/ai-hub/document-generator",
     color: "from-sky-500/20 to-blue-500/20 text-sky-400 border-sky-500/30",
-  },
-  {
-    id: "meeting-intelligence",
-    title: "Meeting Intelligence",
-    description: "Extract key decisions, meeting action items, and live summaries.",
-    icon: Video,
-    to: "/ai/meeting-intelligence",
-    color: "from-fuchsia-500/20 to-violet-500/20 text-fuchsia-400 border-fuchsia-500/30",
   },
   {
     id: "compliance-monitor",
