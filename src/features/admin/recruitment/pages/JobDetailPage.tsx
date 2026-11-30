@@ -3,20 +3,17 @@ import { JobDescriptionView } from "@/features/admin/recruitment/components/JobD
 import { JobQrModal } from "@/features/admin/recruitment/components/JobQrModal";
 import { getJobApplicationUrl, getPublicJobUrl, getReferralUrl, sanitizePublicUrl } from "@/lib/publicUrl";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Archive, Briefcase, Copy, MapPin, Pencil, Save, Trash2, Users, X,
-  Globe, Share2, ExternalLink, QrCode, Download, Search, Filter, ArrowRight,
-  Lock, Wand2, Pause, Play, AlertCircle, Building, Award, BookOpen, Heart,
-  Calendar, DollarSign, CheckCircle2, XCircle, CalendarClock, FileCheck2, Clock,
-  ArrowUpRight, TrendingUp, UserCheck, UserPlus, Plus, ChevronRight,
-  MoreHorizontal, MessageSquare, ShieldAlert, Printer
+  Archive, Copy, MapPin, Pencil, Save, Trash2, Users, X,
+  Globe, ExternalLink, QrCode, Download, Search, ArrowRight,
+  Pause, Play, AlertCircle, Building, Calendar, DollarSign,
+  CalendarClock, UserPlus,
 } from "lucide-react";
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart,
+  Area, AreaChart, CartesianGrid, Cell, Legend, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -24,13 +21,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useRecruitment } from "@/features/admin/recruitment/hooks/useRecruitment";
 import { CandidateAvatar, fmtDate, fmtMoney } from "@/features/admin/recruitment/components/Bits";
-import { EmptyState } from "@/components/hrms/Shared";
-import type { Job, Candidate, OfferStatus, JobStatus } from "@/features/admin/recruitment/types";
+import type { Job, JobStatus } from "@/features/admin/recruitment/types";
 import { useAurix } from "@/lib/aurix-store";
-import { api, BASE_URL } from "@/api";
-import { getFileUrl } from "@/lib/utils";
-import { getTokens } from "@/api/tokens";
+import { api, apiInstance, getErrorMessage } from "@/api";
 import { toast } from "sonner";
+import type { LucideIcon } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -50,18 +45,49 @@ import {
 
 const CHART_COLORS = ["oklch(0.65 0.22 285)", "oklch(0.7 0.18 200)", "oklch(0.74 0.16 140)", "oklch(0.75 0.18 60)", "oklch(0.68 0.2 25)"];
 
+interface PublishChannelRecord {
+  channel_name: string;
+  is_active: boolean;
+  published_at?: string | null;
+  last_updated?: string | null;
+  url?: string | null;
+}
 
+function normalizePublishChannels(raw: unknown): PublishChannelRecord[] {
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is PublishChannelRecord => Boolean(item && typeof item === "object"));
+  }
+  if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    for (const key of ["channels", "items", "data"]) {
+      if (Array.isArray(obj[key])) {
+        return (obj[key] as unknown[]).filter(
+          (item): item is PublishChannelRecord => Boolean(item && typeof item === "object"),
+        );
+      }
+    }
+  }
+  return [];
+}
 
 export function JobDetailPage() {
   const { jobId } = useParams({ from: "/dashboard/recruitment/jobs/$jobId" });
   const navigate = useNavigate();
-  
+
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const { candidates: allCandidates, offers, getJob, upsertJob } = useRecruitment();
-  const applicants = useMemo(() => allCandidates.filter((c) => c.jobId === jobId), [allCandidates, jobId]);
+  const applicants = useMemo(
+    () =>
+      allCandidates.filter(
+        (c) =>
+          c.jobId === jobId ||
+          Boolean(c.applications?.some((app) => app.jobId === jobId)),
+      ),
+    [allCandidates, jobId],
+  );
 
   // Tab State
   const [activeTab, setActiveTab] = useState<string>("overview");
@@ -75,11 +101,6 @@ export function JobDetailPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
-  const [showQr, setShowQr] = useState(false);
-
-  // Job-level comments notice (CRM notes are candidate-scoped in backend)
-
-
 
   const userRole = (useAurix().user?.role || "employee") as string;
 
@@ -91,7 +112,7 @@ export function JobDetailPage() {
   const [showCloseDialog, setShowCloseDialog] = useState(false);
 
   // Publish Channels state
-  const [publishChannels, setPublishChannels] = useState<any[]>([]);
+  const [publishChannels, setPublishChannels] = useState<PublishChannelRecord[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(false);
 
   // Export Applicants state
@@ -111,34 +132,63 @@ export function JobDetailPage() {
   const [closing, setClosing] = useState(false);
   const [isCopyingLink, setIsCopyingLink] = useState(false);
 
-  const fetchPublishChannels = async () => {
-    setLoadingChannels(true);
-    try {
-      const res = await api.get<any>(`/jobs/${jobId}/publish`);
-      if (res.success && res.data) {
-        setPublishChannels(res.data);
+  const channelsRequestRef = useRef(0);
+
+  const fetchPublishChannels = useCallback(
+    async (options?: { silentError?: boolean }) => {
+      if (!jobId) {
+        setPublishChannels([]);
+        setLoadingChannels(false);
+        return;
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load publish channels.");
-    } finally {
-      setLoadingChannels(false);
-    }
-  };
+
+      const requestId = ++channelsRequestRef.current;
+      setLoadingChannels(true);
+      try {
+        const res = await api.get<unknown>(`/jobs/${jobId}/publish`);
+        if (requestId !== channelsRequestRef.current) return;
+        const body = res as { success?: boolean; data?: unknown };
+        if (body?.success && body.data !== undefined) {
+          setPublishChannels(normalizePublishChannels(body.data));
+        } else {
+          setPublishChannels(normalizePublishChannels(res));
+        }
+      } catch (err: unknown) {
+        if (requestId !== channelsRequestRef.current) return;
+        if (!options?.silentError) {
+          toast.error(getErrorMessage(err, "Failed to load publish channels."));
+        }
+      } finally {
+        if (requestId === channelsRequestRef.current) {
+          setLoadingChannels(false);
+        }
+      }
+    },
+    [jobId],
+  );
 
   useEffect(() => {
-    fetchPublishChannels();
+    setPublishChannels([]);
+    setEditing(false);
+    setDraft(null);
+    setSelectedCandidates([]);
+    setShowPublishModal(false);
+    setShowQrModal(false);
+    setShowExportModal(false);
+    setShowDuplicateModal(false);
+    setShowCloseDialog(false);
   }, [jobId]);
 
   useEffect(() => {
     if (showPublishModal || activeTab === "publish") {
-      fetchPublishChannels();
+      void fetchPublishChannels();
     }
-  }, [showPublishModal, activeTab]);
+  }, [showPublishModal, activeTab, fetchPublishChannels]);
 
   useEffect(() => {
     if (showDuplicateModal && job) {
-      setDupTitle(job.title + " (Copy)");
-      setDupLocation(job.location);
+      setDupTitle(`${job.title || "Untitled Role"} (Copy)`);
+      setDupLocation(job.location || "");
       setDupVacancies(job.vacancies || 1);
       setDupMinSalary(job.salaryMin ? String(job.salaryMin) : "0");
       setDupMaxSalary(job.salaryMax ? String(job.salaryMax) : "0");
@@ -148,16 +198,24 @@ export function JobDetailPage() {
   useEffect(() => {
     let active = true;
     async function fetchJob() {
+      if (!jobId) {
+        setJob(null);
+        setError("Invalid job identifier.");
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       setError(null);
+      setJob(null);
       try {
         const data = await getJob(jobId);
         if (active) {
           setJob(data);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (active) {
-          setError(err.message || "Failed to load job details.");
+          setError(getErrorMessage(err, "Failed to load job details."));
         }
       } finally {
         if (active) {
@@ -165,19 +223,67 @@ export function JobDetailPage() {
         }
       }
     }
-    fetchJob();
+    void fetchJob();
     return () => {
       active = false;
     };
-  }, [jobId]);
+  }, [jobId, getJob]);
 
   const filteredApplicants = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const targetStage = statusFilter.toLowerCase();
     return applicants.filter((c) => {
-      const matchSearch = c.name.toLowerCase().includes(search.toLowerCase()) || c.email.toLowerCase().includes(search.toLowerCase());
-      const matchStatus = statusFilter === "all" || c.stage.toLowerCase() === statusFilter.toLowerCase();
+      const name = (c.name ?? "").toLowerCase();
+      const email = (c.email ?? "").toLowerCase();
+      const stage = (c.stage ?? "").toLowerCase();
+      const matchSearch = !query || name.includes(query) || email.includes(query);
+      const matchStatus = targetStage === "all" || stage === targetStage;
       return matchSearch && matchStatus;
     });
   }, [applicants, search, statusFilter]);
+
+  // Last 7 days real application flow calculation from applicant appliedAt dates
+  // Declared unconditionally before early returns to preserve React Hook ordering across renders.
+  const dailyFlowData = useMemo(() => {
+    const days: { dateStr: string; name: string; apps: number }[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split("T")[0];
+      const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
+      days.push({ dateStr, name: dayName, apps: 0 });
+    }
+
+    applicants.forEach((c) => {
+      const dateVal = c.appliedAt;
+      if (!dateVal) return;
+      const parsed = new Date(dateVal);
+      if (Number.isNaN(parsed.getTime())) return;
+      const itemDate = parsed.toISOString().split("T")[0];
+      const target = days.find((d) => d.dateStr === itemDate);
+      if (target) {
+        target.apps += 1;
+      }
+    });
+
+    return days;
+  }, [applicants]);
+
+  const hasFlowActivity = useMemo(
+    () => dailyFlowData.some((d) => d.apps > 0),
+    [dailyFlowData],
+  );
+
+  const sourcingBreakdownData = useMemo(() => {
+    const counts = new Map<string, number>();
+    applicants.forEach((c) => {
+      const rawSource = (c.source ?? "").trim();
+      const label = rawSource || "Direct";
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    });
+    return Array.from(counts.entries()).map(([name, value]) => ({ name, value }));
+  }, [applicants]);
 
   if (loading) {
     return (
@@ -201,44 +307,54 @@ export function JobDetailPage() {
     );
   }
 
-  function startEdit() { setDraft({ ...job! }); setEditing(true); }
-  function cancelEdit() { setDraft(null); setEditing(false); }
-  
-  async function save() {
-    if (draft) {
-      try {
-        await upsertJob(draft);
-        setJob(draft);
-        setEditing(false);
-      } catch (err: any) {
-        toast.error("Failed to save job changes: " + (err.message || err));
-      }
-    }
+  function startEdit() {
+    if (!job) return;
+    setDraft({ ...job });
+    setEditing(true);
   }
 
+  function cancelEdit() {
+    setDraft(null);
+    setEditing(false);
+  }
 
+  async function save() {
+    if (!draft) return;
+    try {
+      await upsertJob(draft);
+      setJob(draft);
+      setEditing(false);
+      toast.success("Job details updated.");
+    } catch (err: unknown) {
+      toast.error(`Failed to save job changes: ${getErrorMessage(err, "Unknown error")}`);
+    }
+  }
 
   const handleToggleChannel = async (channelName: string, currentStatus: boolean) => {
     try {
       const newStatus = !currentStatus;
-      const res = await api.post<any>(`/jobs/${jobId}/publish`, {
+      const res = await api.post<unknown>(`/jobs/${jobId}/publish`, {
         channel_name: channelName,
-        is_active: newStatus
+        is_active: newStatus,
       });
-      if (res.success && res.data) {
-        setPublishChannels(prev => {
-          const updated = prev.map(c => c.channel_name === channelName ? res.data : c);
-          // check if at least one channel is active in the updated array
-          const anyActive = updated.some(c => c.is_active);
-          if (job) {
-            setJob({ ...job, status: (anyActive ? "published" : "draft") as JobStatus });
-          }
+      const body = res as { success?: boolean; data?: PublishChannelRecord };
+      if (body?.success && body.data) {
+        const updatedRecord = body.data;
+        setPublishChannels((prev) => {
+          const exists = prev.some((c) => c.channel_name === channelName);
+          const updated = exists
+            ? prev.map((c) => (c.channel_name === channelName ? updatedRecord : c))
+            : [...prev, updatedRecord];
+          const anyActive = updated.some((c) => c.is_active);
+          setJob((prevJob) =>
+            prevJob ? { ...prevJob, status: (anyActive ? "active" : "draft") as JobStatus } : prevJob,
+          );
           return updated;
         });
         toast.success(`${channelName.replace("_", " ").toUpperCase()} ${newStatus ? "published" : "unpublished"} successfully!`);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update channel status.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Failed to update channel status."));
     }
   };
 
@@ -247,13 +363,12 @@ export function JobDetailPage() {
     try {
       let applyUrl = "";
       try {
-        const res = await api.get<any>(`/jobs/${jobId}/sourcing-link`);
-        const serverUrl = res.data?.url || (res as any)?.url;
+        const res = await api.get<{ data?: { url?: string }; url?: string }>(`/jobs/${jobId}/sourcing-link`);
+        const serverUrl = res.data?.url || res?.url;
         if (serverUrl) {
           applyUrl = sanitizePublicUrl(serverUrl);
         }
       } catch {
-        // Fallback to direct application URL
         applyUrl = getJobApplicationUrl(jobId);
       }
       if (!applyUrl) {
@@ -263,8 +378,8 @@ export function JobDetailPage() {
         await navigator.clipboard.writeText(applyUrl);
       }
       toast.success("Job application link copied to clipboard!");
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to copy sourcing link.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Failed to copy sourcing link."));
     } finally {
       setIsCopyingLink(false);
     }
@@ -273,99 +388,98 @@ export function JobDetailPage() {
   const handleExportApplicants = async () => {
     setExporting(true);
     try {
-      const token = getTokens()?.accessToken || "";
-      const url = `${BASE_URL}/jobs/${jobId}/applicants/export?format=${exportFormat}&filter=${exportFilter}`;
-      
-      const response = await fetch(url, {
-        headers: {
-          "Authorization": `Bearer ${token}`
-        }
+      const res = await apiInstance.get(`/jobs/${jobId}/applicants/export`, {
+        params: { format: exportFormat, filter: exportFilter },
+        responseType: "blob",
       });
-      
-      if (!response.ok) throw new Error("Export failed.");
-      
-      const blob = await response.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      
-      const ext = exportFormat === "excel" ? "xlsx" : exportFormat;
-      link.setAttribute("download", `job_${jobId}_applicants_${exportFilter}.${ext}`);
-      
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(downloadUrl);
-      
+
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
+      if (typeof window !== "undefined" && typeof document !== "undefined") {
+        const downloadUrl = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        const ext = exportFormat === "excel" ? "xlsx" : exportFormat;
+        link.setAttribute("download", `job_${jobId}_applicants_${exportFilter}.${ext}`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(downloadUrl);
+      }
+
       toast.success("Applicants exported successfully!");
       setShowExportModal(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to export applicants.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Failed to export applicants."));
     } finally {
       setExporting(false);
     }
   };
 
-
-
   const handleCreateDuplicate = async () => {
     setDuplicating(true);
     try {
-      const res = await api.post<any>(`/jobs/${jobId}/duplicate`, {
-        title: dupTitle,
-        location: dupLocation,
-        vacancies: dupVacancies,
-        min_salary: parseFloat(dupMinSalary) || 0,
-        max_salary: parseFloat(dupMaxSalary) || 0
-      });
-      if (res.success && res.data) {
+      const res = await api.post<{ success?: boolean; data?: { id?: string }; message?: string }>(
+        `/jobs/${jobId}/duplicate`,
+        {
+          title: dupTitle,
+          location: dupLocation,
+          vacancies: dupVacancies,
+          min_salary: parseFloat(dupMinSalary) || 0,
+          max_salary: parseFloat(dupMaxSalary) || 0,
+        },
+      );
+      if (res.success && res.data?.id) {
         toast.success("Job duplicated successfully!");
         setShowDuplicateModal(false);
         navigate({ to: `/dashboard/recruitment/jobs/${res.data.id}` });
       } else {
         throw new Error(res.message || "Duplication failed.");
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to duplicate job.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Failed to duplicate job."));
     } finally {
       setDuplicating(false);
     }
   };
 
-
-
   const handleConfirmCloseJob = async () => {
     setClosing(true);
     try {
-      const res = await api.post<any>(`/jobs/${jobId}/close`);
+      const res = await api.post<{ success?: boolean; message?: string }>(`/jobs/${jobId}/close`);
       if (res.success) {
-        setJob(prev => prev ? { ...prev, status: "closed" as JobStatus } : null);
+        setJob((prev) => (prev ? { ...prev, status: "closed" as JobStatus } : null));
         toast.success("Job closed successfully!");
         setShowCloseDialog(false);
       } else {
         throw new Error(res.message || "Failed to close job.");
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to close job.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Failed to close job."));
     } finally {
       setClosing(false);
     }
   };
 
+  const isJobActive = ["published", "active"].includes((job.status ?? "").toLowerCase());
+
   const togglePause = async () => {
     if (!job) return;
-    const isPublished = job.status.toLowerCase() === "published";
     try {
-      if (isPublished) {
-        const res = await api.post<any>(`/jobs/${jobId}/draft`);
-        if (res.success && res.data) {
-          setJob(res.data);
+      if (isJobActive) {
+        const res = await api.post<{ success?: boolean }>(`/jobs/${jobId}/draft`);
+        if (res.success) {
+          try {
+            const refreshed = await getJob(jobId);
+            setJob(refreshed);
+          } catch {
+            setJob((prev) => (prev ? { ...prev, status: "draft" as JobStatus } : prev));
+          }
           toast.success("Job paused and set to Draft.");
         }
       } else {
-        const res = await api.post<any>(`/jobs/${jobId}/publish`, {
+        const res = await api.post<{ success?: boolean }>(`/jobs/${jobId}/publish`, {
           channel_name: "career_site",
-          is_active: true
+          is_active: true,
         });
         if (res.success) {
           const data = await getJob(jobId);
@@ -373,34 +487,43 @@ export function JobDetailPage() {
           toast.success("Job published on Career Site.");
         }
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update job status.");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Failed to update job status."));
     }
   };
 
   const remove = async () => {
     if (!job) return;
-    if (confirm("Delete this job? This cannot be undone.")) {
+    if (typeof window === "undefined" || window.confirm("Delete this job? This cannot be undone.")) {
       try {
-        const res = await api.delete<any>(`/jobs/${jobId}`);
+        const res = await api.delete<{ success?: boolean; message?: string }>(`/jobs/${jobId}`);
         if (res.success) {
           toast.success("Job deleted successfully!");
           navigate({ to: "/dashboard/recruitment/jobs" });
         } else {
           throw new Error(res.message || "Delete failed.");
         }
-      } catch (err: any) {
-        toast.error(err.message || "Failed to delete job.");
+      } catch (err: unknown) {
+        toast.error(getErrorMessage(err, "Failed to delete job."));
       }
     }
   };
 
-
   // Copy helper
   function copyToClipboard(txt: string, label: string) {
-    navigator.clipboard.writeText(txt);
-    setCopiedLink(label);
-    setTimeout(() => setCopiedLink(null), 2000);
+    if (typeof navigator === "undefined" || !navigator.clipboard) {
+      toast.error("Clipboard unavailable in this environment.");
+      return;
+    }
+    void navigator.clipboard.writeText(txt).then(
+      () => {
+        setCopiedLink(label);
+        setTimeout(() => setCopiedLink(null), 2000);
+      },
+      () => {
+        toast.error("Failed to copy link.");
+      },
+    );
   }
 
   // KPI calculations derived strictly from Redux/backend records (no hardcoded placeholders)
@@ -408,43 +531,12 @@ export function JobDetailPage() {
     (job as unknown as Record<string, unknown> | null)?.views ??
     (job as unknown as Record<string, unknown> | null)?.total_views;
   const totalViews = typeof rawViews === "number" ? rawViews : null;
-  const shortlistedCount = applicants.filter(c => ["assessment", "interview", "technical", "hr"].includes(c.stage)).length;
-  const interviewedCount = applicants.filter(c => ["interview", "technical"].includes(c.stage)).length;
+  const shortlistedCount = applicants.filter((c) => ["assessment", "interview", "technical", "hr"].includes(c.stage)).length;
+  const interviewedCount = applicants.filter((c) => ["interview", "technical"].includes(c.stage)).length;
   const offersSent = offers.filter((o) => o.jobId === jobId).length;
-  const hiredCount = applicants.filter(c => c.stage === "hired").length;
-  const rejectedCount = applicants.filter(c => c.stage === "rejected").length;
+  const hiredCount = applicants.filter((c) => c.stage === "hired").length;
   const conversionRate = applicants.length ? ((hiredCount / applicants.length) * 100).toFixed(0) : "0";
-
-  // Last 7 days real application flow calculation from applicant appliedAt dates
-  const dailyFlowData = useMemo(() => {
-    const days: { dateStr: string; name: string; apps: number }[] = [];
-    const now = new Date();
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split("T")[0];
-      const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
-      days.push({ dateStr, name: dayName, apps: 0 });
-    }
-
-    applicants.forEach((c) => {
-      const dateVal = c.appliedAt;
-      if (!dateVal) return;
-      try {
-        const itemDate = new Date(dateVal).toISOString().split("T")[0];
-        const target = days.find((d) => d.dateStr === itemDate);
-        if (target) {
-          target.apps += 1;
-        }
-      } catch {
-        // ignore parse error
-      }
-    });
-
-    return days;
-  }, [applicants]);
-
-  const hasFlowActivity = useMemo(() => dailyFlowData.some((d) => d.apps > 0), [dailyFlowData]);
+  const jobStatusLower = (job.status ?? "draft").toLowerCase();
 
   return (
     <>
@@ -504,10 +596,10 @@ export function JobDetailPage() {
                 <Button variant="outline" size="sm" onClick={startEdit}><Pencil className="mr-1.5 h-4 w-4" />Edit</Button>
                 <Button variant="outline" size="sm" onClick={() => setShowDuplicateModal(true)}><Copy className="mr-1.5 h-4 w-4" />Duplicate</Button>
                 <Button variant="outline" size="sm" onClick={togglePause}>
-                  {job.status.toLowerCase() === "published" ? <Pause className="mr-1.5 h-4 w-4" /> : <Play className="mr-1.5 h-4 w-4" />}
-                  {job.status.toLowerCase() === "published" ? "Pause" : "Activate"}
+                  {isJobActive ? <Pause className="mr-1.5 h-4 w-4" /> : <Play className="mr-1.5 h-4 w-4" />}
+                  {isJobActive ? "Pause" : "Activate"}
                 </Button>
-                {job.status.toLowerCase() !== "closed" && userRole.toLowerCase() !== "recruiter" && userRole.toLowerCase() !== "employee" && (
+                {jobStatusLower !== "closed" && userRole.toLowerCase() !== "recruiter" && userRole.toLowerCase() !== "employee" && (
                   <Button variant="outline" size="sm" onClick={() => setShowCloseDialog(true)}><Archive className="mr-1.5 h-4 w-4" />Close Job</Button>
                 )}
                 {["admin", "hr_admin", "hr", "tenant_admin", "org_admin"].includes(userRole.toLowerCase()) && (
@@ -653,7 +745,7 @@ export function JobDetailPage() {
                           <th className="p-3 w-8">
                             <input
                               type="checkbox"
-                              checked={selectedCandidates.length === filteredApplicants.length}
+                              checked={filteredApplicants.length > 0 && selectedCandidates.length === filteredApplicants.length}
                               onChange={(e) => {
                                 if (e.target.checked) setSelectedCandidates(filteredApplicants.map(c => c.id));
                                 else setSelectedCandidates([]);
@@ -797,13 +889,10 @@ export function JobDetailPage() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(chanUrl);
-                                    toast.success("Link copied!");
-                                  }}
+                                  onClick={() => copyToClipboard(chanUrl, chanDef.key)}
                                   className="h-7 px-2 text-[10px]"
                                 >
-                                  <Copy className="h-3 w-3 mr-1" /> Copy
+                                  <Copy className="h-3 w-3 mr-1" /> {copiedLink === chanDef.key ? "Copied!" : "Copy"}
                                 </Button>
                               </>
                             )}
@@ -924,32 +1013,35 @@ export function JobDetailPage() {
 
                 <div className="rounded-xl border border-border bg-card/60 p-4">
                   <span className="text-xs font-semibold block mb-4">Sourcing Channels Breakdown</span>
-                  <div className="h-60">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={[
-                            { name: "LinkedIn", value: 45 },
-                            { name: "Indeed", value: 30 },
-                            { name: "Glassdoor", value: 15 },
-                            { name: "Direct Referral", value: 10 },
-                          ]}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={60}
-                          outerRadius={80}
-                          paddingAngle={5}
-                          dataKey="value"
-                        >
-                          {CHART_COLORS.map((color, index) => (
-                            <Cell key={`cell-${index}`} fill={color} />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                        <Legend verticalAlign="bottom" height={36} iconSize={10} fontSize={10} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
+                  {sourcingBreakdownData.length > 0 ? (
+                    <div className="h-60">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={sourcingBreakdownData}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={60}
+                            outerRadius={80}
+                            paddingAngle={5}
+                            dataKey="value"
+                          >
+                            {sourcingBreakdownData.map((entry, index) => (
+                              <Cell key={`cell-${entry.name}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                          <Legend verticalAlign="bottom" height={36} iconSize={10} fontSize={10} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <div className="h-60 flex flex-col items-center justify-center text-center p-4 border border-dashed border-border rounded-lg bg-card/30">
+                      <Users className="h-8 w-8 text-muted-foreground/40 mb-2" />
+                      <p className="text-xs font-semibold text-foreground">No sourcing data recorded</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">Applicant source breakdown will appear once applications are received.</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1091,10 +1183,7 @@ export function JobDetailPage() {
                                 size="icon" 
                                 variant="ghost" 
                                 className="h-6 w-6 text-muted-foreground" 
-                                onClick={() => {
-                                  navigator.clipboard.writeText(sanitizePublicUrl(chanObj.url));
-                                  toast.success("Link copied!");
-                                }}
+                                onClick={() => copyToClipboard(sanitizePublicUrl(chanObj.url || ""), `modal-${chanName}`)}
                               >
                                 <Copy className="h-3 w-3" />
                               </Button>
@@ -1104,7 +1193,7 @@ export function JobDetailPage() {
                                 className="h-6 text-[10px] px-2"
                                 asChild
                               >
-                                <a href={sanitizePublicUrl(chanObj.url)} target="_blank" rel="noreferrer">Visit</a>
+                                <a href={sanitizePublicUrl(chanObj.url || "")} target="_blank" rel="noreferrer">Visit</a>
                               </Button>
                             </div>
                           </div>
@@ -1146,7 +1235,7 @@ export function JobDetailPage() {
           <div className="space-y-4 py-3">
             <div className="space-y-2">
               <Label className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Format</Label>
-              <Select value={exportFormat} onValueChange={(val: any) => setExportFormat(val)}>
+              <Select value={exportFormat} onValueChange={(val) => setExportFormat(val as "csv" | "excel" | "pdf")}>
                 <SelectTrigger className="w-full bg-background/50">
                   <SelectValue placeholder="Select format" />
                 </SelectTrigger>
@@ -1160,7 +1249,7 @@ export function JobDetailPage() {
 
             <div className="space-y-2">
               <Label className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Pipeline Stage Filter</Label>
-              <Select value={exportFilter} onValueChange={(val: any) => setExportFilter(val)}>
+              <Select value={exportFilter} onValueChange={setExportFilter}>
                 <SelectTrigger className="w-full bg-background/50">
                   <SelectValue placeholder="Select stage" />
                 </SelectTrigger>
@@ -1258,7 +1347,7 @@ export function JobDetailPage() {
   );
 }
 
-function Section({ title, children, icon: Icon }: { title: string; children: React.ReactNode; icon: any }) {
+function Section({ title, children, icon: Icon }: { title: string; children: React.ReactNode; icon: LucideIcon }) {
   return (
     <div className="rounded-2xl border border-border bg-card/60 p-5 backdrop-blur-xl">
       <h3 className="mb-3 font-display text-sm font-semibold flex items-center gap-2">
@@ -1266,20 +1355,6 @@ function Section({ title, children, icon: Icon }: { title: string; children: Rea
       </h3>
       {children}
     </div>
-  );
-}
-
-function Bullets({ items }: { items: string[] }) {
-  if (!items.length) return <p className="text-xs text-muted-foreground">—</p>;
-  return (
-    <ul className="space-y-1.5 text-xs text-muted-foreground">
-      {items.map((it, i) => (
-        <li key={i} className="flex gap-2">
-          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-primary" />
-          <span>{it}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 

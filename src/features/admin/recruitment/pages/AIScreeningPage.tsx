@@ -175,11 +175,12 @@ export function AIScreeningPage() {
     loadScreening(selectedJobId);
   }, [selectedJobId, clearScreeningState, loadScreening]);
 
+  const screeningRunStatus = screeningRun?.status?.toUpperCase();
+
   // Polling lifecycle: self-scheduling timeout (3s -> 10s back-off), stop after 10 min, stop on COMPLETED/FAILED/unmount/3 errors
   useEffect(() => {
-    if (!selectedJobId || !screeningRun) return;
-    const status = screeningRun.status?.toUpperCase();
-    const shouldPoll = status === "PENDING" || status === "RUNNING";
+    if (!selectedJobId || !screeningRunStatus) return;
+    const shouldPoll = screeningRunStatus === "PENDING" || screeningRunStatus === "RUNNING";
     if (!shouldPoll) return;
 
     let delay = 3000;
@@ -227,7 +228,7 @@ export function AIScreeningPage() {
       isMounted = false;
       if (timerId) clearTimeout(timerId);
     };
-  }, [selectedJobId, screeningRun?.status, fetchScreeningResults]);
+  }, [selectedJobId, screeningRunStatus, fetchScreeningResults]);
 
   // Merge job candidates with backend AI screening results
   // Match candidate ONLY by application_id (fallback candidate_id). NEVER by name!

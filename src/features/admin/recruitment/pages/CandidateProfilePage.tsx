@@ -83,14 +83,18 @@ export function CandidateProfilePage() {
   const [offerJoiningDate, setOfferJoiningDate] = useState("");
   const [releasingOffer, setReleasingOffer] = useState(false);
 
+  useEffect(() => {
+    if (!candidate) return;
+    setEmailSubject((prev) => prev || `OFC360 Job Application Update - ${candidate.appliedPosition}`);
+    setEmailBody(
+      (prev) =>
+        prev ||
+        `Dear ${candidate.name},\n\nThank you for taking the time to apply for the ${candidate.appliedPosition} role at OFC360.\n\nWe have reviewed your application and would love to move you forward to the next stage of our recruitment process.\n\nBest regards,\nRecruitment Team\nOFC360`,
+    );
+  }, [candidate]);
+
   if (!candidate) {
     return <div className="p-8 text-sm text-muted-foreground">Candidate not found. <Link to="/dashboard/recruitment/candidates" className="underline">Back to list</Link></div>;
-  }
-
-  // Initialize form default values once candidate is loaded
-  if (candidate && !emailSubject) {
-    setEmailSubject(`OFC360 Job Application Update - ${candidate.appliedPosition}`);
-    setEmailBody(`Dear ${candidate.name},\n\nThank you for taking the time to apply for the ${candidate.appliedPosition} role at OFC360.\n\nWe have reviewed your application and would love to move you forward to the next stage of our recruitment process.\n\nBest regards,\nRecruitment Team\nOFC360`);
   }
 
   function move(s: Stage) {
