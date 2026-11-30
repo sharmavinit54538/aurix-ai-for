@@ -150,6 +150,12 @@ describe("Role-Based Dashboard Routing", () => {
   });
 
   describe("checkRouteAccess route protection", () => {
+    it("keeps IT operations separate from HR's IT administrator directory", () => {
+      expect(checkRouteAccess("/dashboard/admin", "it_admin").allowed).toBe(true);
+      expect(checkRouteAccess("/dashboard/it-admin", "it_admin").allowed).toBe(false);
+      expect(checkRouteAccess("/dashboard/it-admin", "manager").allowed).toBe(false);
+      expect(checkRouteAccess("/dashboard/it-admin", "hr_admin").allowed).toBe(true);
+    });
     it("allows recruiter to access recruitment dashboard", () => {
       const res = checkRouteAccess("/dashboard/recruitment", "recruiter");
       expect(res.allowed).toBe(true);

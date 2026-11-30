@@ -27,6 +27,29 @@ function installEmptyDesigsAndShifts() {
 }
 
 describe("Add Employee Department * options", () => {
+  it("accepts a typed designation without a dropdown", () => {
+    const onDraftChange = vi.fn();
+    render(
+      <EmployeeFormDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        draft={createEmptyEmployee()}
+        onDraftChange={onDraftChange}
+        submitting={false}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const designationInput = screen.getByRole("textbox", { name: "Designation *" });
+    expect(screen.queryByText("Employee Code")).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Auto-generated if left blank")).not.toBeInTheDocument();
+    expect(designationInput).toHaveAttribute("placeholder", "Enter designation");
+    fireEvent.change(designationInput, { target: { value: "Cloud Architect" } });
+    expect(onDraftChange).toHaveBeenCalledWith(
+      expect.objectContaining({ designation: "Cloud Architect" }),
+    );
+  });
+
   it("normalizes department_name and departments array in departmentsApi.getDepartments", async () => {
     let seenLimit: string | null = null;
     server.use(

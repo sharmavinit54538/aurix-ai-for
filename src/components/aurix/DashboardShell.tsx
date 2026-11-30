@@ -451,11 +451,11 @@ const IT_ADMIN_NAV_SECTIONS: SidebarNavSection[] = [
   {
     title: "IT ADMINISTRATION",
     items: [
-      { to: "/dashboard", label: "System Overview", icon: LayoutDashboard, exact: true },
-      { to: "/dashboard/admin", label: "System Controls", icon: ShieldCheck },
-      { to: "/dashboard/assets", label: "Assets", icon: Package },
+      { to: "/dashboard/admin", label: "IT Overview", icon: LayoutDashboard, exact: true },
+      { to: "/dashboard/assets", label: "Asset Management", icon: Package },
+      { to: "/dashboard/helpdesk", label: "IT Helpdesk", icon: ShieldCheck },
       HELP_NAV_ITEM,
-      { to: "/dashboard/settings", label: "Settings", icon: Settings },
+      { to: "/dashboard/settings/profile", label: "My Settings", icon: Settings },
     ],
   },
 ];

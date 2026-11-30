@@ -251,16 +251,6 @@ export function EmployeeFormDialog({
     return Array.from(list);
   }, [managers, draft?.reportingManagerName]);
 
-  // Build designations list with fallback
-  const designationList = useMemo(() => {
-    const list = new Set<string>();
-    designations.forEach((d) => list.add(d.name));
-    if (draft?.designation && !list.has(draft.designation)) {
-      list.add(draft.designation);
-    }
-    return Array.from(list);
-  }, [designations, draft?.designation]);
-
   // Build shifts list with fallback
   const shiftList = useMemo(() => {
     const list = new Set<string>();
@@ -306,11 +296,6 @@ export function EmployeeFormDialog({
       reportingManagerName: val === "none" ? "" : val,
       reportingManagerId: selectedManager?.id,
     });
-  };
-
-  // Handle designation change - could fetch department if needed
-  const handleDesignationChange = (val: string) => {
-    onDraftChange({ ...draft, designation: val });
   };
 
   // Handle department change
@@ -509,32 +494,12 @@ export function EmployeeFormDialog({
                   Organization, Job & Classification
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Employee code, department, designation, reporting manager, shift, and work mode
+                  Department, designation, reporting manager, shift, and work mode
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FormField label="Employee Code" htmlFor="emp-code">
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="emp-code"
-                    placeholder="Auto-generated if left blank"
-                    value={draft.employeeId || ""}
-                    onChange={(e) =>
-                      onDraftChange({ ...draft, employeeId: e.target.value })
-                    }
-                    className="font-mono"
-                    disabled={isEdit}
-                  />
-                  {loadingOptions && (
-                    <Button type="button" variant="outline" size="icon" disabled aria-label="Loading options">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    </Button>
-                  )}
-                </div>
-              </FormField>
-
               <FormField label="Department *" htmlFor="emp-department">
                 {customDepartmentMode ? (
                   <div className="flex items-center gap-2">
@@ -580,23 +545,12 @@ export function EmployeeFormDialog({
               </FormField>
 
               <FormField label="Designation *" htmlFor="emp-designation">
-                <Select
+                <Input
+                  id="emp-designation"
                   value={draft.designation || ""}
-                  onValueChange={handleDesignationChange}
-                  disabled={loadingOptions}
-                >
-                  <SelectTrigger id="emp-designation">
-                    <SelectValue placeholder={loadingOptions ? "Loading..." : "Select designation"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {designationList.map((desig) => (
-                      <SelectItem key={desig} value={desig}>
-                        {desig}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {loadingOptions && <p className="text-xs text-muted-foreground">Loading designations...</p>}
+                  onChange={(event) => onDraftChange({ ...draft, designation: event.target.value })}
+                  placeholder="Enter designation"
+                />
               </FormField>
 
               <FormField label="Reporting Manager" htmlFor="emp-manager">

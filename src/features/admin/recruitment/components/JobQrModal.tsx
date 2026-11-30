@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { getErrorMessage } from "@/api/utils";
 import { recruitmentApi } from "@/services/recruitmentApi";
+import QRCode from "qrcode";
+import { getJobApplicationUrl, getPublicAppUrl, sanitizePublicUrl } from "@/lib/publicUrl";
 
 interface JobQrModalProps {
   open: boolean;
@@ -30,11 +32,28 @@ interface JobQrModalProps {
 }
 
 function buildPublicApplyUrl(rawUrl?: string | null, ukey?: string | null): string {
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  if (rawUrl && /^https?:\/\//i.test(rawUrl)) return rawUrl;
+  const origin = getPublicAppUrl();
+  if (rawUrl && /^https?:\/\//i.test(rawUrl)) return sanitizePublicUrl(rawUrl);
   if (rawUrl && rawUrl.startsWith("/")) return `${origin}${rawUrl}`;
-  if (ukey) return `${origin}/jobs/apply/${ukey}`;
+  if (ukey) return getJobApplicationUrl(ukey);
   return "";
+}
+
+function payloadField(payload: Record<string, unknown>, ...keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = payload[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return undefined;
+}
+
+function asPayload(value: unknown, stringKey = "qr_code"): Record<string, unknown> {
+  if (typeof value === "string") return { [stringKey]: value };
+  if (!value || typeof value !== "object") return {};
+  const payload = value as Record<string, unknown>;
+  return payload.data && typeof payload.data === "object"
+    ? { ...payload, ...(payload.data as Record<string, unknown>) }
+    : payload;
 }
 
 export function JobQrModal({
@@ -83,35 +102,29 @@ export function JobQrModal({
         recruitmentApi.getSourcingLink(jobId),
       ]);
 
-      if (qrRes.status === "rejected") {
-        throw qrRes.reason;
-      }
-
-      const qrPayload = (qrRes.value || {}) as Record<string, unknown>;
+      const qrPayload = qrRes.status === "fulfilled" ? asPayload(qrRes.value) : {};
       const linkPayload =
         linkRes.status === "fulfilled"
-          ? ((linkRes.value || {}) as Record<string, unknown>)
+          ? asPayload(linkRes.value, "url")
           : {};
 
       const resolvedUrl = buildPublicApplyUrl(
-        (linkPayload.sourcing_link ??
-          linkPayload.apply_url ??
-          linkPayload.url ??
-          qrPayload.apply_url ??
-          qrPayload.url) as string | undefined,
-        (linkPayload.unique_key ?? linkPayload.ukey ?? qrPayload.ukey) as string | undefined,
+        payloadField(linkPayload, "sourcing_link", "apply_url", "url", "link") ??
+          payloadField(qrPayload, "apply_url", "url", "link"),
+        payloadField(linkPayload, "unique_key", "ukey") ??
+          payloadField(qrPayload, "unique_key", "ukey"),
       );
-      setApplyUrl(resolvedUrl || `${window.location.origin}/jobs/apply/${jobId}`);
+      const publicUrl = resolvedUrl || getJobApplicationUrl(jobId);
+      setApplyUrl(publicUrl);
 
       if (typeof qrPayload.objectUrl === "string" && qrPayload.objectUrl) {
         objectUrlRef.current = qrPayload.objectUrl;
         setQrImageUrl(qrPayload.objectUrl);
-      } else if (typeof qrPayload.qr_data_url === "string" || typeof qrPayload.data_url === "string") {
-        setQrImageUrl(String(qrPayload.qr_data_url ?? qrPayload.data_url));
-      } else if (typeof qrPayload.qr_url === "string" || typeof qrPayload.image_url === "string") {
-        setQrImageUrl(String(qrPayload.qr_url ?? qrPayload.image_url));
-      } else if (typeof qrPayload.qr_base64 === "string" || typeof qrPayload.qr_code === "string") {
-        const rawCode = String(qrPayload.qr_base64 ?? qrPayload.qr_code);
+      } else if (payloadField(qrPayload, "qr_data_url", "data_url", "qr_code_url", "qr_url", "image_url")) {
+        const imageUrl = payloadField(qrPayload, "qr_data_url", "data_url", "qr_code_url", "qr_url", "image_url");
+        setQrImageUrl(imageUrl!);
+      } else if (payloadField(qrPayload, "qr_base64", "qr_code", "qr_image", "qr")) {
+        const rawCode = payloadField(qrPayload, "qr_base64", "qr_code", "qr_image", "qr")!;
         if (rawCode.trim().startsWith("<svg")) {
           setSvgMarkup(rawCode);
           const blob = new Blob([rawCode], { type: "image/svg+xml" });
@@ -130,7 +143,17 @@ export function JobQrModal({
         objectUrlRef.current = blobUrl;
         setQrImageUrl(blobUrl);
       } else {
-        throw new Error("Backend returned an unrecognized QR payload format.");
+        // The application link is enough to make a usable QR when the API
+        // returns a link only or an unfamiliar QR response shape.
+        if (qrRes.status === "rejected" && linkRes.status === "rejected") {
+          throw qrRes.reason;
+        }
+        const [png, svg] = await Promise.all([
+          QRCode.toDataURL(publicUrl, { width: 512, margin: 2 }),
+          QRCode.toString(publicUrl, { type: "svg", width: 512, margin: 2 }),
+        ]);
+        setQrImageUrl(png);
+        setSvgMarkup(svg);
       }
     } catch (err) {
       setError(getErrorMessage(err, "Failed to load job QR code from backend."));
@@ -247,7 +270,7 @@ export function JobQrModal({
                 Job QR Code
               </DialogTitle>
               <DialogDescription className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 leading-normal truncate block">
-                Share or print this backend-generated QR code for instant application.
+                Share or print this job application QR code.
               </DialogDescription>
             </div>
           </div>
