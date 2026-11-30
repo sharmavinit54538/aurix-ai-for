@@ -76,6 +76,7 @@ export default function RostersPage() {
   const currentRole = useCurrentRole();
   const isEmployee =
     currentRole === "employee" ||
+    currentRole === "manager" ||
     viewParam === "my" ||
     pathname.startsWith("/dashboard/employee");
 

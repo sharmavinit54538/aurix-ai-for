@@ -1,3 +1,5 @@
+import { normalizeRole } from "@/lib/roles";
+
 export type EmployeePunchStatus =
   | "not-checked-in"
   | "checked-in"
@@ -23,7 +25,8 @@ export interface ComputedAttendanceMetrics {
 }
 
 export function isEmployeeAttendanceRole(role?: string | null): boolean {
-  return (role || "").trim().toLowerCase() === "employee";
+  const normalized = normalizeRole(role);
+  return normalized === "employee" || normalized === "manager";
 }
 
 export function resolveCheckInStatus(state: {

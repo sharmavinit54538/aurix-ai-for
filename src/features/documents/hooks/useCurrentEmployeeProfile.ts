@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAurix } from "@/lib/aurix-store";
 import { apiInstance } from "@/api";
+import { normalizeRole } from "@/lib/roles";
 import { profileApi } from "@/services/profileApi";
 
 export interface CurrentEmployeeProfile {
@@ -27,7 +28,8 @@ type UserProfileWithEmployeeId = {
 export function useCurrentEmployeeProfile() {
   const ws = useAurix();
   const user = ws.user;
-  const isEmployeeRole = user?.role === "employee";
+  const normalizedRole = normalizeRole(user?.role);
+  const isEmployeeRole = normalizedRole === "employee" || normalizedRole === "manager";
 
   const query = useQuery({
     queryKey: ["current-employee-profile", user?.id, user?.email],

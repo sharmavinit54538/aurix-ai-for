@@ -2,6 +2,8 @@ import React from "react";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useCurrentRole } from "@/lib/use-current-role";
+import { getManagerBackTarget } from "@/features/portal/manager/managerDashboardLinks";
 import { cn } from "@/lib/utils";
 
 /**
@@ -104,6 +106,7 @@ export const BackButton: React.FC<BackButtonProps> = ({
   const router = useRouter();
   const navigate = useNavigate();
   const location = useLocation();
+  const currentRole = useCurrentRole();
   const pathname = location?.pathname ?? "";
   const search = (location?.search ?? {}) as any;
 
@@ -128,8 +131,15 @@ export const BackButton: React.FC<BackButtonProps> = ({
 
   const isSettingsSection = isSettingsSubroute || (normalizedPath === "/dashboard/settings" && hasSectionParam);
 
+  const managerBackTarget =
+    currentRole === "manager"
+      ? getManagerBackTarget(normalizedPath, hasSectionParam)
+      : null;
+
   const effectiveLabel =
-    label === "Back" && isSettingsSection ? "Back to Settings" : label;
+    label === "Back"
+      ? managerBackTarget?.label ?? (isSettingsSection ? "Back to Settings" : label)
+      : label;
 
   const canGoBackInApp = (): boolean => {
     if (typeof window === "undefined") return false;
@@ -159,6 +169,14 @@ export const BackButton: React.FC<BackButtonProps> = ({
     }
 
     try {
+      if (managerBackTarget) {
+        navigate({
+          to: managerBackTarget.to as any,
+          ...(isSettingsSection ? { search: {} as any } : {}),
+        });
+        return;
+      }
+
       // Special handling for Settings sections and sub-routes:
       // If we are in a Settings section (?section=...) or sub-route (/dashboard/settings/*),
       // clicking Back must always return to the Settings overview hub (/dashboard/settings),
@@ -174,20 +192,29 @@ export const BackButton: React.FC<BackButtonProps> = ({
         return;
       }
 
+      const roleFallback =
+        currentRole === "manager" && pathname.startsWith("/dashboard")
+          ? "/dashboard/manager"
+          : getSensibleFallback(pathname);
+
       if (canGoBackInApp()) {
         router.history.back();
       } else {
-        const targetFallback = fallbackTo || getSensibleFallback(pathname);
+        const targetFallback = fallbackTo || roleFallback;
         navigate({ to: targetFallback as any });
       }
     } catch (error) {
       console.error("BackButton navigation error:", error);
+      const roleFallback =
+        currentRole === "manager" && pathname.startsWith("/dashboard")
+          ? "/dashboard/manager"
+          : getSensibleFallback(pathname);
       try {
-        const targetFallback = fallbackTo || getSensibleFallback(pathname);
+        const targetFallback = fallbackTo || roleFallback;
         navigate({ to: targetFallback as any });
       } catch {
         if (typeof window !== "undefined") {
-          window.location.href = fallbackTo || getSensibleFallback(pathname);
+          window.location.href = fallbackTo || roleFallback;
         }
       }
     }

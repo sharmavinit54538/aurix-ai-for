@@ -287,18 +287,14 @@ const EMPLOYEE_NAV_SECTIONS: SidebarNavSection[] = [
 
 const MANAGER_NAV_SECTIONS: SidebarNavSection[] = [
   {
-    items: [
-      { to: "/dashboard/manager", label: "Manager Dashboard", icon: LayoutDashboard, exact: true },
-      ...managerDashboardLinkGroups.flatMap((group) =>
-        group.links.map((link) => ({
-          to: link.to,
-          label: link.label,
-          icon: link.icon ?? group.icon,
-          exact: true,
-          roles: ["manager"],
-        })),
-      ),
-    ],
+    items: MANAGER_CATEGORIES.map((category) => ({
+      to: category.to,
+      label: category.label,
+      icon: category.icon,
+      exact: category.exact,
+      matchPrefixes: category.matchPrefixes,
+      roles: ["manager"],
+    })),
   },
 ];
 

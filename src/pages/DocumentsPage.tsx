@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from "react";
 import { useAurix } from "@/lib/aurix-store";
+import { normalizeRole } from "@/lib/roles";
 import { canDo } from "@/features/documents/lib/permissions";
 import { useCurrentEmployeeProfile } from "@/features/documents/hooks/useCurrentEmployeeProfile";
 import { useDocumentCategories } from "@/features/documents/hooks/useDocumentCategories";
@@ -254,8 +255,8 @@ export function DocumentsPage() {
         canUpload={canUpload}
       />
 
-      {/* 4. ACTIVITY & AUDIT LOGS */}
-      <ActivityLog />
+      {/* 4. ACTIVITY & AUDIT LOGS (hidden in personal manager scope) */}
+      {normalizeRole(userRole) !== "manager" && <ActivityLog />}
 
       {/* 5. UPLOAD DOCUMENT DIALOG */}
       <UploadDocumentDialog

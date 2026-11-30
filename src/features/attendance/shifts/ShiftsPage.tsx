@@ -34,7 +34,7 @@ import { WEEK_DAYS } from "@/lib/datetime";
 export function ShiftsPage() {
   const router = useRouterState();
   const currentRole = useCurrentRole();
-  const isEmployee = currentRole === "employee";
+  const isEmployee = currentRole === "employee" || currentRole === "manager";
   const canWrite = hasPermission(currentRole, "attendance:manage") || hasPermission(currentRole, "hr:manage") || hasPermission(currentRole, "workforce:manage");
 
   // For non-employee roles, show admin page. Employees see their own view.
