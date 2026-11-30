@@ -41,7 +41,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useAurix } from "@/lib/aurix-store";
 import { api } from "@/api";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
@@ -139,7 +138,7 @@ const QUICK_ACTIONS = [
   { label: "Add Team Member", icon: UserPlus, link: "/dashboard/manager/team" },
 ];
 
-function ManagerHeader({ greeting, userName, companyName }: { greeting: string; userName: string; companyName: string }) {
+function ManagerHeader() {
   return (
     <motion.div
       initial={{ opacity: 0, y: -16 }}
@@ -147,39 +146,7 @@ function ManagerHeader({ greeting, userName, companyName }: { greeting: string; 
       transition={{ duration: 0.45, ease: "easeOut" }}
       className="rounded-2xl border border-border bg-card p-5 shadow-sm"
     >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-xl shadow-lg"
-            style={{ background: "var(--gradient-brand)" }}
-          >
-            <Users className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h1 className="font-display text-xl font-semibold tracking-tight">
-              {greeting}, {userName} 👋
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {companyName} · Manager Dashboard
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="hidden text-right sm:block">
-            <div className="text-sm font-semibold tabular-nums">
-              {new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
-            </div>
-          </div>
-          <Link to="/ai/chat-assistant" className="flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground px-3 py-2 text-xs font-semibold shadow transition-all hover:bg-primary/90">
-            <Bot className="h-3.5 w-3.5" /> AI Copilot
-          </Link>
-        </div>
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {QUICK_ACTIONS.map((a, i) => {
           const Icon = a.icon;
           return (
@@ -1170,13 +1137,6 @@ function ManagerNavigationCards() {
 }
 
 export function ManagerDashboard() {
-  const ws = useAurix();
-  const firstName = ws.user?.fullName?.split(" ")[0] ?? "Manager";
-  const companyName = ws.company?.name ?? "OFC360";
-  const hour = new Date().getHours();
-  const greeting =
-    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-
   const { data, isLoading, isFetching, error, refetch } = useManagerDashboard();
   const metrics = data && [
     ["Direct reports", data.direct_reports_count],
@@ -1188,7 +1148,7 @@ export function ManagerDashboard() {
 
   return (
     <div className="space-y-6">
-      <ManagerHeader greeting={greeting} userName={firstName} companyName={companyName} />
+      <ManagerHeader />
       {isLoading && <p role="status">Loading team overview?</p>}
       {error && <div role="alert" className="rounded-xl border p-4">
         <p>Could not load the team overview. {error.message}</p>
