@@ -72,7 +72,7 @@ export function LeaveManagementPage() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [activeTab, setActiveTab] = useState<string>("requests");
-  const [selectedEmployee, setSelectedEmployee] = useState<string | null>(null);
+  const [selectedEmployee, setSelectedEmployee] = useState<string | undefined>(undefined);
   const [calendarMonth, setCalendarMonth] = useState(new Date());
 
   const { data: teamMembers } = useTeamMembers({ limit: 500 });
@@ -268,7 +268,7 @@ export function LeaveManagementPage() {
                             <TableCell>{formatDateStr(req.end_date)}</TableCell>
                             <TableCell>{req.total_days}</TableCell>
                             <TableCell className="max-w-xs truncate">{req.reason}</TableCell>
-                            <TableCell className="text-muted-foreground">{formatDateStr(req.created_at || req.requestedAt)}</TableCell>
+                            <TableCell className="text-muted-foreground">{formatDateStr(req.created_at)}</TableCell>
                             <TableCell>
                               <Badge variant="outline" className={statusCfg.class}>{statusCfg.label}</Badge>
                             </TableCell>
@@ -363,9 +363,10 @@ export function LeaveManagementPage() {
                     today_button: "bg-primary/10 font-semibold",
                     outside_day: "text-muted-foreground/50",
                     week_number: "text-muted-foreground text-xs p-2",
+                    day_button: "h-full w-full rounded-none border-0 hover:bg-accent focus:bg-accent focus:ring-0",
                   }}
                 >
-                  {({ date, dateUtils }) => {
+                  {({ date, dateUtils }: { date: Date; dateUtils: { format: (date: Date, format: string) => string } }) => {
                     const events = leaveCalendar?.events.filter((e) =>
                       isSameDay(new Date(e.startDate), date) || isSameDay(new Date(e.endDate), date)
                     ) || [];

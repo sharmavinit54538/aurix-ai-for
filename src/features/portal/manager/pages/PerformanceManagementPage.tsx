@@ -19,7 +19,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/api";
+import { api, apiInstance } from "@/api";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -76,7 +76,7 @@ const REVIEW_STATUS_CONFIG = {
 };
 
 export function PerformanceManagementPage() {
-  const [activeTab, setActiveTab] = useState<"overview" | "goals" | "reviews" | "feedback" | "training">("overview");
+  const [activeTab, setActiveTab] = useState<string>("overview");
   const [searchQuery, setSearchQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [periodFilter, setPeriodFilter] = useState("");
@@ -102,7 +102,7 @@ export function PerformanceManagementPage() {
 
   const handleExport = useCallback(async () => {
     try {
-      const res = await api.get("/manager/performance/export", {
+      const res = await apiInstance.get("/manager/performance/export", {
         params: filters,
         responseType: "blob",
       });
@@ -549,7 +549,7 @@ export function PerformanceManagementPage() {
         <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Employee Performance Details</DialogTitle>
-            <DialogDescription>{detailView?.charAt(0).toUpperCase() + detailView?.slice(1)} for {employeePerformance?.employeeName}</DialogDescription>
+            <DialogDescription>{detailView ? detailView.charAt(0).toUpperCase() + detailView.slice(1) : ""} for {employeePerformance?.employeeName}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             {selectedEmployee && detailView && employeePerformance && (
