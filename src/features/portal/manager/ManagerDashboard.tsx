@@ -10,14 +10,12 @@ import {
   CheckCircle2,
   ChevronRight,
   Download,
-  FileText,
   MapPin,
   Package,
   Target,
   TrendingDown,
   TrendingUp,
   UserCheck,
-  UserPlus,
   Users,
   X,
   Zap,
@@ -130,12 +128,10 @@ function getGreeting() {
 }
 
 const QUICK_ACTIONS = [
-  { label: "Approve Leave", icon: FileText, link: "/dashboard/manager/leaves" },
-  { label: "Approve Attendance", icon: CheckCircle2, link: "/dashboard/manager/attendance" },
-  { label: "Performance Review", icon: Target, link: "/dashboard/manager/performance" },
-  { label: "Assign Asset", icon: Package, link: "/dashboard/assets" },
-  { label: "Schedule Interview", icon: CalendarDays, link: "/dashboard/recruitment/calendar" },
-  { label: "Add Team Member", icon: UserPlus, link: "/dashboard/manager/team" },
+  { label: "Approval Center", icon: CheckCircle2, link: "/dashboard/manager/approvals" },
+  { label: "Team Attendance", icon: CalendarDays, link: "/dashboard/manager/attendance" },
+  { label: "Team Tasks", icon: Target, link: "/dashboard/manager/tasks" },
+  { label: "Team Directory", icon: Users, link: "/dashboard/manager/team" },
 ];
 
 function ManagerHeader() {

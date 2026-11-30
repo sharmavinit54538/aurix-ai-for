@@ -67,6 +67,7 @@ import { useAuthReady } from "@/lib/auth-bootstrap";
 import { getDefaultDashboardPath } from "@/lib/role-routing";
 import { normalizeRole } from "@/lib/roles";
 import { useCurrentRole } from "@/lib/use-current-role";
+import { managerDashboardLinkGroups } from "@/features/portal/manager/managerDashboardLinks";
 import { UserProfileMenu } from "./UserProfileMenu";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { GeminiIcon } from "@/components/icons/GeminiIcon";
@@ -287,7 +288,16 @@ const EMPLOYEE_NAV_SECTIONS: SidebarNavSection[] = [
 const MANAGER_NAV_SECTIONS: SidebarNavSection[] = [
   {
     items: [
-      { to: "/dashboard/manager", label: "Dashboard", icon: LayoutDashboard, exact: true },
+      { to: "/dashboard/manager", label: "Manager Dashboard", icon: LayoutDashboard, exact: true },
+      ...managerDashboardLinkGroups.flatMap((group) =>
+        group.links.map((link) => ({
+          to: link.to,
+          label: link.label,
+          icon: link.icon ?? group.icon,
+          exact: true,
+          roles: ["manager"],
+        })),
+      ),
     ],
   },
 ];

@@ -171,6 +171,11 @@ describe("Role-Based Dashboard Routing", () => {
   });
 
   describe("checkRouteAccess route protection", () => {
+    it("keeps the platform dashboard exclusive to the platform owner", () => {
+      expect(checkRouteAccess("/dashboard/super-admin", "super_admin").allowed).toBe(true);
+      expect(checkRouteAccess("/dashboard/super-admin", "manager").allowed).toBe(false);
+      expect(checkRouteAccess("/dashboard/super-admin", "hr_admin").allowed).toBe(false);
+    });
     it("keeps IT operations separate from HR's IT administrator directory", () => {
       expect(checkRouteAccess("/dashboard/admin", "it_admin").allowed).toBe(true);
       expect(checkRouteAccess("/dashboard/it-admin", "it_admin").allowed).toBe(false);

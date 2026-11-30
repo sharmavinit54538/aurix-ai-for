@@ -4,6 +4,7 @@ import {
   Building2,
   User,
   ShieldCheck,
+  Bell,
   CreditCard,
   AlertTriangle,
 } from "lucide-react";
@@ -92,6 +93,13 @@ const SETTINGS_CARDS: SettingsCardMeta[] = [
     icon: ShieldCheck,
     color: "from-emerald-500/20 to-teal-500/20 text-emerald-400 border-emerald-500/30",
   },
+  {
+    id: "notifications",
+    label: "Notifications",
+    description: "Manage your personal notification and alert preferences.",
+    icon: Bell,
+    color: "from-blue-500/20 to-indigo-500/20 text-blue-400 border-blue-500/30",
+  },
 ];
 
 interface SettingsLayoutProps {
@@ -161,7 +169,7 @@ export function SettingsLayout({ initialSection, onSectionChange }: SettingsLayo
 
           {/* Grid of Module Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-4xl">
-            {SETTINGS_CARDS.map((card) => {
+            {SETTINGS_CARDS.filter((card) => canAccessSection(userRole, card.id)).map((card) => {
               const Icon = card.icon;
               const accessible = canAccessSection(userRole, card.id);
               const editable = canEditSection(userRole, card.id);

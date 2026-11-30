@@ -6,9 +6,10 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useSelector } from "react-redux";
-import { selectSidebarOpen, selectUserRole } from "@/store/sidebar/sidebarSelectors";
+import { selectSidebarOpen } from "@/store/sidebar/sidebarSelectors";
 import { useDispatch } from "react-redux";
 import { toggleSidebar } from "@/store/sidebar/sidebarSlice";
+import { managerDashboardLinkGroups } from "./managerDashboardLinks";
 
 interface NavItem {
   label: string;
@@ -31,102 +32,17 @@ interface NavSection {
 const MANAGER_NAV_SECTIONS: NavSection[] = [
   {
     title: "Overview",
-    items: [
-      { label: "Dashboard", to: "/dashboard/manager", icon: <Menu className="h-4 w-4" /> },
-    ],
+    items: [{ label: "Manager Dashboard", to: "/dashboard/manager", exact: true }],
   },
-  {
-    title: "Team Management",
-    items: [
-      { label: "My Team", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Directory", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
-      { label: "Employee Profiles", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Calendar", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
-      { label: "Reporting Hierarchy", to: "/dashboard/manager/team", icon: <Menu className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Attendance",
-    items: [
-      { label: "Team Attendance", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Attendance History", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Attendance Regularization", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Shift Schedule", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Shift Change Requests", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Attendance Analytics", to: "/dashboard/manager/attendance", icon: <Menu className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Leave Management",
-    items: [
-      { label: "Leave Requests", to: "/dashboard/manager/leaves", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Leave Calendar", to: "/dashboard/manager/leaves", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Leave History", to: "/dashboard/manager/leaves", icon: <Menu className="h-4 w-4" /> },
-      { label: "Leave Balance", to: "/dashboard/manager/leaves", icon: <Menu className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Approvals",
-    items: [
-      { label: "Leave Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
-      { label: "Attendance Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
-      { label: "Expense Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
-      { label: "Travel Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
-      { label: "Timesheet Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
-      { label: "WFH Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
-      { label: "Shift Change Approvals", to: "/dashboard/manager/approvals", icon: <Menu className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Performance",
-    items: [
-      { label: "Team Performance", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Goals & OKRs", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Employee Feedback", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Performance Reviews", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
-      { label: "Training & Development", to: "/dashboard/manager/performance", icon: <Menu className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Workforce Operations",
-    items: [
-      { label: "Tasks & Assignments", to: "/dashboard/manager/tasks", icon: <Menu className="h-4 w-4" /> },
-      { label: "Timesheets", to: "/dashboard/manager/timesheets", icon: <Menu className="h-4 w-4" /> },
-      { label: "Roster Management", to: "/dashboard/manager/roster", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Onboarding", to: "/dashboard/manager/onboarding", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Offboarding", to: "/dashboard/manager/offboarding", icon: <Menu className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Reports",
-    items: [
-      { label: "Attendance Reports", to: "/dashboard/manager/reports", icon: <Menu className="h-4 w-4" /> },
-      { label: "Leave Reports", to: "/dashboard/manager/reports", icon: <Menu className="h-4 w-4" /> },
-      { label: "Performance Reports", to: "/dashboard/manager/reports", icon: <Menu className="h-4 w-4" /> },
-      { label: "Team Productivity Reports", to: "/dashboard/manager/reports", icon: <Menu className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "My Workspace",
-    items: [
-      { label: "My Attendance", to: "/dashboard/attendance", icon: <Menu className="h-4 w-4" /> },
-      { label: "My Leaves", to: "/dashboard/leaves", icon: <Menu className="h-4 w-4" /> },
-      { label: "My Payslips", to: "/dashboard/payroll/payslips", icon: <Menu className="h-4 w-4" /> },
-      { label: "My Documents", to: "/dashboard/documents", icon: <Menu className="h-4 w-4" /> },
-      { label: "My Assets", to: "/dashboard/assets", icon: <Menu className="h-4 w-4" /> },
-      { label: "My Expenses", to: "/dashboard/expenses", icon: <Menu className="h-4 w-4" /> },
-      { label: "My Profile", to: "/dashboard/employee/profile", icon: <Menu className="h-4 w-4" /> },
-    ],
-  },
-  {
-    title: "Other",
-    items: [
-      { label: "Notifications", to: "/dashboard/notifications", icon: <Menu className="h-4 w-4" /> },
-      { label: "Settings", to: "/dashboard/settings", icon: <Menu className="h-4 w-4" /> },
-      { label: "Help & Support", to: "/help", icon: <Menu className="h-4 w-4" /> },
-      { label: "Logout", to: "/logout", icon: <LogOut className="h-4 w-4" /> },
-    ],
-  },
+  ...managerDashboardLinkGroups.map((group) => ({
+    title: group.title,
+    items: group.links.map((link) => ({
+      label: link.label,
+      to: link.to,
+      icon: <group.icon className="h-4 w-4" />,
+      exact: true,
+    })),
+  })),
 ];
 
 function NavItemComponent({
@@ -240,7 +156,7 @@ function NavSectionComponent({ section, defaultOpen = true }: { section: NavSect
     if (item.matchPrefixes) {
       return item.matchPrefixes.some((prefix) => location.pathname.startsWith(prefix));
     }
-    return item.to ? location.pathname.startsWith(item.to) : false;
+    return item.to ? (item.exact ? location.pathname === item.to || (item.to === "/dashboard/manager" && location.pathname === `${item.to}/`) : location.pathname.startsWith(item.to)) : false;
   });
 
   return (
@@ -264,7 +180,7 @@ function NavSectionComponent({ section, defaultOpen = true }: { section: NavSect
           <div className="space-y-0.5 pt-1">
             {section.items.map((item) => (
               <NavItemComponent
-                key={item.to || item.label}
+                key={`${item.label}-${item.to ?? ""}`}
                 item={item}
                 isActive={hasActiveChild}
                 isOpen={item.children ? hasActiveChild : false}
@@ -282,7 +198,6 @@ export function ManagerSidebar() {
   const ws = useAurix();
   const dispatch = useDispatch();
   const sidebarOpen = useSelector(selectSidebarOpen);
-  const userRole = useSelector(selectUserRole);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = () => {
@@ -305,7 +220,7 @@ export function ManagerSidebar() {
       <Button
         variant="ghost"
         size="icon"
-        className="lg:hidden fixed top-4 left-16 z-50"
+        className="hidden"
         onClick={() => dispatch(toggleSidebar())}
         aria-label="Toggle sidebar"
       >
@@ -319,7 +234,7 @@ export function ManagerSidebar() {
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
-        style={{ width: sidebarOpen ? "16rem" : "0", minWidth: sidebarOpen ? "16rem" : "0" }}
+        style={{ width: sidebarOpen ? "16rem" : undefined, minWidth: sidebarOpen ? "16rem" : undefined }}
       >
         <div className="flex h-full flex-col">
           <div className="flex h-16 items-center justify-between border-b px-4 lg:px-6">

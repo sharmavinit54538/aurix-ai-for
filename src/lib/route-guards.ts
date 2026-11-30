@@ -184,7 +184,7 @@ export function checkRouteAccess(pathname: string, userRole?: string | null): Ro
   }
 
   // 2. Normal Company Roles attempting to access Super Admin Platform pages:
-  if (pathname.startsWith("/dashboard/super-admin") && role !== "hr_admin") {
+  if (pathname.startsWith("/dashboard/super-admin")) {
     return {
       allowed: false,
       redirectPath: "/dashboard/forbidden",

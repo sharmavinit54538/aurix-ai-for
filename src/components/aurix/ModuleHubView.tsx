@@ -20,6 +20,7 @@ export interface ModuleHubViewProps {
   description?: string;
   headerIcon?: LucideIcon;
   modules: ModuleItem[];
+  columns?: 2 | 3;
 }
 
 export function ModuleHubView({
@@ -28,6 +29,7 @@ export function ModuleHubView({
   description,
   headerIcon: HeaderIcon,
   modules,
+  columns = 3,
 }: ModuleHubViewProps) {
   const authReady = useAuthReady();
   const currentRole = useCurrentRole();
@@ -75,7 +77,13 @@ export function ModuleHubView({
       ) : null}
 
       {/* Grid of Module Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div
+        className={
+          columns === 2
+            ? "grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-4xl"
+            : "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        }
+      >
         {visibleModules.map((m) => {
           const Icon = m.icon;
           const gradient =
@@ -85,7 +93,7 @@ export function ModuleHubView({
             <Link
               key={m.id}
               to={m.to as any}
-              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card/60 p-5 backdrop-blur-xl transition-all duration-200 hover:-translate-y-1 hover:border-foreground/30 hover:shadow-xl hover:bg-accent/40"
+              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card/60 p-5 backdrop-blur-xl transition-all duration-200 hover:-translate-y-1 hover:border-foreground/30 hover:shadow-xl hover:bg-accent/40 text-left cursor-pointer"
             >
               <div className="flex items-start gap-4">
                 <div
@@ -104,7 +112,7 @@ export function ModuleHubView({
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">
                     {m.description}
                   </p>
                 </div>
