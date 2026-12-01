@@ -8,12 +8,15 @@
  * - Zero mock data, zero hardcoded values
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { ApiError } from "@/api/client";
 import {
   collectAllPages,
+  extractSystemHealthSnapshot,
+  normalizeStatistics,
   superAdminApi,
+  toSuperAdminApiError,
 } from "./superAdminApi";
 import {
   fetchSuperAdminStatistics,
@@ -78,10 +81,10 @@ import {
   clearSuperAdminError,
   type SuperAdminState,
 } from "./redux/superAdminSlice";
-import { normalizeStatistics } from "./superAdminApi";
 import type {
   AnalyticsDataset,
   AuditLogListParams,
+  OrganizationDetail,
   OrganizationListParams,
   OrganizationRecord,
   PlatformAuditEvent,
@@ -99,6 +102,22 @@ import type {
 
 export const ANALYTICS_MAX_USERS = 5000;
 export const ANALYTICS_MAX_ORGANIZATIONS = 2000;
+
+function inferStatusFromMessage(message: string): number {
+  if (/session has expired|expired|invalid token|not authenticated|unauthorized/i.test(message)) return 401;
+  if (/super admin access required|forbidden|permission denied|insufficient permissions/i.test(message)) return 403;
+  if (/not found/i.test(message)) return 404;
+  if (/unprocessable|validation error/i.test(message)) return 422;
+  if (/too many requests|rate limit/i.test(message)) return 429;
+  if (/unable to reach|network error/i.test(message)) return 0;
+  return 500;
+}
+
+function toSliceApiError(error: string | null, errorStatus?: number | null): ApiError | null {
+  if (!error) return null;
+  const status = typeof errorStatus === "number" ? errorStatus : inferStatusFromMessage(error);
+  return new ApiError(error, status, null);
+}
 
 export function useSuperAdminState(): SuperAdminState {
   return useAppSelector((state) => state.superAdmin);
@@ -125,11 +144,10 @@ export function useSuperAdminStatistics() {
     return dispatch(fetchSuperAdminStatistics()).unwrap();
   }, [dispatch]);
 
-  const errorObj = useMemo(() => {
-    if (!statistics.error) return null;
-    const isAuth = /super admin access required|forbidden|permission denied|unauthorized/i.test(statistics.error);
-    return new ApiError(statistics.error, isAuth ? 403 : 500, null);
-  }, [statistics.error]);
+  const errorObj = useMemo(
+    () => toSliceApiError(statistics.error, statistics.errorStatus),
+    [statistics.error, statistics.errorStatus],
+  );
 
   return {
     data: normalized,
@@ -156,11 +174,12 @@ export function useSuperAdminUsers(params: UserListParams) {
 
   const refetch = useCallback(() => {
     return dispatch(fetchPlatformUsers(params)).unwrap();
-  }, [dispatch, params]);
+  }, [dispatch, paramKey]);
 
-  const errorObj = useMemo(() => {
-    return users.error ? new ApiError(users.error, 500, null) : null;
-  }, [users.error]);
+  const errorObj = useMemo(
+    () => toSliceApiError(users.error, users.errorStatus),
+    [users.error, users.errorStatus],
+  );
 
   return {
     data: users.items,
@@ -192,11 +211,12 @@ export function useSuperAdminOrganizations(params: OrganizationListParams) {
 
   const refetch = useCallback(() => {
     return dispatch(fetchOrganizations(params)).unwrap();
-  }, [dispatch, params]);
+  }, [dispatch, paramKey]);
 
-  const errorObj = useMemo(() => {
-    return organizations.error ? new ApiError(organizations.error, 500, null) : null;
-  }, [organizations.error]);
+  const errorObj = useMemo(
+    () => toSliceApiError(organizations.error, organizations.errorStatus),
+    [organizations.error, organizations.errorStatus],
+  );
 
   return {
     data: organizations.items,
@@ -228,11 +248,12 @@ export function useSuperAdminAuditLogs(params: AuditLogListParams) {
 
   const refetch = useCallback(() => {
     return dispatch(fetchAuditLogs(params)).unwrap();
-  }, [dispatch, params]);
+  }, [dispatch, paramKey]);
 
-  const errorObj = useMemo(() => {
-    return auditLogs.error ? new ApiError(auditLogs.error, 500, null) : null;
-  }, [auditLogs.error]);
+  const errorObj = useMemo(
+    () => toSliceApiError(auditLogs.error, auditLogs.errorStatus),
+    [auditLogs.error, auditLogs.errorStatus],
+  );
 
   return {
     data: auditLogs.items,
@@ -247,32 +268,45 @@ export function useSuperAdminAuditLogs(params: AuditLogListParams) {
 }
 
 export function useSuperAdminAuditFeed(pageSize: number, refetchIntervalMs: number | false = false) {
-  const dispatch = useAppDispatch();
-  const auditLogs = useAppSelector((state) => state.superAdmin.auditLogs);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState<PlatformAuditEvent[][]>([]);
+  const [loadingInitial, setLoadingInitial] = useState(true);
+  const [fetchingNext, setFetchingNext] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
 
   const loadFeed = useCallback(async (p: number) => {
+    if (p === 1) {
+      setLoadingInitial(true);
+    } else {
+      setFetchingNext(true);
+    }
+    setError(null);
     try {
       const items = await superAdminApi.listAuditEvents({ page: p, pageSize });
       setPages((prev) => {
-        const next = [...prev];
+        const next = p === 1 ? [] : [...prev];
         next[p - 1] = items;
         return next;
       });
     } catch (err) {
-      // Handled in UI
+      setError(toSuperAdminApiError(err));
+    } finally {
+      if (p === 1) {
+        setLoadingInitial(false);
+      } else {
+        setFetchingNext(false);
+      }
     }
   }, [pageSize]);
 
   useEffect(() => {
-    loadFeed(1);
+    void loadFeed(1);
   }, [loadFeed]);
 
   useEffect(() => {
     if (typeof refetchIntervalMs === "number" && refetchIntervalMs > 0) {
       const timer = setInterval(() => {
-        loadFeed(1);
+        void loadFeed(1);
       }, refetchIntervalMs);
       return () => clearInterval(timer);
     }
@@ -287,40 +321,28 @@ export function useSuperAdminAuditFeed(pageSize: number, refetchIntervalMs: numb
   const lastPage = pages[pages.length - 1];
   const hasNextPage = Boolean(lastPage && lastPage.length === pageSize);
 
-  const errorObj = useMemo(() => {
-    return auditLogs.error ? new ApiError(auditLogs.error, 500, null) : null;
-  }, [auditLogs.error]);
-
   return {
     data: { pages },
-    isPending: pages.length === 0,
-    isLoading: pages.length === 0,
-    isFetching: false,
-    isFetchingNextPage: false,
+    isPending: loadingInitial && pages.length === 0,
+    isLoading: loadingInitial && pages.length === 0,
+    isFetching: loadingInitial || fetchingNext,
+    isFetchingNextPage: fetchingNext,
     hasNextPage,
     fetchNextPage,
-    isError: Boolean(auditLogs.error),
-    error: errorObj,
+    isError: Boolean(error),
+    error,
     refetch: () => loadFeed(1),
   };
 }
 
 // ─── 5. Sessions ─────────────────────────────────────────────────────────────
 
-function inferStatusFromMessage(message: string): number {
-  if (/session has expired|expired|invalid token|not authenticated|unauthorized/i.test(message)) return 401;
-  if (/super admin access required|forbidden|permission denied|insufficient permissions/i.test(message)) return 403;
-  if (/not found/i.test(message)) return 404;
-  if (/too many requests|rate limit/i.test(message)) return 429;
-  if (/unable to reach|network error/i.test(message)) return 0;
-  return 500;
-}
-
 export function useSuperAdminSessions(refetchIntervalMs: number | false = false) {
   const dispatch = useAppDispatch();
   const sessions = useAppSelector((state) => state.superAdmin.security.sessions);
   const loading = useAppSelector((state) => state.superAdmin.security.loading);
   const error = useAppSelector((state) => state.superAdmin.security.error);
+  const errorStatus = useAppSelector((state) => state.superAdmin.security.errorStatus);
 
   useEffect(() => {
     dispatch(fetchActiveSessions());
@@ -339,9 +361,10 @@ export function useSuperAdminSessions(refetchIntervalMs: number | false = false)
     return dispatch(fetchActiveSessions()).unwrap();
   }, [dispatch]);
 
-  const errorObj = useMemo(() => {
-    return error ? new ApiError(error, inferStatusFromMessage(error), null) : null;
-  }, [error]);
+  const errorObj = useMemo(
+    () => toSliceApiError(error, errorStatus),
+    [error, errorStatus],
+  );
 
   return {
     data: sessions,
@@ -360,35 +383,35 @@ export function useSystemHealth() {
   const dispatch = useAppDispatch();
   const systemHealth = useAppSelector((state) => state.superAdmin.systemHealth);
   const [snapshot, setSnapshot] = useState<SystemHealthSnapshot | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<ApiError | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    const startedAt = performance.now();
     try {
-      const snap = await superAdminApi.getSystemHealth();
-      setSnapshot(snap);
-      dispatch(fetchSystemHealth());
-    } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(getErrorMessage(err), 500, null));
-    } finally {
-      setLoading(false);
+      const rawHealth = await dispatch(fetchSystemHealth()).unwrap();
+      const apiRoundTripMs = Math.max(0, Math.round(performance.now() - startedAt));
+      setSnapshot(extractSystemHealthSnapshot(rawHealth, apiRoundTripMs));
+    } catch {
+      // Error surfaced from Redux state (`systemHealth.error` + `systemHealth.errorStatus`)
     }
   }, [dispatch]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
+
+  const errorObj = useMemo(
+    () => toSliceApiError(systemHealth.error, systemHealth.errorStatus),
+    [systemHealth.error, systemHealth.errorStatus],
+  );
 
   return {
     data: snapshot,
     raw: systemHealth.data,
-    isPending: loading && !snapshot,
-    isLoading: loading && !snapshot,
-    isFetching: loading,
-    isError: Boolean(error),
-    error,
+    isPending: systemHealth.loading && !snapshot,
+    isLoading: systemHealth.loading && !snapshot,
+    isFetching: systemHealth.loading,
+    isError: Boolean(systemHealth.error),
+    error: errorObj,
     refetch: load,
   };
 }
@@ -475,11 +498,10 @@ export function useSuperAdminSettings() {
     return dispatch(fetchPlatformSettings()).unwrap();
   }, [dispatch]);
 
-  const errorObj = useMemo(() => {
-    if (!settings.error) return null;
-    const isAuth = /super admin access required|forbidden|permission denied|unauthorized/i.test(settings.error);
-    return new ApiError(settings.error, isAuth ? 403 : 500, null);
-  }, [settings.error]);
+  const errorObj = useMemo(
+    () => toSliceApiError(settings.error, settings.errorStatus),
+    [settings.error, settings.errorStatus],
+  );
 
   return {
     data: settings.data ?? {},
@@ -512,7 +534,7 @@ export function useAnalyticsDataset() {
       ]);
       setData({ users, organizations, collectedAt: new Date().toISOString() });
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(getErrorMessage(err), 500, null));
+      setError(toSuperAdminApiError(err));
     } finally {
       setIsPending(false);
     }
@@ -647,20 +669,16 @@ export function useTerminateAllSessions() {
 export function usePlatformUserDetail(userId: string | null) {
   const dispatch = useAppDispatch();
   const selected = useAppSelector((state) => state.superAdmin.users.selected);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
+  const loading = useAppSelector((state) => state.superAdmin.users.detailLoading ?? false);
+  const detailError = useAppSelector((state) => state.superAdmin.users.detailError ?? null);
+  const detailErrorStatus = useAppSelector((state) => state.superAdmin.users.detailErrorStatus);
 
   const load = useCallback(async () => {
     if (!userId) return;
-    setLoading(true);
-    setError(null);
     try {
       await dispatch(fetchPlatformUser(userId)).unwrap();
-    } catch (err) {
-      const msg = typeof err === "string" ? err : getErrorMessage(err, "Failed to load user details.");
-      setError(new ApiError(msg, inferStatusFromMessage(msg), null));
-    } finally {
-      setLoading(false);
+    } catch {
+      // Error surfaced via detailError / detailErrorStatus
     }
   }, [dispatch, userId]);
 
@@ -670,11 +688,52 @@ export function usePlatformUserDetail(userId: string | null) {
     }
   }, [userId, load]);
 
+  const errorObj = useMemo(
+    () => toSliceApiError(detailError, detailErrorStatus),
+    [detailError, detailErrorStatus],
+  );
+
   return {
     data: selected && selected.id === userId ? selected : null,
     isPending: loading,
-    isError: Boolean(error),
-    error,
+    isError: Boolean(errorObj),
+    error: errorObj,
+    refetch: load,
+  };
+}
+
+export function useOrganizationDetail(orgId: string | null) {
+  const dispatch = useAppDispatch();
+  const selected = useAppSelector((state) => state.superAdmin.organizations.selected);
+  const loading = useAppSelector((state) => state.superAdmin.organizations.detailLoading ?? false);
+  const detailError = useAppSelector((state) => state.superAdmin.organizations.detailError ?? null);
+  const detailErrorStatus = useAppSelector((state) => state.superAdmin.organizations.detailErrorStatus);
+
+  const load = useCallback(async () => {
+    if (!orgId) return;
+    try {
+      await dispatch(fetchOrganization(orgId)).unwrap();
+    } catch {
+      // Error surfaced via detailError / detailErrorStatus
+    }
+  }, [dispatch, orgId]);
+
+  useEffect(() => {
+    if (orgId) {
+      void load();
+    }
+  }, [orgId, load]);
+
+  const errorObj = useMemo(
+    () => toSliceApiError(detailError, detailErrorStatus),
+    [detailError, detailErrorStatus],
+  );
+
+  return {
+    data: selected && selected.id === orgId ? (selected as OrganizationDetail) : null,
+    isPending: loading,
+    isError: Boolean(errorObj),
+    error: errorObj,
     refetch: load,
   };
 }

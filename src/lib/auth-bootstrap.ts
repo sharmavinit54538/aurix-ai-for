@@ -13,6 +13,7 @@ import apiInstance from "@/api/apiInstance";
 import { AUTH_ENDPOINTS } from "@/api/endpoints";
 import { getDefaultDashboardPath, getSafeRedirectUrl } from "./role-routing";
 import { clearQueryCache } from "./query-client";
+import { clearAllLocalBrandingOverrides, notifyCompanyBrandingChanged } from "./company-branding";
 import { store } from "@/redux/store";
 import { settingsApi } from "@/redux/settingsApi";
 import { clearRecruitment } from "@/features/admin/recruitment/recruitmentSlice";
@@ -352,7 +353,9 @@ export async function logout(options?: { redirect?: boolean }): Promise<void> {
     // Clear frontend authentication state regardless of backend response
     clearTokens();
     clearSessionHint();
+    clearAllLocalBrandingOverrides();
     aurix.set({ user: null, company: null, isRestoring: false });
+    notifyCompanyBrandingChanged();
     clearQueryCache();
     store.dispatch(settingsApi.util.resetApiState());
     store.dispatch(clearRecruitment());
@@ -379,7 +382,9 @@ export async function forceLocalLogout(): Promise<void> {
   safeStorage.setItem(LOGGED_OUT_KEY, "1");
   clearTokens();
   clearSessionHint();
+  clearAllLocalBrandingOverrides();
   aurix.set({ user: null, company: null, isRestoring: false });
+  notifyCompanyBrandingChanged();
   clearQueryCache();
   store.dispatch(settingsApi.util.resetApiState());
   store.dispatch(clearRecruitment());

@@ -7,7 +7,7 @@ import { hasValidAccessToken, getAccessToken } from "@/api";
 import { aurix } from "@/lib/aurix-store";
 import { normalizeRole, isSuperAdmin, type AppRole } from "@/lib/roles";
 
-export const PLATFORM_ROLES: AppRole[] = ["super_admin", "hr_admin"];
+export const PLATFORM_ROLES: AppRole[] = ["super_admin"];
 export const HR_OPERATIONS_ROLES: AppRole[] = ["hr_admin"];
 export const TEAM_MANAGEMENT_ROLES: AppRole[] = ["hr_admin", "manager"];
 export const SYSTEM_ADMIN_ROLES: AppRole[] = ["it_admin", "hr_admin"];

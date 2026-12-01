@@ -27,7 +27,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 
 const logoutMock = vi.hoisted(() => vi.fn());
 // auth-bootstrap restores the session at import time; the tests only need its logout action.
-vi.mock("@/lib/auth-bootstrap", () => ({ logout: logoutMock }));
+vi.mock("@/lib/auth-bootstrap", () => ({
+  logout: logoutMock,
+  isLogoutInProgress: () => false,
+}));
 
 const BASE = "*/api/v1/super-admin";
 

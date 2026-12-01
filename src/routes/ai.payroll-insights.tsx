@@ -24,7 +24,13 @@ function PayrollInsightsPage() {
     try {
       const response = await apiInstance.get("/api/v1/ai/payroll/dashboard");
       const data = response.data?.data ?? response.data;
-      const raw = Array.isArray(data?.kpis) ? data.kpis : [];
+      const raw = Array.isArray(data?.kpis) ? data.kpis : Array.isArray(data?.kpi) ? data.kpi : [];
+      const summary = data?.summary && typeof data.summary === "object"
+        ? Object.entries(data.summary).flatMap(([key, value]) =>
+            typeof value === "number" || typeof value === "string"
+              ? [{ label: key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim(), value }]
+              : [])
+        : [];
       setMetrics(raw.flatMap((item: unknown) => {
         if (!item || typeof item !== "object") return [];
         const metric = item as Record<string, unknown>;
@@ -33,7 +39,7 @@ function PayrollInsightsPage() {
         return typeof label === "string" && (typeof value === "string" || typeof value === "number")
           ? [{ label, value }]
           : [];
-      }));
+      }).concat(summary));
     } catch (err) {
       setMetrics([]);
       setError(err instanceof Error ? err.message : "Unable to load payroll insights");
@@ -46,7 +52,7 @@ function PayrollInsightsPage() {
 
   return <div>
     <AIHero icon={Banknote} eyebrow="AI Payroll Insights" title="Payroll insights"
-      description="Payroll metrics supplied by the authorized payroll service." lastAnalysis="Live payroll data" />
+      description="Payroll metrics supplied by the authorized payroll service." lastAnalysis="Payroll service" />
     {loading ? <div className="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">
       {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
     </div> : error ? <div role="alert" className="m-6 rounded-xl border border-destructive/30 p-5 text-destructive">

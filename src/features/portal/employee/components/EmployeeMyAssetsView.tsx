@@ -155,14 +155,14 @@ export function EmployeeMyAssetsView({ apiAssets, isLoading = false }: EmployeeM
       }
     }
 
-    const mapped: EmployeeAssetItem[] = matched.map((a: any) => {
+    const mapped: EmployeeAssetItem[] = matched.map((a: any, idx: number) => {
       let mappedStatus: EmployeeAssetItem["status"] = "active";
       if (a.status === "under-repair") mappedStatus = "under-repair";
       else if (a.status === "lost") mappedStatus = "lost";
       else if (a.status === "pending-return") mappedStatus = "pending-return";
 
       return {
-        id: a.id || a._id || `ast_${Math.random()}`,
+        id: a.id || a._id || `ast_${idx}`,
         tag: a.tag || a.asset_tag || `AST-${String(a.id || "").slice(-4)}`,
         name: a.name || a.asset_name || "Assigned Equipment",
         category: a.category || "laptop",

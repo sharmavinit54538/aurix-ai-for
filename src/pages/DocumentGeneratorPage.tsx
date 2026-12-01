@@ -1,184 +1,371 @@
-import { useState, useEffect, useCallback } from "react";
-import { FilePlus2, FileText, Download, Wand2, Loader2 } from "lucide-react";
-import { AIHero } from "@/components/aurix/AIModule";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  FileText,
+  Download,
+  Wand2,
+  Loader2,
+  Copy,
+  Check,
+  Pencil,
+  Eye,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import apiInstance from "@/api/apiInstance";
 import { documentsApi } from "@/features/documents/api/documentsApi";
+import {
+  DEFAULT_LETTER_TEMPLATES,
+  replaceTemplateVariables,
+} from "@/features/documents/lib/letterTemplates";
 import type { DocumentTemplate } from "@/features/documents/lib/types";
+import { useAurix } from "@/lib/aurix-store";
 import { toast } from "sonner";
 
+type DirectoryEmployee = Awaited<ReturnType<typeof documentsApi.getEmployees>>[number];
+
+const BASE_PARAM_KEYS = new Set([
+  "employee_name",
+  "employee_id",
+  "designation",
+  "role",
+  "department",
+  "company_name",
+  "company_address",
+  "email",
+  "phone",
+  "location",
+  "manager_name",
+]);
+
+function getSeedTemplates(): DocumentTemplate[] {
+  return Object.entries(DEFAULT_LETTER_TEMPLATES).map(([id, tpl], idx) => ({
+    id,
+    title: tpl.title,
+    category: "HR Templates",
+    code: `TPL-${100 + idx}`,
+    content: tpl.content,
+    variables: [],
+    isActive: true,
+    isDefault: true,
+    createdAt: new Date().toISOString(),
+  }));
+}
+
+function extractTemplateKeys(template?: DocumentTemplate): string[] {
+  if (!template) return [];
+  const keys = new Set<string>(template.variables || []);
+  const matches = template.content.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g);
+  for (const m of matches) {
+    if (m[1]) keys.add(m[1]);
+  }
+  return Array.from(keys).filter((k) => !BASE_PARAM_KEYS.has(k));
+}
+
+function formatParamLabel(key: string): string {
+  return key
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 export default function DocumentGeneratorPage() {
-  const [employees, setEmployees] = useState<Array<{ id: string; name: string; role: string }>>([]);
-  const [templates, setTemplates] = useState<DocumentTemplate[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { company, user } = useAurix();
+  const [employees, setEmployees] = useState<DirectoryEmployee[]>([]);
+  const [templates, setTemplates] = useState<DocumentTemplate[]>(() => getSeedTemplates());
+  const [backendTemplateIds, setBackendTemplateIds] = useState<Set<string>>(() => new Set());
   const [selectedEmpId, setSelectedEmpId] = useState<string>("");
-  const [selectedTemplate, setSelectedTemplate] = useState("");
+  const [selectedTemplate, setSelectedTemplate] = useState<string>(() => getSeedTemplates()[0]?.id || "");
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
+  const [department, setDepartment] = useState("");
+  const [extraParams, setExtraParams] = useState<Record<string, string>>({});
   const [generating, setGenerating] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  // Fetch live employees
-  const fetchEmployees = useCallback(async () => {
-    try {
-      const res = await apiInstance.get("/api/v1/employees");
-      const raw = res.data?.data ?? res.data;
-      const items = raw?.items ?? (Array.isArray(raw) ? raw : []);
-      setEmployees(
-          items.map((e: any) => ({
-            id: String(e.id || e.employee_id || ""),
-            name: e.full_name || e.fullName || e.name || "",
-            role: e.designation || e.role || "",
-          }))
+  const loadData = useCallback(async () => {
+    const [empsResult, tplsResult] = await Promise.allSettled([
+      documentsApi.getEmployees(),
+      documentsApi.listTemplates(),
+    ]);
+
+    if (empsResult.status === "fulfilled") {
+      setEmployees(empsResult.value);
+    }
+
+    if (tplsResult.status === "fulfilled") {
+      const remoteActive = tplsResult.value.filter((item) => item.isActive);
+      setBackendTemplateIds(new Set(remoteActive.map((item) => item.id)));
+      const seed = getSeedTemplates();
+      const remoteIds = new Set(remoteActive.map((item) => item.id));
+      const merged = [...remoteActive, ...seed.filter((s) => !remoteIds.has(s.id))];
+      setTemplates(merged);
+      setSelectedTemplate((current) =>
+        merged.some((item) => item.id === current) ? current : merged[0]?.id || "",
       );
-    } catch (err) {
-      setEmployees([]);
-      setLoadError(err instanceof Error ? err.message : "Unable to load employees");
     }
   }, []);
 
   useEffect(() => {
-    fetchEmployees();
-  }, [fetchEmployees]);
+    void loadData();
+  }, [loadData]);
 
-  useEffect(() => {
-    documentsApi.listTemplates().then((items) => {
-      const active = items.filter((item) => item.isActive);
-      setTemplates(active);
-      setSelectedTemplate((current) => current || active[0]?.id || "");
-    }).catch((err) => {
-      setTemplates([]);
-      setLoadError(err instanceof Error ? err.message : "Unable to load document templates");
-    });
-  }, []);
+  const activeTemplate = useMemo(
+    () => templates.find((item) => item.id === selectedTemplate),
+    [templates, selectedTemplate],
+  );
+
+  const activeEmployee = useMemo(
+    () => employees.find((emp) => emp.id === selectedEmpId),
+    [employees, selectedEmpId],
+  );
+
+  const dynamicKeys = useMemo(() => extractTemplateKeys(activeTemplate), [activeTemplate]);
+
+  const companyName = company?.name || user?.companyName || user?.company_name || "OFC360";
+  const companyAddress =
+    [company?.address, company?.city, company?.state, company?.country].filter(Boolean).join(", ") ||
+    `${companyName} Corporate Office`;
 
   const handleSelectEmployee = (empId: string) => {
     setSelectedEmpId(empId);
+    setDraft(null);
+    setIsEditing(false);
     const emp = employees.find((e) => e.id === empId);
     if (emp) {
-      setName(emp.name);
-      setRole(emp.role);
+      setName(emp.fullName);
+      setRole(emp.designation);
+      setDepartment(emp.department);
+      setExtraParams((prev) => ({
+        ...prev,
+        joining_date: emp.joiningDate || prev.joining_date || "",
+        ctc: emp.ctc || prev.ctc || "",
+        salary: emp.salary || prev.salary || "",
+        effective_date: prev.effective_date || new Date().toISOString().split("T")[0],
+      }));
     }
   };
 
   async function generate() {
-    if (!selectedTemplate || !selectedEmpId) {
-      toast.error("Please select a template and employee");
+    if (!activeTemplate) {
+      toast.error("Please select a template");
       return;
     }
-    const template = templates.find((item) => item.id === selectedTemplate);
-    if (!template) return;
+    if (!name.trim()) {
+      toast.error("Please select an employee or enter a recipient name");
+      return;
+    }
+
     setGenerating(true);
     setDraft(null);
+    setIsEditing(false);
+
+    const today = new Date().toISOString().split("T")[0];
+    const parameters: Record<string, string> = {
+      employee_name: name.trim(),
+      employee_id: activeEmployee?.employeeId || selectedEmpId || "EMP-001",
+      designation: role.trim() || "Employee",
+      role: role.trim() || "Employee",
+      department: department.trim() || "Operations",
+      company_name: companyName,
+      company_address: companyAddress,
+      email: activeEmployee?.email || "",
+      phone: activeEmployee?.phone || "",
+      location: activeEmployee?.location || company?.city || "Corporate Office",
+      manager_name: activeEmployee?.managerName || "Management",
+      joining_date: activeEmployee?.joiningDate || today,
+      effective_date: today,
+      probation_months: "6",
+      ...extraParams,
+    };
+
     try {
-      const result = await documentsApi.generateFromTemplate(selectedTemplate, {
-        employee_id: selectedEmpId || undefined,
-        parameters: { employee_name: name.trim(), role: role.trim() },
-      });
-      if (typeof result.content !== "string" || !result.content.trim()) {
-        throw new Error("The server did not return a document preview");
+      let generatedText = "";
+      if (backendTemplateIds.has(activeTemplate.id)) {
+        try {
+          const result = (await documentsApi.generateFromTemplate(activeTemplate.id, {
+            employee_id: selectedEmpId || undefined,
+            parameters,
+          })) as Record<string, unknown>;
+          const candidate =
+            result?.content ??
+            result?.preview_text ??
+            result?.rendered_content ??
+            result?.document;
+          if (typeof candidate === "string" && candidate.trim()) {
+            generatedText = candidate;
+          }
+        } catch {
+          // Fall back to local template variable rendering when backend template rendering is unavailable
+        }
       }
-      setDraft(result.content);
-      toast.success(`${template.title} generated`);
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || "Failed to generate document via AI";
+
+      if (!generatedText) {
+        generatedText = replaceTemplateVariables(activeTemplate.content, parameters);
+      }
+
+      if (!generatedText.trim()) {
+        throw new Error("Could not render document content from the selected template");
+      }
+
+      setDraft(generatedText);
+      toast.success(`${activeTemplate.title} draft generated`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to generate document";
       toast.error(msg);
     } finally {
       setGenerating(false);
     }
   }
 
+  async function handleCopy() {
+    if (!draft) return;
+    try {
+      await navigator.clipboard.writeText(draft);
+      setCopied(true);
+      toast.success("Draft copied to clipboard");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Unable to copy to clipboard");
+    }
+  }
+
   function handleDownload() {
     if (!draft) return;
-    const t = templates.find((x) => x.id === selectedTemplate);
-    const filename = `${name.replace(/\s+/g, "_")}_${t?.id || "document"}.txt`;
+    const safeName = (name.trim() || "document").replace(/\s+/g, "_");
+    const filename = `${safeName}_${activeTemplate?.id || "document"}.txt`;
     const blob = new Blob([draft], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     URL.revokeObjectURL(url);
     toast.success(`Downloaded ${filename}`);
   }
 
   return (
     <div>
-      <AIHero
-        icon={FilePlus2}
-        eyebrow="AI Document Generator"
-        title="Draft HR documents in seconds"
-        description="Generate reviewed HR document drafts from company templates."
-        lastAnalysis="Document template service"
-      />
-      {loadError && <p role="alert" className="m-4 rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{loadError}</p>}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-1">
           <div className="rounded-2xl border border-border bg-card/60 p-5 backdrop-blur-xl">
             <div className="mb-3 text-sm font-semibold">Select template</div>
-            <div className="grid grid-cols-1 gap-2">
+            <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1">
               {templates.map((t) => {
                 const active = selectedTemplate === t.id;
                 return (
                   <button
                     key={t.id}
-                    onClick={() => setSelectedTemplate(t.id)}
-                    className={`relative flex items-center gap-3 overflow-hidden rounded-xl border p-3 text-left text-sm transition-colors ${
-                      active ? "border-foreground/30 bg-accent" : "border-border bg-background/40 hover:bg-accent/60"
+                    type="button"
+                    onClick={() => {
+                      setSelectedTemplate(t.id);
+                      setDraft(null);
+                      setIsEditing(false);
+                    }}
+                    className={`relative flex items-center gap-3 overflow-hidden rounded-xl border p-3 text-left text-sm transition-colors cursor-pointer ${
+                      active
+                        ? "border-primary/50 bg-accent"
+                        : "border-border bg-background/40 hover:bg-accent/60"
                     }`}
                   >
-                    <span className="relative grid h-8 w-8 place-items-center rounded-lg bg-accent">
+                    <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent">
                       <FileText className="h-4 w-4" />
                     </span>
-                    <span className="relative font-medium">{t.title}</span>
+                    <span className="relative truncate font-medium">{t.title}</span>
                   </button>
                 );
               })}
-              {templates.length === 0 && <p className="text-sm text-muted-foreground">No active templates are available.</p>}
+              {templates.length === 0 && (
+                <p className="text-sm text-muted-foreground">No active templates are available.</p>
+              )}
             </div>
           </div>
+
           <div className="rounded-2xl border border-border bg-card/60 p-5 backdrop-blur-xl">
-            <div className="mb-3 text-sm font-semibold">Recipient</div>
+            <div className="mb-3 text-sm font-semibold">Recipient &amp; Details</div>
             <div className="space-y-3">
               {employees.length > 0 && (
                 <div>
                   <Label className="text-xs">Select from Active Employees</Label>
                   <Select value={selectedEmpId} onValueChange={handleSelectEmployee}>
                     <SelectTrigger className="mt-1">
-                      <SelectValue placeholder="Choose an employee..." />
+                      <SelectValue placeholder="Choose an employee (or type below)..." />
                     </SelectTrigger>
                     <SelectContent>
                       {employees.map((e) => (
                         <SelectItem key={e.id} value={e.id}>
-                          {e.name} ({e.role})
+                          {e.fullName} {e.designation ? `(${e.designation})` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
               )}
+
               <div>
-                <Label className="text-xs">Full name</Label>
+                <Label className="text-xs">Full name *</Label>
                 <Input
-                  placeholder="Enter employee full name"
+                  className="mt-1"
+                  placeholder="Enter recipient full name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
               </div>
-              <div>
-                <Label className="text-xs">Role</Label>
-                <Input
-                  placeholder="Enter role or designation"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                />
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <Label className="text-xs">Role / Designation</Label>
+                  <Input
+                    className="mt-1"
+                    placeholder="e.g. Software Engineer"
+                    value={role}
+                    onChange={(e) => setRole(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Department</Label>
+                  <Input
+                    className="mt-1"
+                    placeholder="e.g. Engineering"
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                  />
+                </div>
               </div>
+
+              {dynamicKeys.length > 0 && (
+                <div className="space-y-2 border-t border-border/60 pt-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Template Fields
+                  </div>
+                  {dynamicKeys.map((key) => (
+                    <div key={key}>
+                      <Label className="text-xs">{formatParamLabel(key)}</Label>
+                      <Input
+                        className="mt-1"
+                        type={key.includes("date") ? "date" : "text"}
+                        placeholder={`Enter ${formatParamLabel(key).toLowerCase()}`}
+                        value={
+                          extraParams[key] ??
+                          (key === "effective_date" ? new Date().toISOString().split("T")[0] : "")
+                        }
+                        onChange={(e) =>
+                          setExtraParams((prev) => ({ ...prev, [key]: e.target.value }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <Button
+                type="button"
                 onClick={generate}
-                disabled={generating || !selectedEmpId || !selectedTemplate}
+                disabled={generating || !selectedTemplate || !name.trim()}
                 className="w-full gap-1.5 bg-gradient-brand text-brand-foreground hover:opacity-90"
               >
                 {generating ? (
@@ -187,40 +374,81 @@ export default function DocumentGeneratorPage() {
                   </>
                 ) : (
                   <>
-                    <Wand2 className="h-4 w-4" /> Generate with AI
+                    <Wand2 className="h-4 w-4" /> Generate draft
                   </>
                 )}
               </Button>
             </div>
           </div>
         </div>
+
         <div className="lg:col-span-2">
           <div className="flex h-[560px] flex-col rounded-2xl border border-border bg-card/60 backdrop-blur-xl">
             <div className="flex items-center justify-between border-b border-border p-4">
               <div className="text-sm font-semibold">Preview</div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!draft}
-                onClick={handleDownload}
-                className="gap-1.5"
-              >
-                <Download className="h-3.5 w-3.5" /> Download
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!draft}
+                  onClick={() => setIsEditing((prev) => !prev)}
+                  className="gap-1.5"
+                >
+                  {isEditing ? (
+                    <>
+                      <Eye className="h-3.5 w-3.5" /> View
+                    </>
+                  ) : (
+                    <>
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!draft}
+                  onClick={handleCopy}
+                  className="gap-1.5"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!draft}
+                  onClick={handleDownload}
+                  className="gap-1.5"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download draft
+                </Button>
+              </div>
             </div>
             <div className="flex-1 overflow-auto p-6">
               {draft ? (
-                <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground bg-muted/20 p-4 rounded-xl border border-border/50">
-                  {draft}
-                </pre>
+                isEditing ? (
+                  <Textarea
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    className="h-full min-h-[440px] resize-none font-mono text-xs leading-relaxed"
+                  />
+                ) : (
+                  <pre className="whitespace-pre-wrap rounded-xl border border-border/50 bg-muted/20 p-4 font-mono text-xs leading-relaxed text-foreground">
+                    {draft}
+                  </pre>
+                )
               ) : (
                 <div className="grid h-full place-items-center text-center text-sm text-muted-foreground">
                   <div>
                     <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-xl bg-accent">
                       <FileText className="h-5 w-5" />
                     </div>
-                    Select an employee, choose a template and click{" "}
-                    <span className="font-medium text-foreground">Generate with AI</span> to draft a document.
+                    Select a template, enter or choose a recipient, and click{" "}
+                    <span className="font-medium text-foreground">Generate draft</span> to create a document.
                   </div>
                 </div>
               )}

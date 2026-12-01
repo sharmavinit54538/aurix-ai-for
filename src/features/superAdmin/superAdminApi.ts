@@ -279,6 +279,8 @@ export function normalizeUser(raw: unknown): PlatformUser | null {
   const lastLoginAt = toIsoTimestamp(raw.last_login ?? raw.lastLoginAt);
   const lastLogin = lastLoginAt ? lastLoginAt.split("T")[0] : null;
 
+  const createdAt = toIsoTimestamp(raw.created_at ?? raw.createdAt);
+
   return {
     id,
     name: toText(raw.name) ?? "Platform User",
@@ -298,8 +300,8 @@ export function normalizeUser(raw: unknown): PlatformUser | null {
     isActive: Boolean(isActive),
     is_verified: toBool(raw.is_verified) ?? true,
     isVerified: toBool(raw.is_verified) ?? true,
-    created_at: toIsoTimestamp(raw.created_at) ?? new Date().toISOString(),
-    createdAt: (toIsoTimestamp(raw.created_at) ?? new Date().toISOString()).split("T")[0],
+    created_at: createdAt,
+    createdAt,
     last_login: lastLoginAt,
     lastLoginAt,
     lastLogin,
@@ -430,6 +432,109 @@ export function normalizeSettings(body: unknown, endpoint = "GET /super-admin/se
   return settings;
 }
 
+export function extractSystemHealthSnapshot(
+  body: unknown,
+  apiRoundTripMs: number,
+  endpoint = "GET /super-admin/system-health",
+): SystemHealthSnapshot {
+  if (!isRecord(body)) throw unexpectedShape(endpoint, body);
+
+  const services = Array.isArray(body.services) ? body.services : [];
+  const database = services.find(
+    (service) =>
+      isRecord(service) && typeof (service as any).name === "string" && /postgres/i.test((service as any).name),
+  ) as unknown as UnknownRecord | undefined;
+  const dbStatusText = database ? toText(database.status)?.toUpperCase() : null;
+  const dbStatus: ServiceState | null = dbStatusText
+    ? dbStatusText === "ONLINE"
+      ? "online"
+      : "degraded"
+    : null;
+
+  return {
+    database: {
+      status: dbStatus,
+      pingMs: database ? parseMilliseconds(database.latency ?? database.response_time) : null,
+    },
+    apiRoundTripMs,
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+export function normalizeOrganizationDetail(raw: unknown, endpoint = "GET /super-admin/organizations/{id}"): OrganizationDetail {
+  if (!isRecord(raw)) throw unexpectedShape(endpoint, raw);
+  const id = toText(raw.id);
+  if (!id) throw unexpectedShape(endpoint, raw);
+
+  const mapAdmin = (entry: unknown): PlatformHrAdminRef | null => {
+    if (!isRecord(entry)) return null;
+    const phone = toText(entry.phone);
+    return {
+      ...(toText(entry.id) ? { id: toText(entry.id) ?? undefined } : {}),
+      name: toText(entry.name),
+      email: toText(entry.email),
+      ...(phone !== null ? { phone } : {}),
+    };
+  };
+
+  const hrAdmins = Array.isArray(raw.hr_admins)
+    ? compact(raw.hr_admins.map(mapAdmin))
+    : [];
+  const sub = isRecord(raw.subscription) ? raw.subscription : {};
+  const stats = isRecord(raw.stats) ? raw.stats : {};
+
+  return {
+    id,
+    name: toText(raw.name) ?? "Organization",
+    domain: toText(raw.domain),
+    hr_admin: mapAdmin(raw.hr_admin ?? raw.primaryHrAdmin),
+    primaryHrAdmin: mapAdmin(raw.primaryHrAdmin ?? raw.hr_admin),
+    hr_admins: hrAdmins,
+    owner: mapAdmin(raw.owner),
+    subscription: {
+      plan: toText(sub.plan),
+      access_status: toText(sub.access_status) ?? "Unknown",
+      access_type: toText(sub.access_type) ?? "Unknown",
+      payment_status: toText(sub.payment_status) ?? "Unknown",
+      access_source: toText(sub.access_source) ?? "Unknown",
+      access_granted_by: toText(sub.access_granted_by) ?? "Unknown",
+      access_granted_at: toIsoTimestamp(sub.access_granted_at),
+      access_expires_at: toIsoTimestamp(sub.access_expires_at),
+      access_grant_reason: toText(sub.access_grant_reason),
+      mrr: toNumber(sub.mrr) ?? 0,
+    },
+    stats: {
+      user_count: toNumber(stats.user_count) ?? 0,
+      employee_count: toNumber(stats.employee_count ?? stats.employeeCount) ?? 0,
+      employeeCount: toNumber(stats.employeeCount ?? stats.employee_count) ?? 0,
+      total_spent: toNumber(stats.total_spent) ?? 0,
+    },
+    users: Array.isArray(raw.users)
+      ? raw.users
+          .filter(isRecord)
+          .map((u) => ({
+            id: toText(u.id) ?? "",
+            name: toText(u.name) ?? "User",
+            email: toText(u.email) ?? "",
+            role: toText(u.role) ?? "employee",
+            is_active: Boolean(u.is_active),
+            created_at: toIsoTimestamp(u.created_at),
+          }))
+      : [],
+    audit_logs: Array.isArray(raw.audit_logs)
+      ? raw.audit_logs
+          .filter(isRecord)
+          .map((a) => ({
+            id: toText(a.id) ?? "",
+            action: toText(a.action) ?? "",
+            email: toText(a.email) ?? "",
+            details: toText(a.details) ?? "",
+            created_at: toIsoTimestamp(a.created_at),
+          }))
+      : [],
+  };
+}
+
 // ─── Public Health Probes (Unauthenticated) ──────────────────────────────────
 
 function publicUrl(path: string): string {
@@ -495,7 +600,8 @@ export const superAdminApi = {
 
   /** GET /api/v1/super-admin/organizations/{org_id} */
   async getOrganization(orgId: string): Promise<OrganizationDetail> {
-    return request<OrganizationDetail>("GET", `/organizations/${encodeURIComponent(orgId)}`);
+    const raw = await request<unknown>("GET", `/organizations/${encodeURIComponent(orgId)}`);
+    return normalizeOrganizationDetail(raw, `GET /super-admin/organizations/${orgId}`);
   },
 
   /** POST /api/v1/super-admin/organizations */
@@ -741,7 +847,8 @@ export const superAdminApi = {
   // ─── 5. Subscriptions ───
   /** GET /api/v1/super-admin/subscriptions */
   async listSubscriptions(): Promise<SubscriptionRecord[]> {
-    return request<SubscriptionRecord[]>("GET", "/subscriptions");
+    const body = await request("GET", "/subscriptions");
+    return toList(body, "GET /super-admin/subscriptions") as SubscriptionRecord[];
   },
 
   /** GET /api/v1/super-admin/subscriptions/{sub_id} */
@@ -764,7 +871,8 @@ export const superAdminApi = {
   // ─── 6. Plans ───
   /** GET /api/v1/super-admin/plans */
   async listPlans(): Promise<PlanRecord[]> {
-    return request<PlanRecord[]>("GET", "/plans");
+    const body = await request("GET", "/plans");
+    return toList(body, "GET /super-admin/plans") as PlanRecord[];
   },
 
   /** POST /api/v1/super-admin/plans */
@@ -809,10 +917,17 @@ export const superAdminApi = {
     return request<{ success: boolean; message: string }>("PUT", "/entitlements", { data: payload });
   },
 
-  // ─── 8. Billing ───
+  // ─── 8. Billing & Payments ───
   /** GET /api/v1/super-admin/billing */
   async listBilling(): Promise<BillingRecord[]> {
-    return request<BillingRecord[]>("GET", "/billing");
+    const body = await request("GET", "/billing");
+    return toList(body, "GET /super-admin/billing") as BillingRecord[];
+  },
+
+  /** GET /api/v1/super-admin/payments */
+  async listPayments(): Promise<BillingRecord[]> {
+    const body = await request("GET", "/payments");
+    return toList(body, "GET /super-admin/payments") as BillingRecord[];
   },
 
   // ─── 9. Security ───
@@ -823,12 +938,14 @@ export const superAdminApi = {
 
   /** GET /api/v1/super-admin/security/events */
   async listSecurityEvents(): Promise<SecurityEventRecord[]> {
-    return request<SecurityEventRecord[]>("GET", "/security/events");
+    const body = await request("GET", "/security/events");
+    return toList(body, "GET /super-admin/security/events") as SecurityEventRecord[];
   },
 
   /** GET /api/v1/super-admin/security/alerts */
   async listSecurityAlerts(): Promise<SecurityEventRecord[]> {
-    return request<SecurityEventRecord[]>("GET", "/security/alerts");
+    const body = await request("GET", "/security/alerts");
+    return toList(body, "GET /super-admin/security/alerts") as SecurityEventRecord[];
   },
 
   /** POST /api/v1/super-admin/security/events/{event_id}/resolve */
@@ -908,28 +1025,7 @@ export const superAdminApi = {
     const startedAt = performance.now();
     const body = await request<SystemHealthData>("GET", "/system-health");
     const apiRoundTripMs = Math.max(0, Math.round(performance.now() - startedAt));
-    if (!isRecord(body)) throw unexpectedShape("GET /super-admin/system-health", body);
-
-    const services = Array.isArray(body.services) ? body.services : [];
-    const database = services.find(
-      (service) =>
-        isRecord(service) && typeof (service as any).name === "string" && /postgres/i.test((service as any).name),
-    ) as unknown as UnknownRecord | undefined;
-    const dbStatusText = database ? toText(database.status)?.toUpperCase() : null;
-    const dbStatus: ServiceState | null = dbStatusText
-      ? dbStatusText === "ONLINE"
-        ? "online"
-        : "degraded"
-      : null;
-
-    return {
-      database: {
-        status: dbStatus,
-        pingMs: database ? parseMilliseconds(database.latency ?? database.response_time) : null,
-      },
-      apiRoundTripMs,
-      checkedAt: new Date().toISOString(),
-    };
+    return extractSystemHealthSnapshot(body, apiRoundTripMs);
   },
 
   /** GET /health (public) */
@@ -1013,7 +1109,8 @@ export const superAdminApi = {
   // ─── 13. Onboarding ───
   /** GET /api/v1/super-admin/onboarding */
   async listOnboarding(): Promise<OnboardingRecord[]> {
-    return request<OnboardingRecord[]>("GET", "/onboarding");
+    const body = await request("GET", "/onboarding");
+    return toList(body, "GET /super-admin/onboarding") as OnboardingRecord[];
   },
 
   /** GET /api/v1/super-admin/onboarding/{org_id} */
@@ -1043,7 +1140,8 @@ export const superAdminApi = {
   // ─── 15. Announcements ───
   /** GET /api/v1/super-admin/announcements */
   async listAnnouncements(): Promise<AnnouncementRecord[]> {
-    return request<AnnouncementRecord[]>("GET", "/announcements");
+    const body = await request("GET", "/announcements");
+    return toList(body, "GET /super-admin/announcements") as AnnouncementRecord[];
   },
 
   /** POST /api/v1/super-admin/announcements */

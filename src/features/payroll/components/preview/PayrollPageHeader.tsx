@@ -1,11 +1,10 @@
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { ShieldCheck, UserCheck, RotateCcw, Send } from "lucide-react";
 
 interface PayrollPageHeaderProps {
-  runId: string;
-  previewData: any;
-  statusTone: any;
+  runId?: string;
+  previewData?: any;
+  statusTone?: any;
   canRunPayroll: boolean;
   onNavigateToValidation: () => void;
   onNavigateToApproval: () => void;
@@ -16,9 +15,6 @@ interface PayrollPageHeaderProps {
 }
 
 export function PayrollPageHeader({
-  runId,
-  previewData,
-  statusTone,
   canRunPayroll,
   onNavigateToValidation,
   onNavigateToApproval,
@@ -28,34 +24,7 @@ export function PayrollPageHeader({
   onSubmitForApproval,
 }: PayrollPageHeaderProps) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
-            Payroll Preview
-          </h1>
-          <Badge
-            variant="outline"
-            className="font-mono text-xs font-medium border-border bg-muted/40"
-            title={`Payroll Run Identifier: ${runId}`}
-          >
-            Run: {runId}
-          </Badge>
-          {previewData?.status ? (
-            <Badge
-              variant="outline"
-              className={`text-xs font-semibold capitalize ${statusTone.badgeClass}`}
-            >
-              {statusTone.label}
-            </Badge>
-          ) : null}
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Review and audit calculated provisional payroll figures before approval.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -96,7 +65,6 @@ export function PayrollPageHeader({
           <UserCheck className="h-3.5 w-3.5" />
           <span>Review & Approval</span>
         </Button>
-      </div>
     </div>
   );
 }

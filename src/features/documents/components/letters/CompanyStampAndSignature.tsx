@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useId } from "react";
 import { ShieldCheck, CheckCircle2, Award } from "lucide-react";
-import { useCompanyBranding } from "../../hooks/useCompanyBranding";
+import { resolveAssetUrl } from "@/lib/company-branding";
+import { useCompanyBranding, useResolvedImageSource } from "../../hooks/useCompanyBranding";
 
 interface CompanyStampAndSignatureProps {
   companyName?: string;
@@ -32,9 +33,16 @@ export const CompanyStampAndSignature: React.FC<CompanyStampAndSignatureProps> =
   const companyName = propCompanyName || branding.companyName || "Organization";
   const signatoryName = propSignatoryName || branding.signatoryName || "Authorized Signatory";
   const signatoryDesignation = propSignatoryDesignation || branding.signatoryDesignation || "People Operations & HR";
-  const stampUrl = customStampUrl ?? branding.stampUrl;
-  const signatureUrl = customSignatureUrl ?? branding.signatureUrl;
+  const stampUrl =
+    customStampUrl !== undefined ? resolveAssetUrl(customStampUrl) : branding.stampUrl;
+  const signatureUrl =
+    customSignatureUrl !== undefined ? resolveAssetUrl(customSignatureUrl) : branding.signatureUrl;
   const displayDate = date || new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+  const stampState = useResolvedImageSource(stampUrl);
+  const signatureState = useResolvedImageSource(signatureUrl);
+  const reactId = useId();
+  const docSecurityCode = `SEC-${reactId.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 6) || "VERIFIED"}`;
 
   return (
     <div className={`pt-6 border-t border-slate-900/10 dark:border-slate-100/10 font-sans text-left select-none ${className}`}>
@@ -51,12 +59,13 @@ export const CompanyStampAndSignature: React.FC<CompanyStampAndSignatureProps> =
 
             {/* Signature Area */}
             <div className="py-1">
-              {signatureUrl ? (
+              {signatureState.activeSrc && !signatureState.failed ? (
                 <div className="h-12 flex items-center">
                   <img
-                    src={signatureUrl}
+                    src={signatureState.activeSrc}
                     alt="Authorized Digital Signature"
                     className="h-10 max-w-[160px] object-contain filter drop-shadow-sm"
+                    onError={signatureState.handleError}
                   />
                 </div>
               ) : (
@@ -107,14 +116,15 @@ export const CompanyStampAndSignature: React.FC<CompanyStampAndSignatureProps> =
         {/* Center/Right Side: Official Corporate Stamp / Seal */}
         {showStamp && (
           <div className="flex flex-col items-center sm:items-end justify-center shrink-0">
-            {stampUrl ? (
+            {stampState.activeSrc && !stampState.failed ? (
               /* Real Uploaded Stamp Image from Onboarding / Backend */
               <div className="relative group flex flex-col items-center">
-                <div className="h-24 w-24 sm:h-28 sm:w-28 rounded-full border-2 border-dashed border-indigo-600/40 dark:border-indigo-400/40 p-1 flex items-center justify-center bg-indigo-500/5 dark:bg-indigo-500/10 rotate-[-6deg] shadow-md transition-transform duration-300 group-hover:rotate-0">
+                <div className="h-24 w-24 sm:h-28 sm:w-28 rounded-full border-2 border-dashed border-indigo-600/40 dark:border-indigo-400/40 p-1.5 flex items-center justify-center bg-indigo-500/5 dark:bg-indigo-500/10 rotate-[-6deg] shadow-md print:shadow-none transition-transform duration-300 group-hover:rotate-0 overflow-hidden">
                   <img
-                    src={stampUrl}
+                    src={stampState.activeSrc}
                     alt={`${companyName} Official Stamp`}
-                    className="h-full w-full object-contain pointer-events-none select-none filter contrast-125 drop-shadow-[0_2px_4px_rgba(79,70,229,0.2)]"
+                    className="h-full w-full max-h-full max-w-full object-contain pointer-events-none select-none filter contrast-125 drop-shadow-[0_2px_4px_rgba(79,70,229,0.2)]"
+                    onError={stampState.handleError}
                   />
                 </div>
                 <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 mt-1 font-mono">
@@ -159,7 +169,7 @@ export const CompanyStampAndSignature: React.FC<CompanyStampAndSignatureProps> =
               Issued and validated through OFC360 Human Resources Management System.
             </p>
             <p className="font-mono text-[8.5px] text-slate-400 dark:text-slate-500 pt-0.5">
-              DOC-ID: {`SEC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`}
+              DOC-ID: {docSecurityCode}
             </p>
           </div>
         )}

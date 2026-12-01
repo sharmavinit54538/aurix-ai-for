@@ -226,6 +226,8 @@ export interface PaginationParams {
 
 export interface WorkforcePlanningData {
   currentHeadcount: number;
+  budgetEstimates?: unknown;
+  hiringPlan?: Array<Record<string, unknown>>;
   forecast: {
     horizonMonths: number;
     projectedHeadcount: number;

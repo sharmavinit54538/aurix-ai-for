@@ -1,7 +1,10 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Building2, RotateCw, Printer, Download, QrCode, ShieldCheck, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { resolveAssetUrl } from "@/lib/company-branding";
+import { useCompanyBranding, useResolvedImageSource } from "../../hooks/useCompanyBranding";
+import { CompanyLogoImage } from "../letters/CompanyLogoImage";
 import { ID_CARD_THEMES } from "../../lib/idCardTemplates";
 import type { EmployeeIdCardData, IdCardTheme } from "../../lib/types";
 
@@ -22,11 +25,28 @@ export const IdCardPreview: React.FC<IdCardPreviewProps> = ({
   onDownload,
   theme,
 }) => {
-  const [internalFlipped, setInternalFlipped] = React.useState(false);
+  const branding = useCompanyBranding();
+  const [internalFlipped, setInternalFlipped] = useState(false);
+  const [photoError, setPhotoError] = useState(false);
+  const [qrError, setQrError] = useState(false);
+
   const isFlipped = controlledFlipped !== undefined ? controlledFlipped : internalFlipped;
   const onFlip = controlledOnFlip || (() => setInternalFlipped((prev) => !prev));
   const activeTheme = (theme || card.theme || "navy") as IdCardTheme;
   const themeConfig = ID_CARD_THEMES[activeTheme] || ID_CARD_THEMES.navy;
+
+  const companyName = card.companyName || branding.companyName;
+  const resolvedPhotoUrl = resolveAssetUrl(card.photoUrl);
+  const resolvedStampUrl = resolveAssetUrl(card.companyStampUrl) || branding.stampUrl;
+  const stampState = useResolvedImageSource(resolvedStampUrl);
+
+  useEffect(() => {
+    setPhotoError(false);
+  }, [resolvedPhotoUrl]);
+
+  useEffect(() => {
+    setQrError(false);
+  }, [card.qrPayload]);
 
   return (
     <div className="flex flex-col items-center gap-6">
@@ -81,13 +101,20 @@ export const IdCardPreview: React.FC<IdCardPreviewProps> = ({
 
             {/* Header: Company Name & Logo */}
             <div className="relative z-10 flex items-center justify-between border-b border-white/10 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-white/10 flex items-center justify-center border border-white/20">
-                  <Building2 className="h-4 w-4 text-white" />
-                </div>
-                <div className="text-left">
-                  <h3 className="font-bold text-xs tracking-wider uppercase leading-none">
-                    {card.companyName}
+              <div className="flex items-center gap-2 min-w-0">
+                <CompanyLogoImage
+                  src={card.companyLogoUrl}
+                  alt={`${companyName || "Company"} Logo`}
+                  className="h-8 max-w-[72px] w-auto object-contain rounded bg-white/95 p-0.5 shrink-0"
+                  fallback={
+                    <div className="h-8 w-8 rounded-lg bg-white/10 flex items-center justify-center border border-white/20 shrink-0">
+                      <Building2 className="h-4 w-4 text-white" />
+                    </div>
+                  }
+                />
+                <div className="text-left min-w-0">
+                  <h3 className="font-bold text-xs tracking-wider uppercase leading-none truncate">
+                    {companyName}
                   </h3>
                   <span className="text-[9px] opacity-70 tracking-widest uppercase">
                     Identity Pass
@@ -104,11 +131,12 @@ export const IdCardPreview: React.FC<IdCardPreviewProps> = ({
             <div className="relative z-10 flex flex-col items-center text-center my-auto py-2">
               <div className="relative mb-3">
                 <div className="h-28 w-28 rounded-2xl overflow-hidden border-2 border-white/40 shadow-lg bg-slate-800 flex items-center justify-center">
-                  {card.photoUrl ? (
+                  {resolvedPhotoUrl && !photoError ? (
                     <img
-                      src={card.photoUrl}
+                      src={resolvedPhotoUrl}
                       alt={card.employeeName}
                       className="h-full w-full object-cover"
+                      onError={() => setPhotoError(true)}
                     />
                   ) : (
                     <User className="h-14 w-14 text-white/50" />
@@ -184,11 +212,12 @@ export const IdCardPreview: React.FC<IdCardPreviewProps> = ({
 
               {/* Dynamic QR Code */}
               <div className="flex items-center gap-3 p-2 rounded-xl bg-white/5 border border-white/10">
-                {card.qrPayload ? (
+                {card.qrPayload && !qrError ? (
                   <img
                     src={card.qrPayload}
                     alt="Scan for digital verification"
-                    className="h-16 w-16 rounded-lg bg-white p-1 shrink-0"
+                    className="h-16 w-16 rounded-lg bg-white p-1 shrink-0 object-contain"
+                    onError={() => setQrError(true)}
                   />
                 ) : (
                   <div className="h-16 w-16 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
@@ -205,15 +234,25 @@ export const IdCardPreview: React.FC<IdCardPreviewProps> = ({
             {/* Terms & Authorized Signature */}
             <div className="border-t border-white/10 pt-2 text-[8px] opacity-70 leading-tight space-y-1">
               <p>
-                {card.companyName
-                  ? `Property of ${card.companyName}. If found, please return to HQ address above.`
+                {companyName
+                  ? `Property of ${companyName}. If found, please return to HQ address above.`
                   : "If found, please return to company headquarters."}
               </p>
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex items-center justify-between gap-2 pt-1">
                 <span className="font-mono">VER: 2026.01</span>
-                <span className="font-serif italic text-[10px] opacity-90">
-                  {card.authorizedSignatoryName || "Authorized Signatory"}
-                </span>
+                <div className="flex items-center gap-2">
+                  {stampState.activeSrc && !stampState.failed && (
+                    <img
+                      src={stampState.activeSrc}
+                      alt={`${companyName || "Company"} Stamp`}
+                      className="h-7 max-w-[48px] w-auto object-contain rounded bg-white/90 p-0.5 shrink-0"
+                      onError={stampState.handleError}
+                    />
+                  )}
+                  <span className="font-serif italic text-[10px] opacity-90">
+                    {card.authorizedSignatoryName || "Authorized Signatory"}
+                  </span>
+                </div>
               </div>
             </div>
           </div>

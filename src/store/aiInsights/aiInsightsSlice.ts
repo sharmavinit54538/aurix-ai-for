@@ -3,35 +3,7 @@ import type { AIInsightsState } from "./aiInsightsTypes";
 import { fetchAIInsightsDashboard } from "./aiInsightsThunk";
 
 const initialState: AIInsightsState = {
-  data: {
-    summary: { totalEmployees: 248, healthScore: 92, attritionRisk: "Low", overallMood: "Optimistic" },
-    kpis: [
-      { label: "AI Productivity Score", value: "94.2%", change: "+3.8%", trend: "up" },
-      { label: "Flight Risk Index", value: "4.1%", change: "-1.2%", trend: "down" },
-      { label: "Skill Coverage", value: "88%", change: "+5.0%", trend: "up" },
-      { label: "Employee Sentiment", value: "4.6 / 5.0", change: "+0.3", trend: "up" },
-    ],
-    alerts: [],
-    attendance: [],
-    attrition: [],
-    burnout: [],
-    candidates: [],
-    documents: [],
-    headcountForecast: [],
-    hiringDemand: [],
-    payroll: [],
-    payrollAlerts: [],
-    payrollTrend: [],
-    recruitment: [],
-    recommendations: [],
-    satisfactionTrend: [],
-    skillGap: [],
-    supportPerformers: [],
-    topPerformers: [],
-    hasDataFlag: true,
-    partial: false,
-    partialErrors: [],
-  },
+  data: null,
   loading: false,
   error: null,
 };

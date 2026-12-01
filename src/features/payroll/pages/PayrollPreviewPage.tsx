@@ -4,9 +4,7 @@ import { AlertTriangle, ArrowLeft, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassCard, Skeleton } from "@/components/hrms/Shared";
 import {
-  PayrollSubNavigation,
   PayrollPageHeader,
-  ProvisionalPayrollNotice,
   PayrollSummaryCards,
 } from "@/features/payroll/components/preview";
 import { PayrollValidationPanel } from "@/features/payroll/components/preview/PayrollValidationPanel";
@@ -134,8 +132,6 @@ export function PayrollPreviewPage() {
 
   return (
     <div className="space-y-6 pb-12">
-      <PayrollSubNavigation runId={runId} />
-
       <PayrollPageHeader
         runId={runId}
         previewData={previewData}
@@ -148,8 +144,6 @@ export function PayrollPreviewPage() {
         onNavigateToApproval={() => navigate({ to: `/dashboard/payroll/runs/${runId}/approval` as any })}
         onRecalculate={() => setRecalculateModalOpen(true)}
       />
-
-      <ProvisionalPayrollNotice />
 
       {loadingPreview ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">

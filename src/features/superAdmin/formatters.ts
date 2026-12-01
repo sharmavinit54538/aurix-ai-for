@@ -125,3 +125,13 @@ export function shortId(id: string | null | undefined): string {
   if (!id) return MISSING_VALUE;
   return id.length > 8 ? `${id.slice(0, 8)}…` : id;
 }
+
+const inrFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+});
+
+export function formatInrCurrency(amount: number | null | undefined): string {
+  return typeof amount === "number" && Number.isFinite(amount) ? inrFormatter.format(amount) : MISSING_VALUE;
+}

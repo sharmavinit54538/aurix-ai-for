@@ -10,7 +10,7 @@ export interface PerformanceCoachKpiItem {
 export interface PerformanceTrendItem {
   q: string;
   team: number;
-  top: number;
+  top?: number;
 }
 
 export interface KpiAttainmentItem {

@@ -18,6 +18,14 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Stepper } from "@/components/aurix/Stepper";
 import { aurix, useAurix, uid, type Company, type Employee, type HR, type Manager } from "@/lib/aurix-store";
+import {
+  extractBrandingAssets,
+  normalizeCurrencyCode,
+  notifyCompanyBrandingChanged,
+  resolveAssetUrl,
+  syncCompanyBrandingToStore,
+} from "@/lib/company-branding";
+import { syncOnboardingCompanyToSettings } from "@/features/settings/api";
 import { api, setTokens, getAccessToken } from "@/api";
 import { useAuthReady, bootstrapAuth } from "@/lib/auth-bootstrap";
 import { toast } from "sonner";
@@ -148,6 +156,22 @@ export function OnboardingPage() {
   const [emergencyPhone, setEmergencyPhone] = useState("");
   const [acceptPolicies, setAcceptPolicies] = useState(false);
   const [activating, setActivating] = useState(false);
+
+  const [justLoadedHrSummary, setJustLoadedHrSummary] = useState<{
+    weekStart?: string;
+    defaultShift?: string;
+    timeFormat?: string;
+    dateFormat?: string;
+    financialYear?: string;
+    leaveTemplate?: string;
+    workingDays?: string[];
+  } | null>(null);
+  const [adminProfileDraft, setAdminProfileDraft] = useState<{
+    firstName?: string;
+    lastName?: string;
+    phone?: string;
+    designation?: string;
+  } | null>(null);
 
   const justCompletedRef = useRef(false);
 
@@ -321,30 +345,88 @@ export function OnboardingPage() {
               }
             }
 
+            const brandingAssets = extractBrandingAssets(progress);
+            const resolvedLogoUrl = brandingAssets.logoUrl ?? ws.company?.logoUrl ?? undefined;
+            const resolvedStampUrl = brandingAssets.stampUrl ?? ws.company?.stampUrl ?? undefined;
+            const adminProf = (progress.admin_profile ?? {}) as Record<string, unknown>;
+            const adminFirst =
+              typeof adminProf.first_name === "string" ? adminProf.first_name.trim() : "";
+            const adminLast =
+              typeof adminProf.last_name === "string" ? adminProf.last_name.trim() : "";
+            const adminFullName = [adminFirst, adminLast].filter(Boolean).join(" ");
+            const adminPhone =
+              typeof adminProf.mobile_number === "string" ? adminProf.mobile_number : "";
+            const adminDesignation =
+              typeof adminProf.designation === "string" ? adminProf.designation : "";
+
+            if (adminFirst || adminLast || adminPhone || adminDesignation) {
+              setAdminProfileDraft({
+                firstName: adminFirst || undefined,
+                lastName: adminLast || undefined,
+                phone: adminPhone || undefined,
+                designation: adminDesignation || undefined,
+              });
+            }
+
+            const hrProf = (progress.hr_settings ?? {}) as Record<string, unknown>;
+            if (hrProf && Object.keys(hrProf).length > 0) {
+              setJustLoadedHrSummary({
+                workingDays: Array.isArray(hrProf.working_days)
+                  ? (hrProf.working_days as string[])
+                  : undefined,
+                weekStart:
+                  typeof hrProf.week_start_day === "string" ? hrProf.week_start_day : undefined,
+                defaultShift:
+                  typeof hrProf.default_shift === "string" ? hrProf.default_shift : undefined,
+                timeFormat:
+                  typeof hrProf.time_format === "string" ? hrProf.time_format : undefined,
+                dateFormat:
+                  typeof hrProf.date_format === "string" ? hrProf.date_format : undefined,
+                financialYear:
+                  typeof hrProf.financial_year === "string" ? hrProf.financial_year : undefined,
+                leaveTemplate:
+                  typeof hrProf.leave_policy_template === "string"
+                    ? hrProf.leave_policy_template
+                    : undefined,
+              });
+            }
+
             aurix.set({
               user: ws.user
                 ? {
                     ...ws.user,
+                    fullName: adminFullName || ws.user.fullName,
+                    phone: adminPhone || ws.user.phone,
                     company_name: companyName || ws.user.company_name,
                     companyName: companyName || ws.user.companyName,
                   }
                 : null,
               company: {
+                ...(ws.company ?? {}),
                 id: ws.company?.id ?? uid("co"),
                 name: companyName,
-                logoDataUrl: profile?.company_logo ?? ws.company?.logoDataUrl ?? undefined,
+                logoUrl: resolvedLogoUrl,
+                logoDataUrl: brandingAssets.logoDataUrl ?? resolvedLogoUrl ?? ws.company?.logoDataUrl ?? undefined,
+                stampUrl: resolvedStampUrl,
+                stampDataUrl: brandingAssets.stampDataUrl ?? resolvedStampUrl ?? ws.company?.stampDataUrl ?? undefined,
+                company_logo: brandingAssets.rawLogo ?? ws.company?.company_logo,
+                company_logo_url: resolvedLogoUrl ?? ws.company?.company_logo_url,
+                company_stamp: brandingAssets.rawStamp ?? ws.company?.company_stamp,
+                company_stamp_url: resolvedStampUrl ?? ws.company?.company_stamp_url,
                 industry: profile?.industry ?? ws.company?.industry ?? "",
                 size: profile?.company_size ?? ws.company?.size ?? "",
-                website: profile?.website ?? ws.company?.website ?? "",
-                email: profile?.email ?? ws.company?.email ?? ws.user?.email ?? "",
-                phone: profile?.phone ?? ws.company?.phone ?? "",
-                address: profile?.address ?? ws.company?.address ?? "",
-                country: profile?.country ?? ws.company?.country ?? "",
-                state: profile?.state ?? ws.company?.state ?? "",
-                city: profile?.city ?? ws.company?.city ?? "",
-                timezone: profile?.timezone ?? ws.company?.timezone ?? "UTC",
+                website: brandingAssets.website ?? ws.company?.website ?? "",
+                email: brandingAssets.email ?? ws.company?.email ?? ws.user?.email ?? "",
+                phone: brandingAssets.phone ?? ws.company?.phone ?? "",
+                address: brandingAssets.address ?? ws.company?.address ?? "",
+                country: brandingAssets.country ?? ws.company?.country ?? "",
+                state: brandingAssets.state ?? ws.company?.state ?? "",
+                city: brandingAssets.city ?? ws.company?.city ?? "",
+                timezone: brandingAssets.timezone ?? ws.company?.timezone ?? "UTC",
+                currency: brandingAssets.currency ?? ws.company?.currency ?? "",
               } as any,
             });
+            notifyCompanyBrandingChanged();
           }
         } catch {
           // Progress fetch failed or 404 (brand new company) - start with default empty profile and registered company name
@@ -390,8 +472,38 @@ export function OnboardingPage() {
   async function finish() {
     setLoading(true);
     try {
-      await api.post("onboarding/complete");
+      const completeRes = await api.post("onboarding/complete");
       justCompletedRef.current = true;
+
+      const completedAssets = extractBrandingAssets(completeRes);
+      if (completedAssets.logoUrl || completedAssets.stampUrl || completedAssets.name) {
+        syncCompanyBrandingToStore({
+          name: completedAssets.name,
+          logoUrl: completedAssets.logoUrl ?? undefined,
+          logoDataUrl: completedAssets.logoDataUrl ?? undefined,
+          stampUrl: completedAssets.stampUrl ?? undefined,
+          stampDataUrl: completedAssets.stampDataUrl ?? undefined,
+          company_logo: completedAssets.rawLogo,
+          company_logo_url: completedAssets.logoUrl ?? undefined,
+          company_stamp: completedAssets.rawStamp,
+          company_stamp_url: completedAssets.stampUrl ?? undefined,
+        });
+      }
+      if (ws.company?.name) {
+        await syncOnboardingCompanyToSettings({
+          name: ws.company.name,
+          contactEmail: ws.company.email || "",
+          contactPhone: ws.company.phone || "",
+          website: ws.company.website || "",
+          address: ws.company.address || "",
+          city: ws.company.city || "",
+          state: ws.company.state || "",
+          country: ws.company.country || "",
+          timezone: ws.company.timezone || "UTC",
+          currency: ws.company.currency || "",
+        });
+      }
+      notifyCompanyBrandingChanged();
 
       if (ws.user) {
         aurix.set({ user: { ...ws.user, onboardingComplete: true } });
@@ -697,10 +809,10 @@ export function OnboardingPage() {
             transition={{ duration: 0.25, ease: "easeOut" }}
           >
             {step === 0 ? <CompanyStep onNext={next} /> : null}
-            {step === 1 ? <AdminProfileStep onNext={next} onBack={back} /> : null}
-            {step === 2 ? <HRSettingsStep onNext={next} onBack={back} /> : null}
+            {step === 1 ? <AdminProfileStep initialData={adminProfileDraft} onSaved={setAdminProfileDraft} onNext={next} onBack={back} /> : null}
+            {step === 2 ? <HRSettingsStep initialData={justLoadedHrSummary} onSaved={setJustLoadedHrSummary} onNext={next} onBack={back} /> : null}
             {step === 3 ? <DepartmentsDesignationsStep onNext={next} onBack={back} /> : null}
-            {step === 4 ? <ReviewStep onBack={back} onFinish={finish} onEdit={goto} loading={loading} /> : null}
+            {step === 4 ? <ReviewStep hrSummary={justLoadedHrSummary} onBack={back} onFinish={finish} onEdit={goto} loading={loading} /> : null}
             {step === 5 ? <SuccessStep /> : null}
           </motion.div>
         </AnimatePresence>
@@ -791,14 +903,18 @@ function CompanyStep({ onNext }: { onNext: () => void }) {
   const initialName = companyStoreName || userCompanyName || registeredName || "";
   const initialEmail = ws.company?.email || ws.user?.email || "";
 
-  const [c, setC] = useState({
-    ...(ws.company ?? { id: uid("co") }),
+  const [c, setC] = useState<Company>({
+    ...(ws.company ?? ({ id: uid("co") } as Company)),
     name: initialName,
     email: initialEmail,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
+  const [logoPreviewError, setLogoPreviewError] = useState(false);
+  const [stampPreviewError, setStampPreviewError] = useState(false);
   const editedFields = useRef<Set<string>>(new Set());
+  const logoFileRef = useRef<File | null>(null);
+  const stampFileRef = useRef<File | null>(null);
 
   const wsCompany = ws.company;
   const wsUser = ws.user;
@@ -831,7 +947,9 @@ function CompanyStep({ onNext }: { onNext: () => void }) {
       }
       if (wsCompany) {
         const fields: (keyof Company)[] = [
+          "logoUrl",
           "logoDataUrl",
+          "stampUrl",
           "stampDataUrl",
           "industry",
           "size",
@@ -868,17 +986,29 @@ function CompanyStep({ onNext }: { onNext: () => void }) {
 
   function onLogo(file: File | null) {
     if (!file) return;
+    logoFileRef.current = file;
     editedFields.current.add("logoDataUrl");
+    editedFields.current.add("logoUrl");
+    setLogoPreviewError(false);
     const reader = new FileReader();
-    reader.onload = () => set("logoDataUrl", reader.result as string);
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      setC((p) => ({ ...p, logoDataUrl: dataUrl, logoUrl: dataUrl }));
+    };
     reader.readAsDataURL(file);
   }
 
   function onStamp(file: File | null) {
     if (!file) return;
+    stampFileRef.current = file;
     editedFields.current.add("stampDataUrl");
+    editedFields.current.add("stampUrl");
+    setStampPreviewError(false);
     const reader = new FileReader();
-    reader.onload = () => set("stampDataUrl", reader.result as string);
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      setC((p) => ({ ...p, stampDataUrl: dataUrl, stampUrl: dataUrl }));
+    };
     reader.readAsDataURL(file);
   }
 
@@ -894,20 +1024,64 @@ function CompanyStep({ onNext }: { onNext: () => void }) {
     setLoading(true);
     try {
       // 1. Submit company profile
+      const rawLogoValue = c.logoDataUrl || c.logoUrl || null;
+      const rawStampValue = c.stampDataUrl || c.stampUrl || null;
+      const resolvedCurrency =
+        normalizeCurrencyCode(c.currency) ||
+        (c.country?.trim().toLowerCase() === "india" ? "INR" : "USD");
       const companyPayload = {
         company_name: c.name,
-        company_logo: c.logoDataUrl || null,
-        company_stamp: c.stampDataUrl || null,
-        industry: c.industry || "Software",
-        company_size: c.size || "11–50",
-        country: c.country || "USA",
+        company_logo: rawLogoValue,
+        company_stamp: rawStampValue,
+        industry: c.industry,
+        company_size: c.size,
+        country: c.country,
         state: c.state || null,
         city: c.city || null,
         timezone: c.timezone || "UTC",
-        currency: "USD"
+        currency: resolvedCurrency,
       };
-      await api.post("onboarding/company", companyPayload);
-      aurix.set({ company: c });
+      const saveRes = await api.post("onboarding/company", companyPayload);
+      const savedAssets = extractBrandingAssets(saveRes);
+
+      // Mirror complete company fields (including email, phone, website, address & file assets) to Settings
+      const settingsSynced = await syncOnboardingCompanyToSettings(
+        {
+          name: c.name,
+          contactEmail: c.email || "",
+          contactPhone: c.phone || "",
+          website: c.website || "",
+          address: c.address || "",
+          city: c.city || "",
+          state: c.state || "",
+          country: c.country || "",
+          timezone: c.timezone || "UTC",
+          currency: resolvedCurrency,
+        },
+        {
+          logoFile: logoFileRef.current,
+          stampFile: stampFileRef.current,
+        },
+      );
+
+      const nextLogoUrl =
+        settingsSynced.logoUrl ?? savedAssets.logoUrl ?? resolveAssetUrl(rawLogoValue) ?? undefined;
+      const nextStampUrl =
+        settingsSynced.stampUrl ?? savedAssets.stampUrl ?? resolveAssetUrl(rawStampValue) ?? undefined;
+
+      syncCompanyBrandingToStore({
+        ...c,
+        currency: resolvedCurrency,
+        logoUrl: nextLogoUrl,
+        logoDataUrl: savedAssets.logoDataUrl ?? (rawLogoValue?.startsWith("data:") ? rawLogoValue : nextLogoUrl),
+        stampUrl: nextStampUrl,
+        stampDataUrl: savedAssets.stampDataUrl ?? (rawStampValue?.startsWith("data:") ? rawStampValue : nextStampUrl),
+        company_logo: savedAssets.rawLogo ?? rawLogoValue ?? undefined,
+        company_logo_url: nextLogoUrl,
+        company_stamp: savedAssets.rawStamp ?? rawStampValue ?? undefined,
+        company_stamp_url: nextStampUrl,
+      });
+      notifyCompanyBrandingChanged();
       onNext();
     } catch (err: any) {
       toast.error(err.message || "Failed to save company details. Please try again.");
@@ -937,7 +1111,20 @@ function CompanyStep({ onNext }: { onNext: () => void }) {
           <Label>Company logo</Label>
           <div className="mt-2 flex items-center gap-4">
             <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-xl border border-border bg-muted text-muted-foreground">
-              {c.logoDataUrl ? <img src={c.logoDataUrl} alt="Logo" className="h-full w-full object-cover" /> : <Building2 className="h-6 w-6" />}
+              {(() => {
+                const logoSrc = resolveAssetUrl(c.logoDataUrl || c.logoUrl);
+                if (!logoSrc || logoPreviewError) {
+                  return <Building2 className="h-6 w-6" />;
+                }
+                return (
+                  <img
+                    src={logoSrc}
+                    alt="Logo"
+                    className="h-full w-full object-contain p-1"
+                    onError={() => setLogoPreviewError(true)}
+                  />
+                );
+              })()}
             </div>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium hover:bg-accent">
               <Upload className="h-4 w-4" />
@@ -951,7 +1138,20 @@ function CompanyStep({ onNext }: { onNext: () => void }) {
           <Label>Company stamp / seal</Label>
           <div className="mt-2 flex items-center gap-4">
             <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-xl border border-dashed border-border bg-muted/60 text-muted-foreground">
-              {c.stampDataUrl ? <img src={c.stampDataUrl} alt="Stamp" className="h-full w-full object-contain p-1" /> : <Stamp className="h-6 w-6 text-muted-foreground/70" />}
+              {(() => {
+                const stampSrc = resolveAssetUrl(c.stampDataUrl || c.stampUrl);
+                if (!stampSrc || stampPreviewError) {
+                  return <Stamp className="h-6 w-6 text-muted-foreground/70" />;
+                }
+                return (
+                  <img
+                    src={stampSrc}
+                    alt="Stamp"
+                    className="h-full w-full object-contain p-1"
+                    onError={() => setStampPreviewError(true)}
+                  />
+                );
+              })()}
             </div>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium hover:bg-accent">
               <Upload className="h-4 w-4" />
@@ -1022,35 +1222,89 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 
 /* ---------------- Step 2: Admin Profile ---------------- */
 
-function AdminProfileStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
+function AdminProfileStep({
+  initialData,
+  onSaved,
+  onNext,
+  onBack,
+}: {
+  initialData?: { firstName?: string; lastName?: string; phone?: string; designation?: string } | null;
+  onSaved?: (data: { firstName?: string; lastName?: string; phone?: string; designation?: string }) => void;
+  onNext: () => void;
+  onBack: () => void;
+}) {
   const ws = useAurix();
-  const nameParts = ws.user?.fullName?.split(" ") || [];
-  const [firstName, setFirstName] = useState(nameParts[0] || "");
-  const [lastName, setLastName] = useState(nameParts.slice(1).join(" ") || "");
-  const [phone, setPhone] = useState((ws.user?.phone || "").replace(/\D/g, ""));
-  const [designation, setDesignation] = useState("Company Owner");
-  const [language, setLanguage] = useState("English");
+  const nameParts = ws.user?.fullName?.trim().split(/\s+/) || [];
+  const [firstName, setFirstName] = useState(initialData?.firstName || nameParts[0] || "");
+  const [lastName, setLastName] = useState(initialData?.lastName || nameParts.slice(1).join(" ") || "");
+  const [phone, setPhone] = useState(initialData?.phone || (ws.user?.phone || "").replace(/\D/g, ""));
+  const [designation, setDesignation] = useState(initialData?.designation || "Company Owner");
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const hydratedFromUserRef = useRef(Boolean(initialData?.firstName || ws.user?.fullName || ws.user?.phone));
+
+  useEffect(() => {
+    if (initialData) {
+      if (initialData.firstName) setFirstName((prev) => prev || initialData.firstName!);
+      if (initialData.lastName) setLastName((prev) => prev || initialData.lastName!);
+      if (initialData.phone) setPhone((prev) => prev || initialData.phone!);
+      if (initialData.designation) setDesignation((prev) => prev === "Company Owner" ? initialData.designation! : prev);
+    }
+    if (hydratedFromUserRef.current || !ws.user) return;
+    hydratedFromUserRef.current = true;
+    const parts = ws.user.fullName?.trim().split(/\s+/) || [];
+    if (parts[0]) setFirstName((prev) => prev || parts[0]);
+    if (parts.length > 1) setLastName((prev) => prev || parts.slice(1).join(" "));
+    const userPhone = ws.user.phone;
+    if (userPhone) setPhone((prev) => prev || userPhone.replace(/\D/g, ""));
+  }, [ws.user, initialData]);
 
   async function submit() {
-    if (!firstName || !lastName || !phone) {
-      toast.error("First name, last name, and phone number are required.");
+    setSubmitError(null);
+    const trimmedFirst = firstName.trim();
+    const trimmedLast = lastName.trim();
+    const cleanPhone = phone.replace(/\D/g, "");
+    const trimmedDesignation = designation.trim() || "Company Owner";
+
+    if (!trimmedFirst || !trimmedLast || !cleanPhone) {
+      toast.error("First name, last name, and mobile number are required.");
       return;
     }
+    if (cleanPhone.length < 10 || cleanPhone.length > 15) {
+      toast.error("Please enter a valid 10–15 digit mobile number.");
+      return;
+    }
+
     setLoading(true);
     try {
       const adminPayload = {
-        first_name: firstName,
-        last_name: lastName,
-        profile_photo: null,
-        mobile_number: phone.trim(),
-        designation: designation,
-        preferred_language: language,
+        first_name: trimmedFirst,
+        last_name: trimmedLast,
+        mobile_number: cleanPhone,
+        designation: trimmedDesignation,
       };
       await api.post("onboarding/admin-profile", adminPayload);
+      const nextFullName = `${trimmedFirst} ${trimmedLast}`.trim();
+      if (ws.user) {
+        aurix.set({
+          user: {
+            ...ws.user,
+            fullName: nextFullName,
+            phone: cleanPhone,
+          },
+        });
+      }
+      onSaved?.({
+        firstName: trimmedFirst,
+        lastName: trimmedLast,
+        phone: cleanPhone,
+        designation: trimmedDesignation,
+      });
       onNext();
     } catch (err: any) {
-      toast.error(err.message || "Failed to save admin profile. Please try again.");
+      const msg = err?.message || "Failed to save admin profile. Please try again.";
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -1074,6 +1328,11 @@ function AdminProfileStep({ onNext, onBack }: { onNext: () => void; onBack: () =
         </>
       }
     >
+      {submitError ? (
+        <p role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {submitError}
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <Field label="First name">
           <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="First Name" />
@@ -1087,18 +1346,6 @@ function AdminProfileStep({ onNext, onBack }: { onNext: () => void; onBack: () =
         <Field label="Designation">
           <Input value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="Company Owner" />
         </Field>
-        <div className="sm:col-span-2">
-          <Field label="Preferred language">
-            <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger><SelectValue placeholder="Select language" /></SelectTrigger>
-              <SelectContent>
-                {["English", "Spanish", "French", "German", "Hindi", "Mandarin"].map((l) => (
-                  <SelectItem key={l} value={l}>{l}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
       </div>
     </StepCard>
   );
@@ -1106,17 +1353,46 @@ function AdminProfileStep({ onNext, onBack }: { onNext: () => void; onBack: () =
 
 /* ---------------- Step 3: HR Settings ---------------- */
 
-function HRSettingsStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
-  const [workingDays, setWorkingDays] = useState<string[]>(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
-  const [weekStart, setWeekStart] = useState("Monday");
-  const [officeTimingStart, setOfficeTimingStart] = useState("09:00");
-  const [officeTimingEnd, setOfficeTimingEnd] = useState("18:00");
-  const [defaultShift, setDefaultShift] = useState("General Shift");
-  const [timeFormat, setTimeFormat] = useState("12h");
-  const [dateFormat, setDateFormat] = useState("YYYY-MM-DD");
-  const [financialYear, setFinancialYear] = useState("2026-2027");
-  const [leaveTemplate, setLeaveTemplate] = useState("Standard Template");
+function HRSettingsStep({
+  initialData,
+  onSaved,
+  onNext,
+  onBack,
+}: {
+  initialData?: {
+    workingDays?: string[];
+    weekStart?: string;
+    defaultShift?: string;
+    timeFormat?: string;
+    dateFormat?: string;
+    financialYear?: string;
+    leaveTemplate?: string;
+  } | null;
+  onSaved?: (data: {
+    workingDays?: string[];
+    weekStart?: string;
+    defaultShift?: string;
+    timeFormat?: string;
+    dateFormat?: string;
+    financialYear?: string;
+    leaveTemplate?: string;
+  }) => void;
+  onNext: () => void;
+  onBack: () => void;
+}) {
+  const [workingDays, setWorkingDays] = useState<string[]>(
+    initialData?.workingDays ?? ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+  );
+  const [weekStart, setWeekStart] = useState(initialData?.weekStart || "Monday");
+  const [defaultShift, setDefaultShift] = useState(initialData?.defaultShift || "General Shift");
+  const [timeFormat, setTimeFormat] = useState(initialData?.timeFormat || "12h");
+  const [dateFormat, setDateFormat] = useState(initialData?.dateFormat || "YYYY-MM-DD");
+  const [financialYear, setFinancialYear] = useState(initialData?.financialYear || "2026-2027");
+  const [leaveTemplate, setLeaveTemplate] = useState(
+    initialData?.leaveTemplate || "Standard Template",
+  );
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -1125,12 +1401,12 @@ function HRSettingsStep({ onNext, onBack }: { onNext: () => void; onBack: () => 
   }
 
   async function submit() {
+    setSubmitError(null);
     setLoading(true);
     try {
       const hrSettings = {
         working_days: workingDays,
         week_start_day: weekStart,
-        office_timing: `${officeTimingStart} - ${officeTimingEnd}`,
         default_shift: defaultShift,
         time_format: timeFormat,
         date_format: dateFormat,
@@ -1138,9 +1414,21 @@ function HRSettingsStep({ onNext, onBack }: { onNext: () => void; onBack: () => 
         leave_policy_template: leaveTemplate,
       };
       await api.post("onboarding/hr-settings", hrSettings);
+      onSaved?.({
+        workingDays,
+        weekStart,
+        defaultShift,
+        timeFormat,
+        dateFormat,
+        financialYear,
+        leaveTemplate,
+      });
       onNext();
     } catch (err: any) {
-      toast.error(err.message || "Failed to save HR settings. Please try again.");
+      const errField = err?.data?.field ? `${err.data.field}: ` : "";
+      const msg = `${errField}${err?.message || "Failed to save HR settings. Please try again."}`;
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -1164,6 +1452,11 @@ function HRSettingsStep({ onNext, onBack }: { onNext: () => void; onBack: () => 
         </>
       }
     >
+      {submitError ? (
+        <p role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {submitError}
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <Label className="mb-2 block">Working Days</Label>
@@ -1202,15 +1495,6 @@ function HRSettingsStep({ onNext, onBack }: { onNext: () => void; onBack: () => 
         <Field label="Default Shift Name">
           <Input value={defaultShift} onChange={(e) => setDefaultShift(e.target.value)} placeholder="General Shift" />
         </Field>
-
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Office Start Time">
-            <Input type="time" value={officeTimingStart} onChange={(e) => setOfficeTimingStart(e.target.value)} />
-          </Field>
-          <Field label="Office End Time">
-            <Input type="time" value={officeTimingEnd} onChange={(e) => setOfficeTimingEnd(e.target.value)} />
-          </Field>
-        </div>
 
         <Field label="Time Format">
           <Select value={timeFormat} onValueChange={setTimeFormat}>
@@ -1821,7 +2105,25 @@ function ManagersSection() {
 
 /* ---------------- Step 6: Review & Launch ---------------- */
 
-function ReviewStep({ onBack, onFinish, onEdit, loading }: { onBack: () => void; onFinish: () => void; onEdit: (i: number) => void; loading?: boolean }) {
+function ReviewStep({
+  hrSummary,
+  onBack,
+  onFinish,
+  onEdit,
+  loading,
+}: {
+  hrSummary?: {
+    weekStart?: string;
+    defaultShift?: string;
+    timeFormat?: string;
+    financialYear?: string;
+    leaveTemplate?: string;
+  } | null;
+  onBack: () => void;
+  onFinish: () => void;
+  onEdit: (i: number) => void;
+  loading?: boolean;
+}) {
   const ws = useAurix();
   const c = ws.company;
   return (
@@ -1833,7 +2135,9 @@ function ReviewStep({ onBack, onFinish, onEdit, loading }: { onBack: () => void;
           <ReviewLine label="Industry" value={c?.industry} />
           <ReviewLine label="Size" value={c?.size} />
           <ReviewLine label="Email" value={c?.email} />
-          <ReviewLine label="Location" value={[c?.city, c?.country].filter(Boolean).join(", ")} />
+          <ReviewLine label="Phone" value={c?.phone} />
+          <ReviewLine label="Location" value={[c?.city, c?.state, c?.country].filter(Boolean).join(", ")} />
+          <ReviewLine label="Branding Assets" value={[c?.logoUrl || c?.logoDataUrl ? "Logo" : null, c?.stampUrl || c?.stampDataUrl ? "Stamp" : null].filter(Boolean).join(" & ") || "Not uploaded"} />
         </ReviewCard>
         <ReviewCard title="Admin Profile" onEdit={() => onEdit(1)}>
           <ReviewLine label="Name" value={ws.user?.fullName} />
@@ -1841,12 +2145,13 @@ function ReviewStep({ onBack, onFinish, onEdit, loading }: { onBack: () => void;
           <ReviewLine label="Role" value={ws.user?.role} />
         </ReviewCard>
         <ReviewCard title="HR Settings" onEdit={() => onEdit(2)}>
-          <ReviewLine label="Week Start" value="Monday" />
-          <ReviewLine label="Shift" value="General Shift" />
-          <ReviewLine label="Time Format" value="12h" />
+          <ReviewLine label="Week Start" value={hrSummary?.weekStart} />
+          <ReviewLine label="Shift" value={hrSummary?.defaultShift} />
+          <ReviewLine label="Time Format" value={hrSummary?.timeFormat} />
+          <ReviewLine label="Financial Year" value={hrSummary?.financialYear} />
         </ReviewCard>
         <ReviewCard title="Departments & Designations" onEdit={() => onEdit(3)}>
-          <ReviewLine label="Setup Done" value="Yes" />
+          <ReviewLine label="Status" value="Configured" />
         </ReviewCard>
       </div>
     </StepCard>

@@ -124,9 +124,11 @@ export function AIInsightsPage() {
       (Array.isArray(topPerformers) && topPerformers.length > 0) ||
       (Array.isArray(recommendations) && recommendations.length > 0) ||
       (Array.isArray(alerts) && alerts.length > 0) ||
-      (summary !== null && (summary.totalInsights > 0 || summary.actionedCount > 0))
+      (Array.isArray(headcountForecast) && headcountForecast.length > 0) ||
+      (Array.isArray(hiringDemand) && hiringDemand.length > 0) ||
+      (summary !== null && ((summary.totalInsights ?? 0) > 0 || (summary.actionedCount ?? 0) > 0))
     );
-  }, [hasDataFlag, kpis, attrition, burnout, attendance, candidates, topPerformers, recommendations, alerts, summary]);
+  }, [hasDataFlag, kpis, attrition, burnout, attendance, candidates, topPerformers, recommendations, alerts, headcountForecast, hiringDemand, summary]);
 
   return (
     <div className="space-y-6">
@@ -407,7 +409,7 @@ export function AIInsightsPage() {
                   ) : (
                     <ul className="space-y-3">
                       {payrollAlerts.map((p: PayrollAlertItem) => (
-                        <li key={p.title} className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-3 shadow-sm">
+                        <li key={p.id} className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-3 shadow-sm">
                           <div>
                             <div className="font-medium text-foreground">{p.title}</div>
                             <div className="text-xs text-muted-foreground">{p.who} · {p.delta}</div>
@@ -495,7 +497,7 @@ export function AIInsightsPage() {
               ) : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                   {documents.map((d) => (
-                    <DocumentCard key={d.label} document={d} />
+                    <DocumentCard key={d.id} document={d} />
                   ))}
                 </div>
               )}
@@ -640,8 +642,10 @@ const SectionTitle = memo(function SectionTitle({ eyebrow, title, icon: Icon }: 
 
 const KpiCard = memo(function KpiCard({ kpi, delay = 0 }: { kpi: KpiItem; delay?: number }) {
   const Icon = getIconComponent(kpi.icon, HeartPulse);
-  const up = kpi.trend >= 0;
+  const trend = typeof kpi.trend === "number" ? kpi.trend : null;
+  const up = trend !== null ? trend >= 0 : kpi.trend === "up";
   const positive = kpi.invert ? !up : up;
+  const score = typeof kpi.score === "number" ? kpi.score : null;
 
   return (
     <motion.div
@@ -658,14 +662,14 @@ const KpiCard = memo(function KpiCard({ kpi, delay = 0 }: { kpi: KpiItem; delay?
       </div>
       <div className="mt-2 flex items-end justify-between">
         <div className="font-display text-2xl font-semibold tracking-tight text-foreground">
-          {kpi.score}{kpi.label?.toLowerCase().includes("risk") ? "%" : ""}
+          {kpi.value}{kpi.label?.toLowerCase().includes("risk") && typeof kpi.value === "number" ? "%" : ""}
         </div>
-        <div className={`inline-flex items-center gap-0.5 text-xs font-medium ${trendTextClass(positive)}`}>
+        {trend !== null && <div className={`inline-flex items-center gap-0.5 text-xs font-medium ${trendTextClass(positive)}`}>
           {up ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
-          {Math.abs(kpi.trend)}%
-        </div>
+          {Math.abs(trend)}%
+        </div>}
       </div>
-      <Progress value={Math.min(100, Math.max(0, kpi.score))} className="mt-3 h-1.5" />
+      {score !== null && <Progress value={Math.min(100, Math.max(0, score))} className="mt-3 h-1.5" />}
       <div className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
         <span className="truncate">{kpi.hint}</span>
       </div>
@@ -732,7 +736,7 @@ const DocumentCard = memo(function DocumentCard({ document }: { document: Docume
       <div className="mb-3 grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary">
         <Icon className="h-4 w-4" />
       </div>
-      <div className="text-sm font-medium text-foreground">{document.label}</div>
+      <div className="text-sm font-medium text-foreground">{document.label ?? document.name}</div>
       <div className="mt-1 text-xs text-muted-foreground">Auto-fill from employee data</div>
       <div className="absolute right-3 top-3 text-[10px] uppercase tracking-wider text-muted-foreground">AI</div>
     </button>

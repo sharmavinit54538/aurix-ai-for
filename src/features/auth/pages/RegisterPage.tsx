@@ -227,7 +227,7 @@ export function RegisterPage() {
               type={show ? "text" : "password"}
               value={form.password}
               onChange={(e) => set("password", e.target.value)}
-              placeholder="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+              placeholder="••••••••"
               aria-invalid={!!errors.password}
             />
             <button
@@ -252,7 +252,7 @@ export function RegisterPage() {
           ) : null}
           {!form.password && (
             <p className="text-xs text-muted-foreground">
-              Must be 8\u201364 chars with uppercase, lowercase, number & special character (e.g. @, #, !)
+              Must be 8–64 chars with uppercase, lowercase, number & special character (e.g. @, #, !)
             </p>
           )}
           {errors.password ? <p className="text-xs text-destructive">{errors.password}</p> : null}
@@ -265,7 +265,7 @@ export function RegisterPage() {
             type={show ? "text" : "password"}
             value={form.confirm}
             onChange={(e) => set("confirm", e.target.value)}
-            placeholder="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+            placeholder="••••••••"
             aria-invalid={!!errors.confirm}
           />
           {errors.confirm ? <p className="text-xs text-destructive">{errors.confirm}</p> : null}

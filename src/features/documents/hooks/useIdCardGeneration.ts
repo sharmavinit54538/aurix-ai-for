@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { toast } from "sonner";
 import { useAurix } from "@/lib/aurix-store";
 import { documentsApi } from "../api/documentsApi";
+import { useCompanyBranding } from "./useCompanyBranding";
 import {
   ID_CARD_THEMES,
   STANDARD_ID_CARD_TERMS,
@@ -35,6 +36,7 @@ function saveStoredIdCards(cards: EmployeeIdCardData[]) {
 export function useIdCardGeneration() {
   const ws = useAurix();
   const company = ws.company;
+  const branding = useCompanyBranding();
 
   // Active employees list from backend
   const [employees, setEmployees] = useState<Array<{
@@ -113,11 +115,15 @@ export function useIdCardGeneration() {
   // Generate dynamic QR Code for the card back
   useEffect(() => {
     if (!selectedEmployee) return;
+    const resolvedCompanyName =
+      (company?.name && company.name !== "Workspace" ? company.name : "") ||
+      branding.companyName ||
+      "";
     const payload = buildIdCardQrPayload({
       employeeId: selectedEmployee.id,
       employeeCode: selectedEmployee.employeeId,
       employeeName: selectedEmployee.fullName,
-      companyName: company?.name || "",
+      companyName: resolvedCompanyName,
     });
 
     QRCode.toDataURL(payload, {
@@ -130,14 +136,21 @@ export function useIdCardGeneration() {
     })
       .then((url) => setQrCodeDataUrl(url))
       .catch(() => setQrCodeDataUrl(""));
-  }, [selectedEmployee, company]);
+  }, [selectedEmployee, company, branding.companyName]);
 
   // Build the complete ID Card Data object
   const currentCardData: EmployeeIdCardData = useMemo(() => {
-    const companyName = company?.name || "";
-    const companyAddress = company?.address
-      ? [company.address, company.city, company.state, company.country].filter(Boolean).join(", ")
-      : "";
+    const companyName =
+      (company?.name && company.name !== "Workspace" ? company.name : "") ||
+      branding.companyName ||
+      "";
+    const addressLine = company?.address || branding.address;
+    const cityLine = company?.city || branding.city;
+    const stateLine = company?.state || branding.state;
+    const countryLine = company?.country || branding.country;
+    const companyAddress = [addressLine, cityLine, stateLine, countryLine]
+      .filter(Boolean)
+      .join(", ");
 
     return {
       id: `card_${selectedEmployee?.id || "draft"}`,
@@ -151,10 +164,12 @@ export function useIdCardGeneration() {
       photoUrl: customPhotoUrl || undefined,
       companyName,
       companyAddress,
+      companyLogoUrl: branding.logoUrl || undefined,
+      companyStampUrl: branding.stampUrl || undefined,
       emergencyContact,
       employeeContact: employeePhone || selectedEmployee?.phone || "",
       email: selectedEmployee?.email || "",
-      authorizedSignatoryName: "Authorized Signatory",
+      authorizedSignatoryName: branding.signatoryName || "Authorized Signatory",
       qrPayload: qrCodeDataUrl,
       terms: STANDARD_ID_CARD_TERMS,
       theme,
@@ -166,6 +181,7 @@ export function useIdCardGeneration() {
     };
   }, [
     company,
+    branding,
     selectedEmployee,
     bloodGroup,
     customPhotoUrl,

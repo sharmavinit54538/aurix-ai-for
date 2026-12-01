@@ -1,5 +1,8 @@
 import React from "react";
 import type { Company } from "@/lib/aurix-store";
+import { resolveAssetUrl } from "@/lib/company-branding";
+import { useCompanyBranding } from "../../hooks/useCompanyBranding";
+import { CompanyLogoImage } from "./CompanyLogoImage";
 import { CompanyStampAndSignature } from "./CompanyStampAndSignature";
 
 interface HandbookAcknowledgmentPreviewProps {
@@ -15,17 +18,30 @@ export const HandbookAcknowledgmentPreview: React.FC<HandbookAcknowledgmentPrevi
   fields,
   isOfficial = false,
 }) => {
-  const companyName = company?.name || "OFC360 Organization";
+  const branding = useCompanyBranding();
+  const companyName =
+    (company?.name && company.name !== "Workspace" ? company.name : "") ||
+    branding.companyName ||
+    "OFC360 Organization";
+  const logoSrc = resolveAssetUrl(company?.logoUrl || company?.company_logo_url || company?.logoDataUrl);
   const employeeName = employee?.fullName || "Employee Name";
   const designation = fields["Signee Designation"] || employee?.designation || "Employee";
   const versionDate = fields["Version Date"] || new Date().toISOString().split("T")[0];
 
   return (
     <div className="bg-white text-slate-900 shadow-xl border border-slate-200 rounded-xl p-6 sm:p-8 relative overflow-hidden font-sans text-left space-y-5 select-none">
-      <div className="border-b-2 border-slate-900 pb-3 flex justify-between items-start">
-        <div>
-          <h2 className="text-xs sm:text-sm font-extrabold uppercase">{companyName}</h2>
-          <p className="text-[10px] text-slate-500">Corporate Governance & Compliance Policy</p>
+      <div className="border-b-2 border-slate-900 pb-3 flex justify-between items-start gap-3">
+        <div className="flex items-center gap-3">
+          <CompanyLogoImage
+            src={logoSrc}
+            alt={`${companyName} Logo`}
+            className="h-9 max-w-[110px] w-auto object-contain"
+            hideOnMissing
+          />
+          <div>
+            <h2 className="text-xs sm:text-sm font-extrabold uppercase">{companyName}</h2>
+            <p className="text-[10px] text-slate-500">Corporate Governance & Compliance Policy</p>
+          </div>
         </div>
         <span className={`text-[8px] font-bold px-2 py-0.5 rounded uppercase ${
           isOfficial ? "text-emerald-700 bg-emerald-50" : "text-amber-700 bg-amber-50"

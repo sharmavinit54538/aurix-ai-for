@@ -132,3 +132,11 @@ export async function guardDashboardRoute(locationHref?: string): Promise<void> 
     throw redirect({ to: "/employee-onboarding" as any });
   }
 }
+
+/** Tenant AI tools contain company and employee data, not platform metrics. */
+export async function guardTenantAiRoute(locationHref?: string): Promise<void> {
+  await guardDashboardRoute(locationHref);
+  if (normalizeRole(aurix.get().user?.role) === "super_admin") {
+    throw redirect({ to: "/dashboard/super-admin" as any });
+  }
+}

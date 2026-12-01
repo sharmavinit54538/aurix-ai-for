@@ -1,10 +1,19 @@
 import { useState, type FormEvent } from "react";
-import { Briefcase, Building2, Search, UserCog, Users, X } from "lucide-react";
+import { Briefcase, Building2, Eye, Mail, Phone, Search, UserCog, Users, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { useSuperAdminOrganizations, useSuperAdminStatistics } from "../hooks";
+import { useOrganizationDetail, useSuperAdminOrganizations, useSuperAdminStatistics } from "../hooks";
 import {
   AccessDeniedState,
   EmptyState,
@@ -16,8 +25,15 @@ import {
 } from "../components/SuperAdminStates";
 import { isAuthorizationError } from "../errors";
 import { OrganizationStatusBadge } from "../components/Badges";
-import { formatCount, formatDate, formatDateTime, shortId } from "../formatters";
-import type { OrganizationOnboardingFilter } from "../types";
+import {
+  formatCount,
+  formatDate,
+  formatDateTime,
+  formatInrCurrency,
+  MISSING_VALUE,
+  shortId,
+} from "../formatters";
+import type { OrganizationOnboardingFilter, OrganizationRecord } from "../types";
 
 const PAGE_SIZE = 24;
 
@@ -36,6 +52,7 @@ export function SuperAdminOrganizationsPage() {
   const [search, setSearch] = useState("");
   const [onboarding, setOnboarding] = useState<"ALL" | OrganizationOnboardingFilter>("ALL");
   const [page, setPage] = useState(1);
+  const [selectedOrg, setSelectedOrg] = useState<OrganizationRecord | null>(null);
 
   const organizations = useSuperAdminOrganizations({
     page,
@@ -44,6 +61,7 @@ export function SuperAdminOrganizationsPage() {
     onboarding: onboarding === "ALL" ? undefined : onboarding,
   });
   const statistics = useSuperAdminStatistics();
+  const orgDetail = useOrganizationDetail(selectedOrg?.id ?? null);
 
   const filtersActive = Boolean(search) || onboarding !== "ALL";
 
@@ -186,7 +204,13 @@ export function SuperAdminOrganizationsPage() {
                 </div>
 
                 <div className="mt-3">
-                  <h3 className="font-bold text-base text-foreground break-words">{org.name ?? shortId(org.id)}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrg(org)}
+                    className="text-left font-bold text-base text-foreground break-words hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                  >
+                    {org.name ?? shortId(org.id)}
+                  </button>
                   {org.domain && <div className="text-xs text-muted-foreground font-mono mt-0.5">{org.domain}</div>}
                 </div>
 
@@ -213,6 +237,9 @@ export function SuperAdminOrganizationsPage() {
                         {org.primaryHrAdmin.email && (
                           <div className="text-[10px] font-mono text-muted-foreground truncate">{org.primaryHrAdmin.email}</div>
                         )}
+                        {org.primaryHrAdmin.phone && (
+                          <div className="text-[10px] font-mono text-muted-foreground truncate">{org.primaryHrAdmin.phone}</div>
+                        )}
                       </div>
                     ) : (
                       <div className="font-medium text-muted-foreground mt-0.5">Not assigned</div>
@@ -229,9 +256,15 @@ export function SuperAdminOrganizationsPage() {
 
               <div className="mt-4 pt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span title={formatDateTime(org.createdAt)}>Created: {formatDate(org.createdAt)}</span>
-                <span className="text-[11px] text-blue-400 font-medium font-mono" title={org.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrg(org)}
+                  className="inline-flex items-center gap-1 text-[11px] text-blue-400 hover:text-blue-300 font-medium font-mono cursor-pointer"
+                  title={`Inspect organization ${org.id}`}
+                >
+                  <Eye className="h-3 w-3" />
                   ID {shortId(org.id)}
-                </span>
+                </button>
               </div>
             </div>
           ))}
@@ -250,6 +283,122 @@ export function SuperAdminOrganizationsPage() {
           />
         </div>
       )}
+
+      {/* Organization Contact & Subscription Details Dialog */}
+      <Dialog open={selectedOrg !== null} onOpenChange={(open) => !open && setSelectedOrg(null)}>
+        <DialogContent className="sm:max-w-lg bg-card border-border/60 backdrop-blur-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold">
+              <Building2 className="h-4 w-4 text-blue-400" />
+              Organization Profile & Contact Details
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Platform-level tenant contact details, workforce counts, and subscription status.
+            </DialogDescription>
+          </DialogHeader>
+
+          {orgDetail.isPending && !orgDetail.data ? (
+            <div className="space-y-3 py-2">
+              <Skeleton className="h-16 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-xl" />
+            </div>
+          ) : selectedOrg ? (
+            <div className="space-y-4 py-1 text-xs">
+              {orgDetail.isError && (
+                <InlineNotice tone="warning">
+                  Could not load extended organization record ({orgDetail.error?.message}). Showing summary fields below.
+                </InlineNotice>
+              )}
+
+              <div className="rounded-xl border border-border/60 bg-background/50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Company Name</span>
+                  <span className="font-semibold text-foreground">{orgDetail.data?.name ?? selectedOrg.name ?? MISSING_VALUE}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Company ID</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">{orgDetail.data?.id ?? selectedOrg.id}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Domain</span>
+                  <span className="font-mono text-foreground">{orgDetail.data?.domain ?? selectedOrg.domain ?? MISSING_VALUE}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Contact Person</span>
+                  <span className="font-medium text-foreground">
+                    {orgDetail.data?.primaryHrAdmin?.name ??
+                      orgDetail.data?.owner?.name ??
+                      selectedOrg.primaryHrAdmin?.name ??
+                      MISSING_VALUE}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground flex items-center gap-1">
+                    <Mail className="h-3 w-3" /> Contact Email
+                  </span>
+                  <span className="font-mono text-foreground">
+                    {orgDetail.data?.primaryHrAdmin?.email ??
+                      orgDetail.data?.owner?.email ??
+                      selectedOrg.primaryHrAdmin?.email ??
+                      MISSING_VALUE}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground flex items-center gap-1">
+                    <Phone className="h-3 w-3" /> Contact Number
+                  </span>
+                  <span className="font-mono text-foreground">
+                    {orgDetail.data?.primaryHrAdmin?.phone ??
+                      orgDetail.data?.owner?.phone ??
+                      selectedOrg.primaryHrAdmin?.phone ??
+                      MISSING_VALUE}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border/60 bg-background/50 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Plan</span>
+                  <span className="font-semibold text-foreground">
+                    {orgDetail.data?.subscription.plan ?? selectedOrg.plan ?? "No plan"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Access / Subscription Status</span>
+                  <OrganizationStatusBadge status={orgDetail.data?.subscription.access_status ?? selectedOrg.status} />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Payment Status</span>
+                  <span className="font-medium text-foreground">{orgDetail.data?.subscription.payment_status ?? MISSING_VALUE}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Registered</span>
+                  <span className="text-foreground">{formatDateTime(selectedOrg.createdAt)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Users / Employees</span>
+                  <span className="font-semibold text-foreground">
+                    {formatCount(orgDetail.data?.stats.user_count ?? selectedOrg.userCount)} users ·{" "}
+                    {formatCount(orgDetail.data?.stats.employee_count ?? selectedOrg.employeeCount)} employees
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Total Spent / MRR</span>
+                  <span className="font-semibold text-foreground">
+                    {orgDetail.data ? `${formatInrCurrency(orgDetail.data.stats.total_spent)} / ${formatInrCurrency(orgDetail.data.subscription.mrr)}` : MISSING_VALUE}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSelectedOrg(null)} className="h-8 text-xs">
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

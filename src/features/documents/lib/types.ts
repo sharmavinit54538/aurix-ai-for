@@ -333,6 +333,8 @@ export interface EmployeeIdCardData {
   photoUrl?: string;
   companyName: string;
   companyAddress: string;
+  companyLogoUrl?: string;
+  companyStampUrl?: string;
   emergencyContact: string;
   employeeContact: string;
   email: string;

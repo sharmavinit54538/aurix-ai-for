@@ -1,6 +1,9 @@
 import React from "react";
 import { statusBadgeClass } from "@/lib/status-styles";
 import type { Company } from "@/lib/aurix-store";
+import { resolveAssetUrl } from "@/lib/company-branding";
+import { useCompanyBranding } from "../../hooks/useCompanyBranding";
+import { CompanyLogoImage } from "./CompanyLogoImage";
 import { CompanyStampAndSignature } from "./CompanyStampAndSignature";
 
 interface SelectedEmployeeData {
@@ -27,9 +30,24 @@ export const RelievingLetterPreview: React.FC<RelievingLetterPreviewProps> = ({
   fields,
   isOfficial = false,
 }) => {
-  const companyName = company?.name || "OFC360 Organization";
-  const address = company?.address || company?.city ? `${company?.address || ""}, ${company?.city || ""}`.trim() : "Corporate Headquarters";
-  const contact = [company?.website, company?.email, company?.phone].filter(Boolean).join(" • ");
+  const branding = useCompanyBranding();
+  const companyName =
+    (company?.name && company.name !== "Workspace" ? company.name : "") ||
+    branding.companyName ||
+    "OFC360 Organization";
+  const addressParts = [
+    company?.address || branding.address,
+    company?.city || branding.city,
+  ].filter(Boolean);
+  const address = addressParts.length > 0 ? addressParts.join(", ") : "Corporate Headquarters";
+  const contact = [
+    company?.website || branding.website,
+    company?.email || branding.email,
+    company?.phone || branding.phone,
+  ]
+    .filter(Boolean)
+    .join(" • ");
+  const logoSrc = resolveAssetUrl(company?.logoUrl || company?.company_logo_url || company?.logoDataUrl);
   const empName = employee?.fullName || "Employee";
   const empId = employee?.employeeId || "—";
   const role = fields["Role"] || employee?.designation || "—";
@@ -50,9 +68,16 @@ export const RelievingLetterPreview: React.FC<RelievingLetterPreviewProps> = ({
       <div className="flex flex-col sm:flex-row justify-between items-start border-b-2 border-border pb-4 gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold text-sm">
-              {companyName.charAt(0)}
-            </div>
+            <CompanyLogoImage
+              src={logoSrc}
+              alt={`${companyName} Logo`}
+              className="h-9 max-w-[110px] w-auto object-contain"
+              fallback={
+                <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold text-sm shrink-0">
+                  {companyName.charAt(0)}
+                </div>
+              }
+            />
             <div>
               <h2 className="text-xs sm:text-sm font-extrabold tracking-wider text-foreground uppercase">
                 {companyName}

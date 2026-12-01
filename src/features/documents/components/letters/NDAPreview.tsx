@@ -1,5 +1,8 @@
 import React from "react";
 import type { Company } from "@/lib/aurix-store";
+import { resolveAssetUrl } from "@/lib/company-branding";
+import { useCompanyBranding } from "../../hooks/useCompanyBranding";
+import { CompanyLogoImage } from "./CompanyLogoImage";
 import { CompanyStampAndSignature } from "./CompanyStampAndSignature";
 
 interface NDAPreviewProps {
@@ -15,8 +18,17 @@ export const NDAPreview: React.FC<NDAPreviewProps> = ({
   fields,
   isOfficial = false,
 }) => {
-  const companyName = company?.name || "OFC360 Organization";
-  const address = company?.address || company?.city ? `${company?.address || ""}, ${company?.city || ""}`.trim() : "Corporate Headquarters";
+  const branding = useCompanyBranding();
+  const companyName =
+    (company?.name && company.name !== "Workspace" ? company.name : "") ||
+    branding.companyName ||
+    "OFC360 Organization";
+  const addressParts = [
+    company?.address || branding.address,
+    company?.city || branding.city,
+  ].filter(Boolean);
+  const address = addressParts.length > 0 ? addressParts.join(", ") : "Corporate Headquarters";
+  const logoSrc = resolveAssetUrl(company?.logoUrl || company?.company_logo_url || company?.logoDataUrl);
   const recipient = employee?.fullName || fields["Recipient Name"] || "Recipient Party";
   const witness = fields["Witness Name"] || "Legal Department Representative";
   const duration = fields["Duration (Years)"] || "—";
@@ -30,11 +42,19 @@ export const NDAPreview: React.FC<NDAPreviewProps> = ({
       </div>
 
       <div className="flex flex-col sm:flex-row justify-between items-start border-b-2 border-slate-900 pb-4 gap-4">
-        <div className="space-y-1">
-          <h2 className="text-xs sm:text-sm font-extrabold tracking-wider text-slate-900 uppercase">
-            {companyName}
-          </h2>
-          <p className="text-[9px] text-slate-600">Address: {address}</p>
+        <div className="flex items-center gap-3">
+          <CompanyLogoImage
+            src={logoSrc}
+            alt={`${companyName} Logo`}
+            className="h-9 max-w-[110px] w-auto object-contain"
+            hideOnMissing
+          />
+          <div className="space-y-1">
+            <h2 className="text-xs sm:text-sm font-extrabold tracking-wider text-slate-900 uppercase">
+              {companyName}
+            </h2>
+            <p className="text-[9px] text-slate-600">Address: {address}</p>
+          </div>
         </div>
         <div className="text-right space-y-1 shrink-0">
           <span className="inline-block bg-indigo-950 text-white text-[9px] font-bold px-2.5 py-1 rounded tracking-wider uppercase">

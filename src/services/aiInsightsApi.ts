@@ -2,12 +2,12 @@ import { api } from "@/api/client";
 
 export const aiInsightsApi = {
   getWorkforcePlanning: async () => {
-    const res = await api.get<any>("/ai/workforce-planning");
-    return res?.data ?? res ?? { summary: null, kpis: [] };
+    const res = await api.get<any>("/api/v1/ai/workforce/dashboard");
+    return res?.data ?? res;
   },
   getDashboard: async () => {
-    const res = await api.get<any>("/ai/insights");
-    return res?.data ?? res ?? { summary: null, kpis: [] };
+    const res = await api.get<any>("/api/v1/ai/analytics/dashboard");
+    return res?.data ?? res;
   },
 };
 

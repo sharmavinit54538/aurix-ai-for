@@ -40,6 +40,7 @@ export function getEndpointTimeout(url?: string): number {
     path.includes("/ai/chat/report") ||
     path.includes("/ai/chat/analytics") ||
     path.includes("/ai/chat/recommendations") ||
+    path.includes("/ai-hub/policy-assistant/check-compliance") ||
     (path.includes("/ai-hub/") && (path.includes("/analyze") || path.includes("/generate") || path.includes("/scan")))
   ) {
     return API_TIMEOUTS.aiComplex;
@@ -50,7 +51,9 @@ export function getEndpointTimeout(url?: string): number {
     path.includes("/chat-assistant/stream") ||
     path.includes("/ai/chat/message") ||
     path.includes("/ai/chat/query") ||
-    path.includes("/ai/chat/stream")
+    path.includes("/ai/chat/stream") ||
+    path.includes("/ai/policy/chat") ||
+    path.includes("/ai-hub/policy-assistant/ask")
   ) {
     return API_TIMEOUTS.aiMessage;
   }
@@ -96,6 +99,17 @@ apiInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     if (config.url) {
       config.url = normalizeApiPath(config.url);
+    }
+    if (
+      typeof FormData !== "undefined" &&
+      config.data instanceof FormData &&
+      config.headers
+    ) {
+      if (typeof (config.headers as { delete?: (name: string) => void }).delete === "function") {
+        (config.headers as { delete: (name: string) => void }).delete("Content-Type");
+      } else {
+        delete config.headers["Content-Type"];
+      }
     }
     if (!config.timeout || config.timeout === API_TIMEOUTS.standard) {
       config.timeout = getEndpointTimeout(config.url);

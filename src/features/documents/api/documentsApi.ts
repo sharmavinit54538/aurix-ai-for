@@ -292,17 +292,137 @@ export const documentsApi = {
     source: "employee" | "company",
     documentName = "Document",
     options?: { log?: boolean }
-  ): Promise<{ blob: Blob; contentDisposition?: string }> {
+  ): Promise<{ blob: Blob; contentDisposition?: string; directUrl?: string }> {
     const path =
       source === "company"
         ? `/documents/company/${id}/download`
         : `/documents/employees/${id}/download`;
 
-    const res = await apiInstance.get(path, {
-      params: { download: true },
-      responseType: "blob",
-      headers: { Accept: "application/octet-stream, application/pdf, image/*, */*" },
-    });
+    let res;
+    try {
+      res = await apiInstance.get(path, {
+        params: { download: true },
+        responseType: "blob",
+        headers: { Accept: "application/octet-stream, application/pdf, image/*, */*" },
+      });
+    } catch (err: unknown) {
+      const errObj = err as { response?: { data?: unknown; status?: number } };
+      const status = errObj?.response?.status;
+
+      // For employee documents returning 400/404 on /download, check detail/versions fallback
+      if (source === "employee" && (status === 400 || status === 404)) {
+        try {
+          const detailRes = await apiInstance.get(`/documents/employees/${id}`);
+          const detail = (detailRes.data?.data ?? detailRes.data ?? {}) as Record<string, unknown>;
+          const fallbackUrl =
+            detail.file_url ?? detail.download_url ?? detail.document_url ?? detail.url;
+          const isSameDownloadPath =
+            typeof fallbackUrl === "string" &&
+            (fallbackUrl.trim() === path ||
+              fallbackUrl.trim() === `/api/v1${path}` ||
+              fallbackUrl.trim().endsWith(path));
+
+          if (typeof fallbackUrl === "string" && fallbackUrl.trim() && !isSameDownloadPath) {
+            const url = fallbackUrl.trim();
+            try {
+              const fetched = url.startsWith("/")
+                ? await apiInstance.get(url, { responseType: "blob" }).then((r) => r.data as Blob)
+                : await fetch(url).then((r) => (r.ok ? r.blob() : new Blob()));
+              if (fetched && fetched.size > 0) {
+                return { blob: fetched, directUrl: url };
+              }
+            } catch {
+              // Do not return an unverified URL if fetching failed
+            }
+          }
+
+          const inlineText =
+            detail.raw_content ?? detail.content ?? detail.extracted_text ?? detail.ocr_text;
+          if (typeof inlineText === "string" && inlineText.trim()) {
+            return { blob: new Blob([inlineText], { type: "text/plain;charset=utf-8" }) };
+          }
+
+          const versionsRes = await apiInstance.get(`/documents/employees/${id}/versions`);
+          const vList = versionsRes.data?.data?.items ?? versionsRes.data?.data ?? versionsRes.data ?? [];
+          const latestVersion = Array.isArray(vList) && vList.length > 0
+            ? (vList[0]?.version_number ?? vList[0]?.version)
+            : undefined;
+          if (latestVersion !== undefined && latestVersion !== null) {
+            const verRes = await apiInstance.get(
+              `/documents/employees/${id}/versions/${latestVersion}/download`,
+              { responseType: "blob" },
+            );
+            if (verRes.data instanceof Blob && verRes.data.size > 0) {
+              return {
+                blob: verRes.data,
+                contentDisposition:
+                  verRes.headers?.["content-disposition"] || verRes.headers?.["Content-Disposition"],
+              };
+            }
+          }
+        } catch {
+          // Fall through to surface the original backend error message
+        }
+      }
+
+      if (errObj?.response?.data instanceof Blob) {
+        try {
+          const text = await errObj.response.data.text();
+          const parsed = JSON.parse(text) as { detail?: string; message?: string; error?: string };
+          const serverMsg = parsed?.detail || parsed?.message || parsed?.error;
+          if (serverMsg) {
+            const enriched = new Error(serverMsg) as Error & { response?: { status?: number } };
+            enriched.response = { status: errObj.response.status };
+            throw enriched;
+          }
+        } catch (parseErr) {
+          if (parseErr instanceof Error && !(parseErr instanceof SyntaxError)) {
+            throw parseErr;
+          }
+        }
+      }
+      throw err;
+    }
+
+    let blob = res.data as Blob;
+    let directUrl: string | undefined;
+
+    // Handle backends that return a JSON wrapper with a presigned/download URL or error
+    if (blob && (blob.type.includes("application/json") || blob.type.includes("text/json"))) {
+      try {
+        const text = await blob.text();
+        const parsed = JSON.parse(text) as Record<string, unknown>;
+        const nested = (parsed.data && typeof parsed.data === "object"
+          ? parsed.data
+          : parsed) as Record<string, unknown>;
+        const candidateUrl =
+          nested.url ?? nested.download_url ?? nested.file_url ?? nested.document_url;
+
+        if (typeof candidateUrl === "string" && candidateUrl.trim()) {
+          directUrl = candidateUrl.trim();
+          try {
+            const fetched = await fetch(directUrl);
+            if (fetched.ok) {
+              blob = await fetched.blob();
+            }
+          } catch {
+            // Keep directUrl so preview iframe/img can still attempt direct rendering
+          }
+        } else {
+          const msg =
+            (typeof parsed.detail === "string" && parsed.detail) ||
+            (typeof parsed.message === "string" && parsed.message) ||
+            (typeof parsed.error === "string" && parsed.error);
+          if (msg) {
+            throw new Error(msg);
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && !(err instanceof SyntaxError)) {
+          throw err;
+        }
+      }
+    }
 
     if (options?.log !== false) {
       logDocumentAuditEvent({
@@ -314,8 +434,9 @@ export const documentsApi = {
     }
 
     return {
-      blob: res.data as Blob,
+      blob,
       contentDisposition: res.headers?.["content-disposition"] || res.headers?.["Content-Disposition"],
+      directUrl,
     };
   },
 
@@ -414,7 +535,6 @@ try {
 
   // ── Document Templates ─────────────────────────────────────────────────────
   async listTemplates(): Promise<DocumentTemplate[]> {
-    try {
       const res = await apiInstance.get("/document-templates", {
         headers: { "Cache-Control": "no-cache" },
         skipCache: true,
@@ -435,9 +555,6 @@ try {
         createdAt: String(item.created_at || new Date().toISOString()),
         updatedAt: item.updated_at ? String(item.updated_at) : undefined,
       }));
-    } catch (error) {
-      throw error;
-    }
   },
 
   async createTemplate(payload: {

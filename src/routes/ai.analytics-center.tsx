@@ -98,11 +98,13 @@ function Page() {
   const kpis: AIKpi[] = useMemo(() => {
     if (backendKpis && backendKpis.length > 0) {
       return backendKpis.map((k) => {
-        const unit = getUnitForLabel(k.label);
+        const label = k.label ?? k.title ?? "Metric";
+        const rawValue = k.score ?? k.value;
+        const unit = getUnitForLabel(label);
         return {
-          label: k.label,
-          value: formatKpiValue(k.score, unit),
-          trend: k.trend,
+          label,
+          value: typeof rawValue === "number" ? formatKpiValue(rawValue, unit) : String(rawValue ?? "—"),
+          trend: typeof k.trend === "number" ? k.trend : undefined,
           hint: k.hint,
           icon: (k.icon && ICON_MAP[k.icon]) ? ICON_MAP[k.icon] : Brain,
           invert: k.invert,

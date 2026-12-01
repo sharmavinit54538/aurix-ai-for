@@ -1,5 +1,18 @@
 import { apiInstance } from "@/api";
 import { aurix } from "@/lib/aurix-store";
+import {
+  clearLocalBrandingOverride,
+  cleanBrandingString,
+  extractBrandingAssets,
+  getBrandingTenantKey,
+  normalizeCurrencyCode,
+  normalizeMonthName,
+  normalizeTimezoneValue,
+  notifyCompanyBrandingChanged,
+  resolveAssetUrl,
+  syncCompanyBrandingToStore,
+} from "@/lib/company-branding";
+import { fetchOnboardingFallbackRecord } from "@/features/documents/hooks/useCompanyBranding";
 import { profileApi } from "@/services/profileApi";
 import type { UpdateCurrentUserPayload } from "@/store/profile/profileTypes";
 import { settingsApi } from "@/services/settingsApi";
@@ -85,34 +98,153 @@ function getErrorStatus(err: unknown): number | undefined {
 // 1. Company API
 // ─────────────────────────────────────────────────────────────
 
+function isCompanyFormMissingOnboardingFields(form: CompanySettingsForm): boolean {
+  return (
+    !form.logoUrl ||
+    !form.stampUrl ||
+    !form.address ||
+    !form.contactEmail ||
+    !form.contactPhone ||
+    !form.website ||
+    !form.city ||
+    !form.state ||
+    !form.country ||
+    !form.timezone ||
+    !form.currency ||
+    !form.financialYearStart
+  );
+}
+
+function extractForbiddenExtraFields(err: unknown): string[] {
+  if (!err || typeof err !== "object") return [];
+  const resp = (err as { response?: { status?: number; data?: Record<string, unknown> } }).response;
+  if (resp?.status !== 422 || !resp.data) return [];
+  const fields: string[] = [];
+  if (typeof resp.data.field === "string" && resp.data.field) {
+    fields.push(resp.data.field);
+  }
+  if (Array.isArray(resp.data.errors)) {
+    for (const item of resp.data.errors) {
+      if (item && typeof item === "object" && typeof (item as { field?: unknown }).field === "string") {
+        fields.push((item as { field: string }).field);
+      }
+    }
+  }
+  if (Array.isArray(resp.data.detail)) {
+    for (const item of resp.data.detail) {
+      if (item && typeof item === "object") {
+        const loc = (item as { loc?: unknown[] }).loc;
+        const lastKey = Array.isArray(loc) ? loc[loc.length - 1] : undefined;
+        if (typeof lastKey === "string") fields.push(lastKey);
+      }
+    }
+  }
+  return Array.from(new Set(fields));
+}
+
 export async function fetchCompanySettings(): Promise<CompanySettingsForm> {
   const res = await apiInstance.get("/api/v1/settings/company");
   const data = extractPayload<Record<string, unknown>>(res, {});
-  return {
-    name: String(data.name || data.company_name || ""),
-    logoUrl: String(data.logo_url || data.logoUrl || data.logo || ""),
-    logoDataUrl: String(data.logo_data_url || data.logoDataUrl || ""),
-    stampUrl: String(data.stamp_url || data.stampUrl || ""),
-    stampDataUrl: String(data.stamp_data_url || data.stampDataUrl || ""),
-    address: String(data.address || ""),
-    city: String(data.city || ""),
-    state: String(data.state || ""),
-    country: String(data.country || ""),
-    postalCode: String(data.postal_code || data.postalCode || data.zip || ""),
-    contactEmail: String(data.email || ""),
-    contactPhone: String(data.phone || data.contactPhone || ""),
-    website: String(data.website || ""),
-    timezone: String(data.timezone || ""),
-    currency: String(data.currency || ""),
-    financialYearStart: String(data.fiscal_year_start || data.financialYearStart || ""),
-    financialYearEnd: String(data.fiscal_year_end || data.financialYearEnd || ""),
+  const assets = extractBrandingAssets(data);
+  const currentCompany = aurix.get().company;
+
+  let form: CompanySettingsForm = {
+    name: assets.name || "",
+    logoUrl: assets.logoUrl || "",
+    logoDataUrl: assets.logoDataUrl || "",
+    stampUrl: assets.stampUrl || "",
+    stampDataUrl: assets.stampDataUrl || "",
+    address: assets.address || "",
+    city: assets.city || "",
+    state: assets.state || "",
+    country: assets.country || "",
+    postalCode: assets.postalCode || "",
+    contactEmail: assets.email || "",
+    contactPhone: assets.phone || "",
+    website: assets.website || "",
+    timezone: assets.timezone || "",
+    currency: assets.currency || "",
+    financialYearStart: assets.financialYearStart || "",
+    financialYearEnd: assets.financialYearEnd || "",
   };
+
+  if (isCompanyFormMissingOnboardingFields(form)) {
+    const onboardingRecord = await fetchOnboardingFallbackRecord();
+    if (onboardingRecord) {
+      const ob = extractBrandingAssets(onboardingRecord);
+      form = {
+        ...form,
+        name: form.name || ob.name || "",
+        logoUrl: form.logoUrl || ob.logoUrl || "",
+        logoDataUrl: form.logoDataUrl || ob.logoDataUrl || "",
+        stampUrl: form.stampUrl || ob.stampUrl || "",
+        stampDataUrl: form.stampDataUrl || ob.stampDataUrl || "",
+        address: form.address || ob.address || "",
+        city: form.city || ob.city || "",
+        state: form.state || ob.state || "",
+        country: form.country || ob.country || "",
+        postalCode: form.postalCode || ob.postalCode || "",
+        contactEmail: form.contactEmail || ob.email || "",
+        contactPhone: form.contactPhone || ob.phone || "",
+        website: form.website || ob.website || "",
+        timezone: form.timezone || ob.timezone || "",
+        currency: form.currency || ob.currency || "",
+        financialYearStart: form.financialYearStart || ob.financialYearStart || "",
+        financialYearEnd: form.financialYearEnd || ob.financialYearEnd || "",
+      };
+    }
+  }
+
+  // Fallback to locally stored branding ONLY if backend has not returned the uploaded file URLs yet
+  form = {
+    ...form,
+    name:
+      form.name ||
+      (currentCompany?.name && currentCompany.name !== "Workspace" ? currentCompany.name : ""),
+    logoUrl: form.logoUrl || resolveAssetUrl(currentCompany?.logoUrl) || "",
+    logoDataUrl: form.logoDataUrl || currentCompany?.logoDataUrl || "",
+    stampUrl: form.stampUrl || resolveAssetUrl(currentCompany?.stampUrl) || "",
+    stampDataUrl: form.stampDataUrl || currentCompany?.stampDataUrl || "",
+    address: form.address || currentCompany?.address || "",
+    city: form.city || currentCompany?.city || "",
+    state: form.state || currentCompany?.state || "",
+    country: form.country || currentCompany?.country || "",
+    contactEmail: form.contactEmail || currentCompany?.email || "",
+    contactPhone: form.contactPhone || currentCompany?.phone || "",
+    website: form.website || currentCompany?.website || "",
+    timezone: form.timezone || normalizeTimezoneValue(currentCompany?.timezone) || "",
+    currency: form.currency || normalizeCurrencyCode(currentCompany?.currency) || "",
+  };
+
+  if (form.logoUrl || form.stampUrl || form.name) {
+    syncCompanyBrandingToStore({
+      id: data.id ? String(data.id) : currentCompany?.id,
+      name: form.name || undefined,
+      email: form.contactEmail || undefined,
+      phone: form.contactPhone || undefined,
+      address: form.address || undefined,
+      city: form.city || undefined,
+      state: form.state || undefined,
+      country: form.country || undefined,
+      website: form.website || undefined,
+      timezone: form.timezone || undefined,
+      currency: form.currency || undefined,
+      ...(form.logoUrl ? { logoUrl: form.logoUrl, company_logo_url: form.logoUrl } : {}),
+      ...(form.logoDataUrl ? { logoDataUrl: form.logoDataUrl } : {}),
+      ...(assets.rawLogo ? { company_logo: assets.rawLogo } : {}),
+      ...(form.stampUrl ? { stampUrl: form.stampUrl, company_stamp_url: form.stampUrl } : {}),
+      ...(form.stampDataUrl ? { stampDataUrl: form.stampDataUrl } : {}),
+      ...(assets.rawStamp ? { company_stamp: assets.rawStamp } : {}),
+    });
+  }
+
+  return form;
 }
 
 export async function updateCompanySettings(
   data: CompanySettingsForm,
 ): Promise<CompanySettingsForm> {
-  const payload = {
+  const payload: Record<string, unknown> = {
     name: data.name,
     email: data.contactEmail,
     phone: data.contactPhone,
@@ -121,35 +253,117 @@ export async function updateCompanySettings(
     city: data.city,
     state: data.state,
     country: data.country,
+    postal_code: data.postalCode || undefined,
     timezone: data.timezone,
-    currency: data.currency,
+    currency: normalizeCurrencyCode(data.currency) || data.currency,
+    fiscal_year_start: normalizeMonthName(data.financialYearStart) || data.financialYearStart || undefined,
+    fiscal_year_end: normalizeMonthName(data.financialYearEnd) || data.financialYearEnd || undefined,
   };
 
-  const res = await apiInstance.put("/api/v1/settings/company", payload);
-  const updated = extractPayload<Record<string, unknown>>(res, payload);
-
-  if (updated?.name) {
-    const currentWs = aurix.get();
-    aurix.set({
-      company: {
-        id: String(updated.id || currentWs.company?.id || ""),
-        name: String(updated.name),
-        email: updated.email ? String(updated.email) : undefined,
-        phone: updated.phone ? String(updated.phone) : undefined,
-        address: updated.address ? String(updated.address) : undefined,
-        city: updated.city ? String(updated.city) : undefined,
-        state: updated.state ? String(updated.state) : undefined,
-        country: updated.country ? String(updated.country) : undefined,
-        website: updated.website ? String(updated.website) : undefined,
-        timezone: updated.timezone ? String(updated.timezone) : undefined,
-      },
-    });
+  let res;
+  try {
+    res = await apiInstance.put("/api/v1/settings/company", payload);
+  } catch (err: unknown) {
+    const forbidden = extractForbiddenExtraFields(err);
+    const optionalKeys = new Set(["postal_code", "fiscal_year_start", "fiscal_year_end"]);
+    const retryKeys = forbidden.filter((f) => optionalKeys.has(f));
+    if (retryKeys.length > 0) {
+      const stripped = { ...payload };
+      for (const k of retryKeys) delete stripped[k];
+      res = await apiInstance.put("/api/v1/settings/company", stripped);
+    } else {
+      throw err;
+    }
   }
 
-  return {
-    ...data,
-    name: String(updated.name || data.name),
+  const updated = extractPayload<Record<string, unknown>>(res, payload);
+  const updatedAssets = extractBrandingAssets(updated);
+
+  const nextForm: CompanySettingsForm = {
+    name: updatedAssets.name || data.name,
+    logoUrl: updatedAssets.logoUrl || resolveAssetUrl(data.logoUrl) || "",
+    logoDataUrl: updatedAssets.logoDataUrl || data.logoDataUrl || "",
+    stampUrl: updatedAssets.stampUrl || resolveAssetUrl(data.stampUrl) || "",
+    stampDataUrl: updatedAssets.stampDataUrl || data.stampDataUrl || "",
+    address: updatedAssets.address ?? data.address,
+    city: updatedAssets.city ?? data.city,
+    state: updatedAssets.state ?? data.state,
+    country: updatedAssets.country ?? data.country,
+    postalCode: updatedAssets.postalCode ?? data.postalCode,
+    contactEmail: updatedAssets.email ?? data.contactEmail,
+    contactPhone: updatedAssets.phone ?? data.contactPhone,
+    website: updatedAssets.website ?? data.website,
+    timezone: updatedAssets.timezone ?? data.timezone,
+    currency: updatedAssets.currency ?? (normalizeCurrencyCode(data.currency) || data.currency),
+    financialYearStart: updatedAssets.financialYearStart ?? data.financialYearStart,
+    financialYearEnd: updatedAssets.financialYearEnd ?? data.financialYearEnd,
   };
+
+  syncCompanyBrandingToStore({
+    id: updated.id ? String(updated.id) : aurix.get().company?.id,
+    name: nextForm.name,
+    email: nextForm.contactEmail || undefined,
+    phone: nextForm.contactPhone || undefined,
+    address: nextForm.address || undefined,
+    city: nextForm.city || undefined,
+    state: nextForm.state || undefined,
+    country: nextForm.country || undefined,
+    website: nextForm.website || undefined,
+    timezone: nextForm.timezone || undefined,
+    currency: nextForm.currency || undefined,
+    ...(nextForm.logoUrl ? { logoUrl: nextForm.logoUrl, company_logo_url: nextForm.logoUrl } : {}),
+    ...(nextForm.logoDataUrl ? { logoDataUrl: nextForm.logoDataUrl } : {}),
+    ...(nextForm.stampUrl ? { stampUrl: nextForm.stampUrl, company_stamp_url: nextForm.stampUrl } : {}),
+    ...(nextForm.stampDataUrl ? { stampDataUrl: nextForm.stampDataUrl } : {}),
+  });
+  notifyCompanyBrandingChanged();
+
+  return nextForm;
+}
+
+export async function syncOnboardingCompanyToSettings(
+  companyInput: Partial<CompanySettingsForm>,
+  files?: { logoFile?: File | null; stampFile?: File | null },
+): Promise<{ logoUrl?: string; stampUrl?: string }> {
+  const result: { logoUrl?: string; stampUrl?: string } = {};
+  const payload: Record<string, unknown> = {
+    name: companyInput.name || "",
+    email: companyInput.contactEmail || "",
+    phone: companyInput.contactPhone || "",
+    website: companyInput.website || "",
+    address: companyInput.address || "",
+    city: companyInput.city || "",
+    state: companyInput.state || "",
+    country: companyInput.country || "",
+    timezone: companyInput.timezone || "",
+    currency: normalizeCurrencyCode(companyInput.currency) || companyInput.currency || "",
+  };
+
+  try {
+    await apiInstance.put("/api/v1/settings/company", payload);
+  } catch {
+    // Non-fatal: onboarding step continues cleanly if /settings/company requires post-onboarding state
+  }
+
+  if (files?.logoFile) {
+    try {
+      const up = await uploadCompanyLogo(files.logoFile);
+      if (up.logoUrl) result.logoUrl = up.logoUrl;
+    } catch {
+      // Non-fatal fallback to company_logo data URL stored via onboarding/company
+    }
+  }
+
+  if (files?.stampFile) {
+    try {
+      const up = await uploadCompanyStamp(files.stampFile);
+      if (up.stampUrl) result.stampUrl = up.stampUrl;
+    } catch {
+      // Non-fatal fallback to company_stamp data URL stored via onboarding/company
+    }
+  }
+
+  return result;
 }
 
 export async function uploadCompanyLogo(file: File): Promise<{ logoUrl: string }> {
@@ -160,7 +374,30 @@ export async function uploadCompanyLogo(file: File): Promise<{ logoUrl: string }
     // Let browser/Axios set multipart/form-data boundary automatically
     const res = await apiInstance.post("/api/v1/settings/company/logo", formData);
     const data = extractPayload<Record<string, unknown>>(res, {});
-    const logoUrl = String(data.logo_url || data.logoUrl || data.url || data.logo || "");
+    const assets = extractBrandingAssets(data, { allowGenericUrl: true });
+    const rawLogo = String(
+      data.logo_url ||
+        data.company_logo_url ||
+        data.logoUrl ||
+        data.url ||
+        data.logo ||
+        data.company_logo ||
+        "",
+    );
+    const logoUrl = assets.logoUrl || resolveAssetUrl(rawLogo) || rawLogo;
+
+    if (logoUrl) {
+      const ws = aurix.get();
+      clearLocalBrandingOverride(getBrandingTenantKey(ws.company, ws.user), ["logoDataUrl"]);
+      syncCompanyBrandingToStore({
+        logoUrl,
+        logoDataUrl: assets.logoDataUrl || logoUrl,
+        company_logo_url: logoUrl,
+        company_logo: assets.rawLogo || rawLogo || logoUrl,
+      });
+      notifyCompanyBrandingChanged();
+    }
+
     return { logoUrl };
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {
@@ -177,7 +414,30 @@ export async function uploadCompanyStamp(file: File): Promise<{ stampUrl: string
   try {
     const res = await apiInstance.post("/api/v1/settings/company/stamp", formData);
     const data = extractPayload<Record<string, unknown>>(res, {});
-    const stampUrl = String(data.stamp_url || data.stampUrl || data.url || "");
+    const assets = extractBrandingAssets(data, { allowGenericUrl: true });
+    const rawStamp = String(
+      data.stamp_url ||
+        data.company_stamp_url ||
+        data.stampUrl ||
+        data.url ||
+        data.stamp ||
+        data.company_stamp ||
+        "",
+    );
+    const stampUrl = assets.stampUrl || resolveAssetUrl(rawStamp) || rawStamp;
+
+    if (stampUrl) {
+      const ws = aurix.get();
+      clearLocalBrandingOverride(getBrandingTenantKey(ws.company, ws.user), ["stampDataUrl"]);
+      syncCompanyBrandingToStore({
+        stampUrl,
+        stampDataUrl: assets.stampDataUrl || stampUrl,
+        company_stamp_url: stampUrl,
+        company_stamp: assets.rawStamp || rawStamp || stampUrl,
+      });
+      notifyCompanyBrandingChanged();
+    }
+
     return { stampUrl };
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {
@@ -192,70 +452,152 @@ export async function uploadCompanyStamp(file: File): Promise<{ stampUrl: string
 // ─────────────────────────────────────────────────────────────
 
 export async function fetchMyProfile(): Promise<MyProfileForm> {
+  let profileData: Record<string, unknown> = {};
   try {
     const res = await apiInstance.get("/api/v1/settings/profile");
-    const data = extractPayload<Record<string, unknown>>(res, {});
-    if (data && (data.full_name || data.name || data.email)) {
-      return {
-        name: String(data.full_name || data.name || ""),
-        email: String(data.email || ""),
-        phone: String(data.phone || ""),
-        avatarUrl: String(data.avatar_url || data.avatarUrl || ""),
-        designation: String(data.designation || ""),
-        department: String(data.department || ""),
-      };
-    }
+    profileData = extractPayload<Record<string, unknown>>(res, {});
   } catch {
-    // Fallback to user session endpoint
+    // Fallback to session / onboarding profile below
   }
 
-  const user = await profileApi.getCurrentUser();
-  return {
-    name: user.fullName || user.name || "",
-    email: user.email || "",
-    phone: user.phone || "",
-    avatarUrl: user.avatarUrl || "",
-    designation: user.designation || "",
-    department: user.department || "",
+  const extractProfileFields = (d: Record<string, unknown>): MyProfileForm => {
+    const combinedFirstLast = [
+      cleanBrandingString(d.first_name),
+      cleanBrandingString(d.last_name),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const name =
+      cleanBrandingString(d.full_name) ||
+      cleanBrandingString(d.fullName) ||
+      cleanBrandingString(d.name) ||
+      combinedFirstLast ||
+      "";
+    const phone =
+      cleanBrandingString(d.phone) ||
+      cleanBrandingString(d.mobile_number) ||
+      cleanBrandingString(d.phone_number) ||
+      "";
+    const rawAvatar =
+      cleanBrandingString(d.avatar_url) ||
+      cleanBrandingString(d.avatarUrl) ||
+      cleanBrandingString(d.avatar) ||
+      "";
+    return {
+      name,
+      email: cleanBrandingString(d.email) || "",
+      phone,
+      avatarUrl: resolveAssetUrl(rawAvatar) || rawAvatar,
+      designation: cleanBrandingString(d.designation) || "",
+      department: cleanBrandingString(d.department) || "",
+    };
   };
+
+  let form = extractProfileFields(profileData);
+
+  if (!form.name || !form.email || !form.phone || !form.designation) {
+    try {
+      const user = (await profileApi.getCurrentUser()) as Record<string, unknown>;
+      const sessionForm = extractProfileFields(user || {});
+      form = {
+        name: form.name || sessionForm.name,
+        email: form.email || sessionForm.email,
+        phone: form.phone || sessionForm.phone,
+        avatarUrl: form.avatarUrl || sessionForm.avatarUrl,
+        designation: form.designation || sessionForm.designation,
+        department: form.department || sessionForm.department,
+      };
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
+  if (!form.name || !form.phone || !form.designation) {
+    try {
+      const onbRes = await apiInstance.get("/onboarding/profile");
+      const onbData = extractPayload<Record<string, unknown>>(onbRes, {});
+      const onbForm = extractProfileFields(onbData);
+      form = {
+        ...form,
+        name: form.name || onbForm.name,
+        email: form.email || onbForm.email,
+        phone: form.phone || onbForm.phone,
+        avatarUrl: form.avatarUrl || onbForm.avatarUrl,
+        designation: form.designation || onbForm.designation,
+        department: form.department || onbForm.department,
+      };
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
+  return form;
 }
 
 export async function updateMyProfile(form: MyProfileForm): Promise<MyProfileForm> {
   const payload: UpdateCurrentUserPayload = {};
-  if (form.name?.trim()) payload.full_name = form.name.trim();
+  if (form.name?.trim()) {
+    payload.full_name = form.name.trim();
+    payload.name = form.name.trim();
+  }
   if (form.email?.trim()) payload.email = form.email.trim();
   if (form.phone !== undefined && form.phone !== null) payload.phone = form.phone.trim();
   if (form.designation?.trim()) payload.designation = form.designation.trim();
   if (form.department?.trim()) payload.department = form.department.trim();
 
-  const updated = await profileApi.updateCurrentUser(payload);
+  const updated = (await profileApi.updateCurrentUser(payload as Record<string, unknown>)) as Record<
+    string,
+    unknown
+  >;
+
+  const nextName =
+    cleanBrandingString(updated?.full_name) ||
+    cleanBrandingString(updated?.name) ||
+    [cleanBrandingString(updated?.first_name), cleanBrandingString(updated?.last_name)]
+      .filter(Boolean)
+      .join(" ") ||
+    form.name;
+  const nextEmail = cleanBrandingString(updated?.email) || form.email;
+  const nextPhone =
+    cleanBrandingString(updated?.phone) ||
+    cleanBrandingString(updated?.mobile_number) ||
+    form.phone;
+  const nextAvatar =
+    resolveAssetUrl(
+      cleanBrandingString(updated?.avatar_url) || cleanBrandingString(updated?.avatarUrl),
+    ) || form.avatarUrl;
 
   const ws = aurix.get();
   if (ws.user) {
     aurix.set({
       user: {
         ...ws.user,
-        fullName: updated.full_name || form.name,
-        email: updated.email || form.email,
-        phone: updated.phone || form.phone,
+        fullName: nextName,
+        email: nextEmail,
+        phone: nextPhone,
       },
     });
   }
 
   return {
     ...form,
-    name: updated.full_name || form.name,
-    email: updated.email || form.email,
-    phone: updated.phone || form.phone,
-    avatarUrl: updated.avatar_url || form.avatarUrl,
-    designation: updated.designation || form.designation,
-    department: updated.department || form.department,
+    name: nextName,
+    email: nextEmail,
+    phone: nextPhone,
+    avatarUrl: nextAvatar,
+    designation: cleanBrandingString(updated?.designation) || form.designation,
+    department: cleanBrandingString(updated?.department) || form.department,
   };
 }
 
 export async function uploadProfileAvatar(file: File): Promise<string> {
-  const res = await profileApi.uploadAvatar(file);
-  return res.avatar_url || res.avatarUrl || "";
+  const res = (await profileApi.uploadAvatar(file)) as Record<string, unknown>;
+  const raw =
+    cleanBrandingString(res?.avatar_url) ||
+    cleanBrandingString(res?.avatarUrl) ||
+    cleanBrandingString(res?.url) ||
+    "";
+  return resolveAssetUrl(raw) || raw;
 }
 
 export async function changeMyPassword(payload: {
@@ -353,19 +695,20 @@ export async function fetchEmployeeSettings(): Promise<EmployeeSettingsForm> {
   try {
     const res = await apiInstance.get("/settings/employees");
     const data = extractPayload<Record<string, unknown>>(res, {});
+    const rawFormat = String(data.employee_id_format ?? data.employeeIdFormat ?? "");
     return {
-      idPrefix: String(data.employee_id_prefix ?? "EMP"),
-      idNumberLength: Number(String(data.employee_id_format ?? "").match(/sequence:0?(\d+)d/)?.[1] ?? 4),
+      idPrefix: String(data.employee_id_prefix ?? data.idPrefix ?? "EMP"),
+      idNumberLength: Number(rawFormat.match(/sequence:0?(\d+)d/)?.[1] ?? 4),
       idSuffix: "",
-      probationDays: Number(data.probation_period_days ?? 90),
-      noticePeriodDays: Number(data.noticePeriodDays || 30),
-      allowPastJoiningDate: Boolean(data.allowPastJoiningDate ?? true),
-      maxPastJoiningDays: Number(data.maxPastJoiningDays || 60),
+      probationDays: Number(data.probation_period_days ?? data.probationDays ?? 90),
+      noticePeriodDays: Number(data.notice_period_days ?? data.noticePeriodDays ?? 30),
+      allowPastJoiningDate: Boolean(data.allow_past_joining_date ?? data.allowPastJoiningDate ?? true),
+      maxPastJoiningDays: Number(data.max_past_joining_days ?? data.maxPastJoiningDays ?? 60),
       statuses: Array.isArray(data.statuses)
         ? (data.statuses as string[])
         : ["Active", "Probation", "Notice Period", "Terminated"],
-      employmentTypes: Array.isArray(data.employmentTypes)
-        ? (data.employmentTypes as string[])
+      employmentTypes: Array.isArray(data.employment_types ?? data.employmentTypes)
+        ? ((data.employment_types ?? data.employmentTypes) as string[])
         : ["Full-Time", "Part-Time", "Contract", "Intern"],
     };
   } catch (err: unknown) {
@@ -416,23 +759,38 @@ export async function fetchAttendanceSettings(): Promise<AttendanceSettingsForm>
     const data = extractPayload<Record<string, unknown>>(res, {});
     return {
       attendanceMethod:
-        (data.attendanceMethod as AttendanceSettingsForm["attendanceMethod"]) || "web",
-      faceVerificationEnabled: Boolean(data.faceVerificationEnabled ?? false),
-      faceConfidenceThreshold: Number(data.faceConfidenceThreshold || 85),
-      workStartTime: String(data.workStartTime || "09:30"),
-      workEndTime: String(data.workEndTime || "18:30"),
-      fullDayMinHours: Number(data.fullDayMinHours || 8),
-      halfDayMinHours: Number(data.halfDayMinHours || 4),
-      gracePeriodMinutes: Number(data.gracePeriodMinutes || 15),
-      maxLateMarksPerMonth: Number(data.maxLateMarksPerMonth || 3),
+        ((data.attendanceMethod ?? data.attendance_method) as AttendanceSettingsForm["attendanceMethod"]) || "web",
+      faceVerificationEnabled: Boolean(
+        data.faceVerificationEnabled ?? data.face_verification_enabled ?? false,
+      ),
+      faceConfidenceThreshold: Number(
+        data.faceConfidenceThreshold ?? data.face_confidence_threshold ?? 85,
+      ),
+      workStartTime: String(data.workStartTime ?? data.work_start_time ?? "09:30"),
+      workEndTime: String(data.workEndTime ?? data.work_end_time ?? "18:30"),
+      fullDayMinHours: Number(data.fullDayMinHours ?? data.full_day_min_hours ?? 8),
+      halfDayMinHours: Number(data.halfDayMinHours ?? data.half_day_min_hours ?? 4),
+      gracePeriodMinutes: Number(data.gracePeriodMinutes ?? data.grace_period_minutes ?? 15),
+      maxLateMarksPerMonth: Number(
+        data.maxLateMarksPerMonth ?? data.max_late_marks_per_month ?? 3,
+      ),
       lateMarkPenaltyType:
-        (data.lateMarkPenaltyType as AttendanceSettingsForm["lateMarkPenaltyType"]) || "half_day",
-      earlyLeaveThresholdMinutes: Number(data.earlyLeaveThresholdMinutes || 30),
-      overtimeEligible: Boolean(data.overtimeEligible ?? true),
-      minOvertimeMinutes: Number(data.minOvertimeMinutes || 60),
-      overtimeRateMultiplier: Number(data.overtimeRateMultiplier || 1.5),
-      notifyOnLateCheckIn: Boolean(data.notifyOnLateCheckIn ?? true),
-      notifyOnMissedCheckOut: Boolean(data.notifyOnMissedCheckOut ?? true),
+        ((data.lateMarkPenaltyType ??
+          data.late_mark_penalty_type) as AttendanceSettingsForm["lateMarkPenaltyType"]) || "half_day",
+      earlyLeaveThresholdMinutes: Number(
+        data.earlyLeaveThresholdMinutes ?? data.early_leave_threshold_minutes ?? 30,
+      ),
+      overtimeEligible: Boolean(data.overtimeEligible ?? data.overtime_eligible ?? true),
+      minOvertimeMinutes: Number(data.minOvertimeMinutes ?? data.min_overtime_minutes ?? 60),
+      overtimeRateMultiplier: Number(
+        data.overtimeRateMultiplier ?? data.overtime_rate_multiplier ?? 1.5,
+      ),
+      notifyOnLateCheckIn: Boolean(
+        data.notifyOnLateCheckIn ?? data.notify_on_late_check_in ?? true,
+      ),
+      notifyOnMissedCheckOut: Boolean(
+        data.notifyOnMissedCheckOut ?? data.notify_on_missed_check_out ?? true,
+      ),
     };
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {
@@ -461,24 +819,64 @@ export async function fetchLeaveSettings(): Promise<LeaveSettingsForm> {
   try {
     const res = await apiInstance.get("/settings/leaves");
     const data = extractPayload<Record<string, unknown>>(res, {});
+    let rawLeaveTypes = Array.isArray(data.leave_types)
+      ? (data.leave_types as Record<string, unknown>[])
+      : Array.isArray(data.leaveTypes)
+        ? (data.leaveTypes as Record<string, unknown>[])
+        : Array.isArray(data.leave_policies)
+          ? (data.leave_policies as Record<string, unknown>[])
+          : [];
+
+    if (rawLeaveTypes.length === 0) {
+      try {
+        const obRes = await apiInstance.get("/onboarding/leave-policies");
+        const obData = extractPayload<unknown>(obRes, []);
+        if (Array.isArray(obData)) {
+          rawLeaveTypes = obData as Record<string, unknown>[];
+        } else if (
+          obData &&
+          typeof obData === "object" &&
+          Array.isArray((obData as { leave_policies?: unknown }).leave_policies)
+        ) {
+          rawLeaveTypes = (obData as { leave_policies: Record<string, unknown>[] }).leave_policies;
+        }
+      } catch {
+        // Ignore optional onboarding leave policies fallback failure
+      }
+    }
+
     return {
-      leaveTypes: Array.isArray(data.leave_types)
-        ? (data.leave_types as Record<string, unknown>[]).map((item) => ({
-            id: String(item.id ?? ""),
-            name: String(item.name ?? ""),
-            annualQuota: Number(item.annual_entitlement ?? 0),
-            carryForwardAllowed: Boolean(item.carry_forward),
-            maxCarryForwardDays: Number(data.max_carry_forward_days ?? 0),
-            requiresAttachment: false,
-            paid: true,
-            requiresApproval: Boolean(item.requires_approval),
-          }))
-        : [],
-      approvalWorkflow: String(data.approval_workflow ?? "MANAGER_THEN_HR").toLowerCase() as LeaveSettingsForm["approvalWorkflow"],
-      autoApproveDaysAfterPending: Number(data.autoApproveDaysAfterPending || 7),
-      allowNegativeBalance: Boolean(data.negative_balance_allowed ?? false),
-      notifyOnLeaveRequest: Boolean(data.notifyOnLeaveRequest ?? true),
-      notifyOnApprovalDecision: Boolean(data.notifyOnApprovalDecision ?? true),
+      leaveTypes: rawLeaveTypes.map((item) => ({
+        id: String(item.id ?? item.policy_id ?? item.code ?? item.name ?? ""),
+        name: String(item.name ?? item.leave_type ?? item.policy_name ?? ""),
+        annualQuota: Number(item.annual_entitlement ?? item.annualQuota ?? item.days ?? 0),
+        carryForwardAllowed: Boolean(item.carry_forward ?? item.carryForwardAllowed),
+        maxCarryForwardDays: Number(
+          item.max_carry_forward_days ??
+            item.maxCarryForwardDays ??
+            data.max_carry_forward_days ??
+            data.maxCarryForwardDays ??
+            0,
+        ),
+        requiresAttachment: Boolean(item.requires_attachment ?? item.requiresAttachment ?? false),
+        paid: Boolean(item.is_paid ?? item.paid ?? true),
+        requiresApproval: Boolean(item.requires_approval ?? item.requiresApproval ?? true),
+      })),
+      approvalWorkflow: String(
+        data.approval_workflow ?? data.approvalWorkflow ?? "MANAGER_THEN_HR",
+      ).toLowerCase() as LeaveSettingsForm["approvalWorkflow"],
+      autoApproveDaysAfterPending: Number(
+        data.auto_approve_days_after_pending ?? data.autoApproveDaysAfterPending ?? 7,
+      ),
+      allowNegativeBalance: Boolean(
+        data.negative_balance_allowed ?? data.allowNegativeBalance ?? false,
+      ),
+      notifyOnLeaveRequest: Boolean(
+        data.notify_on_leave_request ?? data.notifyOnLeaveRequest ?? true,
+      ),
+      notifyOnApprovalDecision: Boolean(
+        data.notify_on_approval_decision ?? data.notifyOnApprovalDecision ?? true,
+      ),
     };
   } catch (err: unknown) {
     if (getErrorStatus(err) === 404) {

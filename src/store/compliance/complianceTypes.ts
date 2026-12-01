@@ -26,10 +26,10 @@ export interface ComplianceRiskItem {
 }
 
 export interface ComplianceSummary {
-  complianceScore: number;
-  openRisks: number;
-  missingDocs: number;
-  auditReadiness: number;
+  complianceScore: number | null;
+  openRisks: number | null;
+  missingDocs: number | null;
+  auditReadiness: number | null;
   lastAnalysis?: string;
 }
 

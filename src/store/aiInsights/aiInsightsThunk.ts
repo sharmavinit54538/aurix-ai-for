@@ -9,13 +9,15 @@ export const fetchAIInsightsDashboard = createAsyncThunk<
   const res = await aiInsightsApi.getDashboard();
   const d = (res as any)?.data ?? res ?? {};
   return {
-    summary: d.summary ?? {
-      totalEmployees: 0,
-      healthScore: 0,
-      attritionRisk: "Unknown",
-      overallMood: "Neutral",
-    },
-    kpis: Array.isArray(d.kpis) ? d.kpis : [],
+    summary: d.summary ?? undefined,
+    kpis: (Array.isArray(d.kpis) ? d.kpis : Array.isArray(d.kpi) ? d.kpi : [])
+      .filter((item: unknown) => item && typeof item === "object")
+      .map((item: Record<string, unknown>) => ({
+        ...item,
+        label: String(item.label ?? item.title ?? ""),
+        value: item.value ?? item.score ?? "—",
+      }))
+      .filter((item: { label: string }) => item.label.length > 0),
     alerts: Array.isArray(d.alerts) ? d.alerts : [],
     attendance: Array.isArray(d.attendance) ? d.attendance : [],
     attrition: Array.isArray(d.attrition) ? d.attrition : [],
@@ -26,10 +28,11 @@ export const fetchAIInsightsDashboard = createAsyncThunk<
       ? d.headcountForecast
       : [],
     hiringDemand: Array.isArray(d.hiringDemand) ? d.hiringDemand : [],
-    payroll: Array.isArray(d.payroll) ? d.payroll : [],
+    payroll: d.payroll && typeof d.payroll === "object" && !Array.isArray(d.payroll) ? d.payroll : undefined,
     payrollAlerts: Array.isArray(d.payrollAlerts) ? d.payrollAlerts : [],
     payrollTrend: Array.isArray(d.payrollTrend) ? d.payrollTrend : [],
-    recruitment: Array.isArray(d.recruitment) ? d.recruitment : [],
+    recruitment: d.recruitment && typeof d.recruitment === "object" && !Array.isArray(d.recruitment) ? d.recruitment : undefined,
+    charts: d.charts && typeof d.charts === "object" && !Array.isArray(d.charts) ? d.charts : undefined,
     recommendations: Array.isArray(d.recommendations)
       ? d.recommendations
       : [],
@@ -43,9 +46,14 @@ export const fetchAIInsightsDashboard = createAsyncThunk<
     topPerformers: Array.isArray(d.topPerformers) ? d.topPerformers : [],
     hasDataFlag: Boolean(
       d.hasDataFlag ??
-        (Array.isArray(d.kpis) && d.kpis.length > 0),
+        ((Array.isArray(d.kpis) && d.kpis.length > 0) ||
+          (Array.isArray(d.kpi) && d.kpi.length > 0) ||
+          (d.summary && Object.keys(d.summary).length > 0) ||
+          (Array.isArray(d.headcountForecast) && d.headcountForecast.length > 0) ||
+          (Array.isArray(d.alerts) && d.alerts.length > 0)),
     ),
     partial: Boolean(d.partial ?? false),
     partialErrors: Array.isArray(d.partialErrors) ? d.partialErrors : [],
+    lastUpdated: d.lastUpdated ?? d.last_updated ?? null,
   };
 });

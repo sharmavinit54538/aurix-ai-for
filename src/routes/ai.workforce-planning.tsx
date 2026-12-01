@@ -63,14 +63,7 @@ function Page() {
       }
 
       if (jobsRes.status === "fulfilled" && jobsRes.value) {
-        const rawJobs = jobsRes.value;
-        const list = Array.isArray(rawJobs)
-          ? rawJobs
-          : Array.isArray(rawJobs?.data)
-          ? rawJobs.data
-          : Array.isArray(rawJobs?.items)
-          ? rawJobs.items
-          : [];
+        const list = jobsRes.value;
         setJobsCount(list.length);
         const vacancies = list.reduce((acc: number, j: any) => acc + (Number(j.vacancies) || 1), 0);
         setTotalVacancies(vacancies);

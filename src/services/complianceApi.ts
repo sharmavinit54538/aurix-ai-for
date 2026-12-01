@@ -9,6 +9,12 @@ import type {
   RiskByCategoryItem,
 } from "@/store/compliance/complianceTypes";
 
+function optionalNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function normalizeRiskByCategoryItems(raw: unknown): RiskByCategoryItem[] {
   if (!raw) return [];
   const body: any =
@@ -71,13 +77,10 @@ export function normalizeComplianceDashboardData(
     const s = raw.summary as Record<string, unknown>;
     const rawReadiness = s.auditReadiness ?? s.audit_readiness;
     summary = {
-      complianceScore: Number(s.complianceScore ?? s.compliance_score ?? 0),
-      openRisks: Number(s.openRisks ?? s.open_risks ?? 0),
-      missingDocs: Number(s.missingDocs ?? s.missing_docs ?? 0),
-      auditReadiness:
-        typeof rawReadiness === "string"
-          ? parseFloat(rawReadiness) || 0
-          : Number(rawReadiness ?? 0),
+      complianceScore: optionalNumber(s.complianceScore ?? s.compliance_score),
+      openRisks: optionalNumber(s.openRisks ?? s.open_risks),
+      missingDocs: optionalNumber(s.missingDocs ?? s.missing_docs),
+      auditReadiness: optionalNumber(rawReadiness),
       lastAnalysis: s.lastAnalysis ? String(s.lastAnalysis) : undefined,
     };
   } else if (
@@ -92,13 +95,10 @@ export function normalizeComplianceDashboardData(
   ) {
     const rawReadiness = raw.auditReadiness ?? raw.audit_readiness;
     summary = {
-      complianceScore: Number(raw.complianceScore ?? raw.compliance_score ?? 0),
-      openRisks: Number(raw.openRisks ?? raw.open_risks ?? 0),
-      missingDocs: Number(raw.missingDocs ?? raw.missing_docs ?? 0),
-      auditReadiness:
-        typeof rawReadiness === "string"
-          ? parseFloat(rawReadiness) || 0
-          : Number(rawReadiness ?? 0),
+      complianceScore: optionalNumber(raw.complianceScore ?? raw.compliance_score),
+      openRisks: optionalNumber(raw.openRisks ?? raw.open_risks),
+      missingDocs: optionalNumber(raw.missingDocs ?? raw.missing_docs),
+      auditReadiness: optionalNumber(rawReadiness),
       lastAnalysis: raw.lastAnalysis ? String(raw.lastAnalysis) : undefined,
     };
   }

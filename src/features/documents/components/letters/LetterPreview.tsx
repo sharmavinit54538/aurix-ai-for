@@ -1,9 +1,12 @@
 import React from "react";
-import { Building2, Printer, Download, Send, BookmarkCheck, ShieldCheck } from "lucide-react";
+import { Printer, Download, Send, BookmarkCheck, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useAurix } from "@/lib/aurix-store";
+import { resolveAssetUrl } from "@/lib/company-branding";
+import { useCompanyBranding } from "../../hooks/useCompanyBranding";
+import { CompanyLogoImage } from "./CompanyLogoImage";
 import { CompanyStampAndSignature } from "./CompanyStampAndSignature";
 
 interface LetterPreviewProps {
@@ -37,6 +40,33 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
 }) => {
   const ws = useAurix();
   const company = ws.company;
+  const branding = useCompanyBranding();
+
+  const companyName =
+    (company?.name && company.name !== "Workspace" ? company.name : "") ||
+    branding.companyName ||
+    "Company";
+  const addressLine = [
+    company?.address || branding.address,
+    company?.city || branding.city,
+    company?.state || branding.state,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const contactLine = [
+    company?.website || branding.website,
+    company?.email || branding.email,
+    company?.phone || branding.phone,
+  ]
+    .filter(Boolean)
+    .join(" • ");
+  const resolvedLogoSrc =
+    branding.logoUrl ||
+    resolveAssetUrl(
+      (company as { company_logo_url?: string } | null)?.company_logo_url ||
+        company?.logoUrl ||
+        company?.logoDataUrl,
+    );
 
   return (
     <div className="space-y-4">
@@ -113,29 +143,23 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
         {/* Company Header */}
         <div className="border-b-2 border-slate-900/10 dark:border-slate-100/10 pb-6 mb-8 flex items-start justify-between gap-4 font-sans">
           <div className="flex items-center gap-3">
-            {company?.logoDataUrl ? (
-              <img
-                src={company.logoDataUrl}
-                alt={company.name || "Company Logo"}
-                className="h-12 w-auto object-contain"
-              />
-            ) : (
-              <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center border border-primary/20">
-                <Building2 className="h-6 w-6" />
-              </div>
-            )}
+            <CompanyLogoImage
+              src={resolvedLogoSrc}
+              alt={`${companyName} Logo`}
+              className="h-12 max-w-[140px] w-auto object-contain"
+            />
             <div>
               <h1 className="font-bold text-lg text-slate-900 dark:text-white leading-tight">
-                {company?.name || "Company"}
+                {companyName}
               </h1>
-              {company?.address && (
+              {addressLine && (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {[company.address, company.city, company.state].filter(Boolean).join(", ")}
+                  {addressLine}
                 </p>
               )}
-              {(company?.website || company?.email || company?.phone) && (
+              {contactLine && (
                 <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                  {[company.website, company.email, company.phone].filter(Boolean).join(" • ")}
+                  {contactLine}
                 </p>
               )}
             </div>
@@ -163,7 +187,7 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
 
         {/* Official Signatory Footer with Signature and Company Stamp */}
         <CompanyStampAndSignature
-          companyName={company?.name}
+          companyName={companyName}
           date={effectiveDate}
           className="mt-12"
         />

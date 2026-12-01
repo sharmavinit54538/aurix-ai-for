@@ -13,7 +13,7 @@ vi.mock("@/lib/auth-bootstrap", () => ({
 }));
 vi.mock("@/lib/route-guards", () => ({ isUserAuthenticated: () => true }));
 
-import { guardDashboardRoute, guardEmployeeOnboardingRoute } from "../auth-route-guards";
+import { guardDashboardRoute, guardEmployeeOnboardingRoute, guardTenantAiRoute } from "../auth-route-guards";
 
 async function afterAuth(guard: () => Promise<void>) {
   const result = guard();
@@ -45,5 +45,12 @@ describe("manager dashboard route guard", () => {
   it("still permits an incomplete manager to open the onboarding route directly", async () => {
     auth.user = { role: "manager", emailVerified: true, onboardingComplete: false };
     await expect(afterAuth(() => guardEmployeeOnboardingRoute())).resolves.toBeUndefined();
+  });
+
+  it("keeps the platform owner out of tenant AI tools", async () => {
+    auth.user = { role: "super_admin", emailVerified: true, onboardingComplete: true };
+    await expect(afterAuth(() => guardTenantAiRoute("/ai/payroll-insights"))).rejects.toMatchObject({
+      options: { to: "/dashboard/super-admin" },
+    });
   });
 });
