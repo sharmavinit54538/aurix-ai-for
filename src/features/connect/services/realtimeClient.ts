@@ -269,6 +269,12 @@ class RealtimeClient {
 
   private scheduleReconnect(): void {
     if (this.reconnectTimer || this.isExplicitlyClosed) return;
+    // Bound consecutive automatic retries so unavailable WS proxies don't spam infinite errors
+    const MAX_RECONNECT_ATTEMPTS = 5;
+    if (this.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+      this.notifyStatusChange();
+      return;
+    }
     this.reconnectAttempt++;
 
     // Exponential backoff with random jitter (1s, 2s, 4s, 8s, up to 30s)
