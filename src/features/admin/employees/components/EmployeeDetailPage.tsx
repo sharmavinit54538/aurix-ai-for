@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { triggerAuthenticatedFileAction } from "@/api/authenticatedFile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1352,7 +1353,12 @@ export function EmployeeDetailPage({
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0"
-                              onClick={() => window.open(doc.url, "_blank")}
+                              onClick={() =>
+                                triggerAuthenticatedFileAction(doc.url!, {
+                                  mode: "download",
+                                  fallbackName: doc.name,
+                                })
+                              }
                             >
                               <Download className="h-4 w-4" />
                             </Button>

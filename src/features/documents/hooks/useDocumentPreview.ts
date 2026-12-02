@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { apiInstance } from "@/api";
 import { getErrorMessage } from "@/api/utils";
 import { documentsApi } from "../api/documentsApi";
 import { extractFilenameFromHeader } from "../lib/validation";
@@ -22,6 +21,8 @@ function getMimeTypeFromFileType(fileType: DocumentItem["fileType"] | undefined)
       return "image/png";
     case "jpg":
       return "image/jpeg";
+    case "webp":
+      return "image/webp";
     case "docx":
       return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     case "doc":
@@ -31,24 +32,44 @@ function getMimeTypeFromFileType(fileType: DocumentItem["fileType"] | undefined)
   }
 }
 
+function isInlinePreviewMime(mimeType: string): boolean {
+  const clean = mimeType.split(";")[0].trim().toLowerCase();
+  return (
+    clean === "application/pdf" ||
+    clean.startsWith("image/") ||
+    clean === "text/plain"
+  );
+}
+
 async function resolvePreviewBlob(
   blob: Blob,
   docFileType: DocumentItem["fileType"] | undefined,
 ): Promise<{ blob: Blob; mimeType: string }> {
-  let mimeType = blob.type;
+  let mimeType = (blob.type || "").split(";")[0].trim().toLowerCase();
   if (!mimeType || mimeType === "application/octet-stream") {
     const fallbackMime = getMimeTypeFromFileType(docFileType);
     if (fallbackMime !== "application/octet-stream") {
       mimeType = fallbackMime;
     } else {
       try {
-        const header = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+        const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
         if (header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46) {
           mimeType = "application/pdf";
         } else if (header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47) {
           mimeType = "image/png";
         } else if (header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
           mimeType = "image/jpeg";
+        } else if (
+          header[0] === 0x52 &&
+          header[1] === 0x49 &&
+          header[2] === 0x46 &&
+          header[3] === 0x46 &&
+          header[8] === 0x57 &&
+          header[9] === 0x45 &&
+          header[10] === 0x42 &&
+          header[11] === 0x50
+        ) {
+          mimeType = "image/webp";
         }
       } catch {
         // Keep existing MIME if header sniff fails
@@ -74,6 +95,13 @@ export function useDocumentPreview(doc: DocumentItem | null) {
   const createdUrlRef = useRef<string | null>(null);
   const requestIdRef = useRef<number>(0);
 
+  const revokeCreatedUrl = useCallback(() => {
+    if (createdUrlRef.current) {
+      URL.revokeObjectURL(createdUrlRef.current);
+      createdUrlRef.current = null;
+    }
+  }, []);
+
   const loadPreviewBlob = useCallback(async () => {
     const docId = doc?.id;
     const docSource = doc?.source;
@@ -81,100 +109,97 @@ export function useDocumentPreview(doc: DocumentItem | null) {
     const docFileType = doc?.fileType;
     const docTitle = doc?.title || "Document";
 
+    // Always advance request ID so any previous in-flight preview response is discarded safely
+    const currentRequestId = ++requestIdRef.current;
+
     if (!docId || !docSource) {
-      if (createdUrlRef.current) {
-        URL.revokeObjectURL(createdUrlRef.current);
-        createdUrlRef.current = null;
-      }
+      revokeCreatedUrl();
       setState({
         blobUrl: null,
         mimeType: "",
         isLoading: false,
         error: null,
+        errorCode: undefined,
       });
       return;
     }
 
-    const currentRequestId = ++requestIdRef.current;
+    // Word files (.doc / .docx) do not render inline in browsers — surface download view directly
+    if (docFileType === "docx" || docFileType === "doc") {
+      revokeCreatedUrl();
+      setState({
+        blobUrl: null,
+        mimeType: getMimeTypeFromFileType(docFileType),
+        isLoading: false,
+        error: null,
+        errorCode: undefined,
+      });
+      return;
+    }
 
     // If doc already has a local blob: or data: URL
     if (docFileUrl?.startsWith("blob:") || docFileUrl?.startsWith("data:")) {
+      revokeCreatedUrl();
       setState({
         blobUrl: docFileUrl,
         mimeType: getMimeTypeFromFileType(docFileType),
         isLoading: false,
         error: null,
+        errorCode: undefined,
       });
       return;
     }
 
-    setState((prev) => ({ ...prev, isLoading: true, error: null }));
+    revokeCreatedUrl();
+    setState({
+      blobUrl: null,
+      mimeType: "",
+      isLoading: true,
+      error: null,
+      errorCode: undefined,
+    });
 
     try {
-      let rawBlob: Blob | null = null;
-      let directUrl: string | undefined;
+      const res = await documentsApi.downloadDocument(docId, docSource, docTitle, {
+        log: false,
+        mode: "preview",
+      });
 
-      try {
-        const res = await documentsApi.downloadDocument(docId, docSource, docTitle, { log: false });
-        if (res.blob && res.blob.size > 0 && !res.blob.type.includes("application/json")) {
-          rawBlob = res.blob;
-        }
-        directUrl = res.directUrl;
-      } catch (primaryErr) {
-        const expectedDownloadPath =
-          docSource === "company"
-            ? `/documents/company/${docId}/download`
-            : `/documents/employees/${docId}/download`;
-        const isSameDownloadEndpoint =
-          typeof docFileUrl === "string" &&
-          (docFileUrl === expectedDownloadPath ||
-            docFileUrl === `/api/v1${expectedDownloadPath}` ||
-            docFileUrl.endsWith(expectedDownloadPath));
-
-        // Fall back to doc.fileUrl only when it points to a different URL than the failed /download endpoint
-        if (
-          docFileUrl &&
-          !isSameDownloadEndpoint &&
-          (docFileUrl.startsWith("http://") || docFileUrl.startsWith("https://") || docFileUrl.startsWith("/"))
-        ) {
-          try {
-            if (docFileUrl.startsWith("/")) {
-              const fallbackRes = await apiInstance.get(docFileUrl, { responseType: "blob" });
-              if (fallbackRes.data instanceof Blob && fallbackRes.data.size > 0) {
-                rawBlob = fallbackRes.data;
-              }
-            } else {
-              const fetched = await fetch(docFileUrl);
-              if (fetched.ok) {
-                const fetchedBlob = await fetched.blob();
-                if (fetchedBlob.size > 0) rawBlob = fetchedBlob;
-              } else {
-                directUrl = docFileUrl;
-              }
-            }
-          } catch {
-            directUrl = docFileUrl;
-          }
-        }
-        if (!rawBlob && !directUrl) {
-          throw primaryErr;
-        }
-      }
-
-      // Stale response guard: ignore if a newer request has started
       if (currentRequestId !== requestIdRef.current) {
         return;
       }
+
+      const rawBlob =
+        res.blob && res.blob.size > 0 && !res.blob.type.includes("application/json")
+          ? res.blob
+          : null;
 
       if (rawBlob && rawBlob.size > 0) {
         const resolved = await resolvePreviewBlob(rawBlob, docFileType);
         if (currentRequestId !== requestIdRef.current) {
           return;
         }
-        if (createdUrlRef.current) {
-          URL.revokeObjectURL(createdUrlRef.current);
+        if (resolved.mimeType.includes("text/html") || resolved.mimeType.includes("application/json")) {
+          throw new Error("Document content cannot be previewed inline.");
         }
+        if (!isInlinePreviewMime(resolved.mimeType)) {
+          revokeCreatedUrl();
+          setState({
+            blobUrl: null,
+            mimeType: resolved.mimeType,
+            isLoading: false,
+            error: null,
+            errorCode: undefined,
+          });
+          return;
+        }
+
         const objectUrl = URL.createObjectURL(resolved.blob);
+        if (currentRequestId !== requestIdRef.current) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        revokeCreatedUrl();
         createdUrlRef.current = objectUrl;
 
         setState({
@@ -182,35 +207,36 @@ export function useDocumentPreview(doc: DocumentItem | null) {
           mimeType: resolved.mimeType,
           isLoading: false,
           error: null,
+          errorCode: undefined,
         });
         return;
       }
 
-      if (directUrl) {
+      if (res.directUrl && /^https?:\/\//i.test(res.directUrl)) {
         setState({
-          blobUrl: directUrl,
+          blobUrl: res.directUrl,
           mimeType: getMimeTypeFromFileType(docFileType),
           isLoading: false,
           error: null,
+          errorCode: undefined,
         });
         return;
       }
 
       throw new Error("Received empty document file from server.");
     } catch (err: unknown) {
-      // Stale response guard: ignore if a newer request has started
       if (currentRequestId !== requestIdRef.current) return;
 
       const status = (err as { response?: { status?: number } })?.response?.status;
-      let errorMsg = "Failed to load document preview.";
+      let errorMsg = getErrorMessage(err, "Failed to load document preview.");
       if (status === 401) {
         errorMsg = "Authentication required. Please sign in again.";
       } else if (status === 403) {
         errorMsg = "You do not have permission to view this document.";
       } else if (status === 404) {
-        errorMsg = "Document file not found on server.";
-      } else {
-        errorMsg = getErrorMessage(err, "Failed to load document preview.");
+        errorMsg = getErrorMessage(err, "Document file not found on storage.");
+      } else if (status && status >= 500) {
+        errorMsg = getErrorMessage(err, "Server failed to load document preview. Please retry.");
       }
 
       setState({
@@ -221,18 +247,16 @@ export function useDocumentPreview(doc: DocumentItem | null) {
         errorCode: status,
       });
     }
-  }, [doc?.id, doc?.source, doc?.fileUrl, doc?.fileType, doc?.title]);
+  }, [doc?.id, doc?.source, doc?.fileUrl, doc?.fileType, doc?.title, revokeCreatedUrl]);
 
   useEffect(() => {
     loadPreviewBlob();
 
     return () => {
-      if (createdUrlRef.current) {
-        URL.revokeObjectURL(createdUrlRef.current);
-        createdUrlRef.current = null;
-      }
+      requestIdRef.current += 1;
+      revokeCreatedUrl();
     };
-  }, [loadPreviewBlob]);
+  }, [loadPreviewBlob, revokeCreatedUrl]);
 
   // Authenticated Download Trigger (logs audit event)
   const download = useCallback(async () => {
@@ -249,7 +273,10 @@ export function useDocumentPreview(doc: DocumentItem | null) {
 
     const toastId = toast.loading(`Downloading ${docTitle}...`);
     try {
-      const res = await documentsApi.downloadDocument(docId, docSource, docTitle, { log: true });
+      const res = await documentsApi.downloadDocument(docId, docSource, docTitle, {
+        log: true,
+        mode: "download",
+      });
       const filename = extractFilenameFromHeader(
         res.contentDisposition,
         docFileName || docTitle,
@@ -267,24 +294,22 @@ export function useDocumentPreview(doc: DocumentItem | null) {
 
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
         toast.success(`Downloaded ${filename}`, { id: toastId });
-      } else if (res.directUrl || doc?.fileUrl) {
-        const target = res.directUrl || doc?.fileUrl || "";
-        window.open(target, "_blank", "noopener,noreferrer");
+      } else if (res.directUrl && /^https?:\/\//i.test(res.directUrl)) {
+        window.open(res.directUrl, "_blank", "noopener,noreferrer");
         toast.success(`Opened ${filename}`, { id: toastId });
       } else {
         throw new Error("Received empty document file from server.");
       }
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
-      let errorMsg = `Failed to download ${docTitle}.`;
+      let errorMsg = getErrorMessage(err, `Failed to download ${docTitle}.`);
       if (status === 401) errorMsg = "Session expired. Please log in again.";
       else if (status === 403) errorMsg = "Permission denied to download this document.";
-      else if (status === 404) errorMsg = "Document file not found on the server.";
-      else errorMsg = getErrorMessage(err, errorMsg);
+      else if (status === 404) errorMsg = getErrorMessage(err, "Document file not found on storage.");
 
       toast.error(errorMsg, { id: toastId });
     }
-  }, [doc?.id, doc?.source, doc?.title, doc?.fileName, doc?.fileType, doc?.fileUrl]);
+  }, [doc?.id, doc?.source, doc?.title, doc?.fileName, doc?.fileType]);
 
   return {
     ...state,

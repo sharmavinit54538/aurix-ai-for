@@ -127,22 +127,34 @@ export function DocumentUploadCard({
                 {title} File
               </p>
               <div className="flex gap-2 mt-1">
-                <a
-                  href={getFileUrl(existingDoc.document_url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
+                <button
+                  type="button"
+                  onClick={() =>
+                    void import("@/api/authenticatedFile").then(({ triggerAuthenticatedFileAction }) =>
+                      triggerAuthenticatedFileAction(existingDoc.document_url, {
+                        mode: "preview",
+                        fallbackName: `${title}`,
+                      }),
+                    )
+                  }
+                  className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Eye className="h-3.5 w-3.5" /> Preview
-                </a>
-                <a
-                  href={getFileUrl(existingDoc.document_url)}
-                  download
-                  className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void import("@/api/authenticatedFile").then(({ triggerAuthenticatedFileAction }) =>
+                      triggerAuthenticatedFileAction(existingDoc.document_url, {
+                        mode: "download",
+                        fallbackName: `${title}`,
+                      }),
+                    )
+                  }
+                  className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" /> Download
-                </a>
-
+                </button>
               </div>
             </div>
             {existingDoc.status !== "VERIFIED" && (

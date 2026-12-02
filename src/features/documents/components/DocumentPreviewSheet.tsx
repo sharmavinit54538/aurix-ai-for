@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import {
   Folder,
   CheckCircle,
@@ -7,6 +7,7 @@ import {
   FileText,
   Download,
   RefreshCw,
+  Upload,
   User,
   Calendar,
   AlertCircle,
@@ -28,6 +29,8 @@ interface DocumentPreviewSheetProps {
   onVerify: (doc: DocumentItem) => void;
   onRejectPrompt: (doc: DocumentItem) => void;
   onRequestReuploadPrompt: (doc: DocumentItem) => void;
+  onReplaceFile?: (doc: DocumentItem, file: File) => Promise<void>;
+  isReplacingFile?: boolean;
   isVerifying: boolean;
   userRole?: string | null;
 }
@@ -39,23 +42,49 @@ export const DocumentPreviewSheet: React.FC<DocumentPreviewSheetProps> = ({
   onVerify,
   onRejectPrompt,
   onRequestReuploadPrompt,
+  onReplaceFile,
+  isReplacingFile = false,
   isVerifying,
   userRole,
 }) => {
-  const { blobUrl, mimeType, isLoading, error, retry, download } = useDocumentPreview(open ? doc : null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const { blobUrl, mimeType, isLoading, error, errorCode, retry, download } = useDocumentPreview(
+    open ? doc : null,
+  );
 
   if (!doc) return null;
 
   const isCompany = doc.source === "company";
   const canVerify = canDo(userRole, "verify");
+  const canUpload = canDo(userRole, "upload");
   const canReject = canDo(userRole, "reject");
   const canRequestReupload = canDo(userRole, "requestReupload");
 
-  const isImage =
-    mimeType.startsWith("image/") ||
-    ["jpg", "jpeg", "png", "webp"].includes(doc.fileType);
+  const handleReplacementPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !onReplaceFile) return;
+    await onReplaceFile(doc, file);
+    retry();
+  };
 
-  const isDocx = doc.fileType === "docx" || doc.fileType === "doc";
+  const normalizedMime = mimeType.split(";")[0].trim().toLowerCase();
+  const isImage = normalizedMime
+    ? normalizedMime.startsWith("image/")
+    : ["jpg", "jpeg", "png", "webp"].includes(doc.fileType);
+
+  const isDocx = normalizedMime
+    ? normalizedMime.includes("wordprocessingml") || normalizedMime === "application/msword"
+    : doc.fileType === "docx" || doc.fileType === "doc";
+
+  const isUnsupportedBinary =
+    !isLoading &&
+    !error &&
+    !isDocx &&
+    !blobUrl &&
+    normalizedMime !== "" &&
+    !normalizedMime.startsWith("image/") &&
+    normalizedMime !== "application/pdf";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -162,25 +191,68 @@ export const DocumentPreviewSheet: React.FC<DocumentPreviewSheetProps> = ({
                 ) : error ? (
                   <div className="w-full h-[400px] flex flex-col items-center justify-center p-6 text-center gap-3">
                     <AlertCircle className="h-8 w-8 text-rose-500" />
-                    <p className="text-sm font-bold text-foreground">Preview Unavailable</p>
-                    <p className="text-xs text-muted-foreground max-w-sm">{error}</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={retry}
-                      className="mt-2 h-8 text-xs cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry Loading
-                    </Button>
+                    <p className="text-sm font-bold text-foreground">
+                      {errorCode === 404 ? "File Missing From Storage" : "Preview Unavailable"}
+                    </p>
+                    <p className="text-xs text-muted-foreground max-w-sm">
+                      {error}
+                      {errorCode === 404 && doc.fileName
+                        ? ` Original file (${doc.fileName}) is not present on server disk. Upload a replacement copy or request re-upload from the employee.`
+                        : ""}
+                    </p>
+                    {!isCompany && onReplaceFile && (canUpload || canVerify) && (
+                      <input
+                        ref={replaceInputRef}
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                        className="hidden"
+                        onChange={handleReplacementPicked}
+                      />
+                    )}
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isLoading || isReplacingFile}
+                        onClick={retry}
+                        className="h-8 text-xs cursor-pointer"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 mr-1 ${isLoading ? "animate-spin" : ""}`} /> Retry Loading
+                      </Button>
+                      {errorCode === 404 && !isCompany && onReplaceFile && (canUpload || canVerify) && (
+                        <Button
+                          variant="default"
+                          size="sm"
+                          disabled={isReplacingFile}
+                          onClick={() => replaceInputRef.current?.click()}
+                          className="h-8 text-xs gap-1.5 cursor-pointer"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          {isReplacingFile ? "Uploading..." : "Upload Replacement"}
+                        </Button>
+                      )}
+                      {errorCode === 404 && !isCompany && canRequestReupload && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onRequestReuploadPrompt(doc)}
+                          className="h-8 text-xs border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 cursor-pointer"
+                        >
+                          Request Re-upload
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                ) : isDocx ? (
+                ) : isDocx || isUnsupportedBinary ? (
                   <div className="w-full h-[400px] flex flex-col items-center justify-center p-6 text-center gap-3 bg-card/90">
                     <div className="h-16 w-16 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-indigo-500 mb-1">
                       <FileText className="h-8 w-8" />
                     </div>
                     <p className="text-sm font-bold text-foreground">{doc.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Inline preview is not available for Word (.docx/.doc) documents. Download the file to view.
+                    <p className="text-xs text-muted-foreground max-w-sm">
+                      {isDocx
+                        ? "Inline preview is not available for Word (.docx/.doc) documents. Download the file to view."
+                        : "Inline preview is not supported for this file format. Download the file to view."}
                     </p>
                     <Button
                       variant="outline"
@@ -211,13 +283,24 @@ export const DocumentPreviewSheet: React.FC<DocumentPreviewSheetProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="w-full h-[520px] relative flex flex-col items-center justify-center overflow-hidden rounded-xl bg-background border border-border shadow-inner">
-                      <iframe
-                        src={blobUrl}
-                        className="w-full h-full rounded-xl border-0"
-                        title={doc.title}
-                        sandbox="allow-scripts allow-same-origin allow-forms"
-                      />
+                    <div className="w-full flex flex-col gap-2">
+                      <div className="w-full h-[500px] relative flex flex-col items-center justify-center overflow-hidden rounded-xl bg-background border border-border shadow-inner">
+                        <iframe
+                          src={blobUrl}
+                          className="w-full h-full rounded-xl border-0"
+                          title={doc.title}
+                        />
+                      </div>
+                      <div className="flex items-center justify-end px-1 pb-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={download}
+                          className="h-8 text-xs font-medium border-border bg-background/60 hover:bg-accent gap-1.5 cursor-pointer shadow-xs"
+                        >
+                          <Download className="h-3.5 w-3.5 text-muted-foreground" /> Download File
+                        </Button>
+                      </div>
                     </div>
                   )
                 ) : (

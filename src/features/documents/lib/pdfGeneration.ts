@@ -81,12 +81,18 @@ export async function preloadBrandingAssets(options: PDFGenerationOptions): Prom
     else if (key === "stampUrl") results.stampUrl = resolvedUrl;
     else if (key === "signatureUrl") results.signatureUrl = resolvedUrl;
 
-    let blob: Blob | null = null;
-    if (resolvedUrl.startsWith("/api/")) {
-      blob = await fetchAuthenticatedImageAsBlob(resolvedUrl);
-    } else {
-      blob = await fetchImageAsBlob(resolvedUrl);
+    let isApiProtectedPath = resolvedUrl.startsWith("/api/");
+    if (!isApiProtectedPath) {
+      try {
+        isApiProtectedPath = new URL(resolvedUrl).pathname.startsWith("/api/");
+      } catch {
+        isApiProtectedPath = false;
+      }
     }
+
+    const blob = isApiProtectedPath
+      ? await fetchAuthenticatedImageAsBlob(resolvedUrl)
+      : await fetchImageAsBlob(resolvedUrl);
 
     if (blob) {
       if (key === "logoUrl") results.logoBlob = blob;

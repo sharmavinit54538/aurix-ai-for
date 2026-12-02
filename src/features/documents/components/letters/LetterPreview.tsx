@@ -63,8 +63,8 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
 }) => {
   const printSheetRef = useRef<HTMLDivElement>(null);
   const printLetter = () => {
-    document.querySelectorAll(".document-print-target").forEach((node) => node.classList.remove("document-print-target"));
-    printSheetRef.current?.classList.add("document-print-target");
+    document.querySelectorAll(".letter-print-target").forEach((node) => node.classList.remove("letter-print-target"));
+    printSheetRef.current?.classList.add("letter-print-target");
     onPrint();
   };
   const ws = useAurix();

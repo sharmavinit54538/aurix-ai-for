@@ -278,6 +278,29 @@ export const documentsApi = {
     return { success: true, message: res.data?.message || "Re-upload requested successfully." };
   },
 
+  async replaceEmployeeDocumentFile(
+    id: string,
+    file: File,
+    documentName = "Document"
+  ): Promise<DocumentItem> {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const res = await apiInstance.put(`/documents/employees/${id}`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    const raw = (res.data?.data ?? res.data) as BackendDocumentItem;
+
+    logDocumentAuditEvent({
+      action: "Document Replaced",
+      documentId: id,
+      documentName,
+      details: `Uploaded replacement file (${file.name}).`,
+    });
+
+    return mapBackendDocument(raw, "employee");
+  },
+
   // ── Delete ─────────────────────────────────────────────────────────────────
   async deleteEmployeeDocument(
     id: string,
@@ -316,79 +339,26 @@ export const documentsApi = {
     id: string,
     source: "employee" | "company",
     documentName = "Document",
-    options?: { log?: boolean }
+    options?: { log?: boolean; mode?: "preview" | "download" }
   ): Promise<{ blob: Blob; contentDisposition?: string; directUrl?: string }> {
+    const mode = options?.mode ?? (options?.log === false ? "preview" : "download");
+    const isPreview = mode === "preview";
+    const endpointSuffix = isPreview ? "preview" : "download";
     const path =
       source === "company"
-        ? `/documents/company/${id}/download`
-        : `/documents/employees/${id}/download`;
+        ? `/documents/company/${id}/${endpointSuffix}`
+        : `/documents/employees/${id}/${endpointSuffix}`;
 
     let res;
     try {
       res = await apiInstance.get(path, {
-        params: { download: true },
+        params: { download: !isPreview },
         responseType: "blob",
-        headers: { Accept: "application/octet-stream, application/pdf, image/*, */*" },
+        headers: { Accept: "application/pdf, image/*, application/octet-stream, */*" },
       });
     } catch (err: unknown) {
       const errObj = err as { response?: { data?: unknown; status?: number } };
-      const status = errObj?.response?.status;
-
-      // For employee documents returning 400/404 on /download, check detail/versions fallback
-      if (source === "employee" && (status === 400 || status === 404)) {
-        try {
-          const detailRes = await apiInstance.get(`/documents/employees/${id}`);
-          const detail = (detailRes.data?.data ?? detailRes.data ?? {}) as Record<string, unknown>;
-          const fallbackUrl =
-            detail.file_url ?? detail.download_url ?? detail.document_url ?? detail.url;
-          const isSameDownloadPath =
-            typeof fallbackUrl === "string" &&
-            (fallbackUrl.trim() === path ||
-              fallbackUrl.trim() === `/api/v1${path}` ||
-              fallbackUrl.trim().endsWith(path));
-
-          if (typeof fallbackUrl === "string" && fallbackUrl.trim() && !isSameDownloadPath) {
-            const url = fallbackUrl.trim();
-            try {
-              const fetched = url.startsWith("/")
-                ? await apiInstance.get(url, { responseType: "blob" }).then((r) => r.data as Blob)
-                : await fetch(url).then((r) => (r.ok ? r.blob() : new Blob()));
-              if (fetched && fetched.size > 0) {
-                return { blob: fetched, directUrl: url };
-              }
-            } catch {
-              // Do not return an unverified URL if fetching failed
-            }
-          }
-
-          const inlineText =
-            detail.raw_content ?? detail.content ?? detail.extracted_text ?? detail.ocr_text;
-          if (typeof inlineText === "string" && inlineText.trim()) {
-            return { blob: new Blob([inlineText], { type: "text/plain;charset=utf-8" }) };
-          }
-
-          const versionsRes = await apiInstance.get(`/documents/employees/${id}/versions`);
-          const vList = versionsRes.data?.data?.items ?? versionsRes.data?.data ?? versionsRes.data ?? [];
-          const latestVersion = Array.isArray(vList) && vList.length > 0
-            ? (vList[0]?.version_number ?? vList[0]?.version)
-            : undefined;
-          if (latestVersion !== undefined && latestVersion !== null) {
-            const verRes = await apiInstance.get(
-              `/documents/employees/${id}/versions/${latestVersion}/download`,
-              { responseType: "blob" },
-            );
-            if (verRes.data instanceof Blob && verRes.data.size > 0) {
-              return {
-                blob: verRes.data,
-                contentDisposition:
-                  verRes.headers?.["content-disposition"] || verRes.headers?.["Content-Disposition"],
-              };
-            }
-          }
-        } catch {
-          // Fall through to surface the original backend error message
-        }
-      }
+      const errStatus = errObj?.response?.status;
 
       if (errObj?.response?.data instanceof Blob) {
         try {
@@ -397,7 +367,7 @@ export const documentsApi = {
           const serverMsg = parsed?.detail || parsed?.message || parsed?.error;
           if (serverMsg) {
             const enriched = new Error(serverMsg) as Error & { response?: { status?: number } };
-            enriched.response = { status: errObj.response.status };
+            enriched.response = { status: errStatus };
             throw enriched;
           }
         } catch (parseErr) {
@@ -411,6 +381,10 @@ export const documentsApi = {
 
     let blob = res.data as Blob;
     let directUrl: string | undefined;
+
+    if (blob && blob.type.includes("text/html")) {
+      throw new Error("Unexpected HTML response while loading private document.");
+    }
 
     // Handle backends that return a JSON wrapper with a presigned/download URL or error
     if (blob && (blob.type.includes("application/json") || blob.type.includes("text/json"))) {
@@ -426,12 +400,14 @@ export const documentsApi = {
         if (typeof candidateUrl === "string" && candidateUrl.trim()) {
           directUrl = candidateUrl.trim();
           try {
-            const fetched = await fetch(directUrl);
-            if (fetched.ok) {
-              blob = await fetched.blob();
+            const fetched = directUrl.startsWith("/")
+              ? await apiInstance.get(directUrl, { responseType: "blob" }).then((r) => r.data as Blob)
+              : await fetch(directUrl).then((r) => (r.ok ? r.blob() : new Blob()));
+            if (fetched && fetched.size > 0) {
+              blob = fetched;
             }
           } catch {
-            // Keep directUrl so preview iframe/img can still attempt direct rendering
+            // Keep directUrl only for external presigned URLs
           }
         } else {
           const msg =

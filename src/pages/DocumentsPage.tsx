@@ -1,5 +1,9 @@
 import React, { useState, useCallback } from "react";
+import { toast } from "sonner";
 import { useAurix } from "@/lib/aurix-store";
+import { getErrorMessage } from "@/api/utils";
+import { documentsApi } from "@/features/documents/api/documentsApi";
+import { extractFilenameFromHeader } from "@/features/documents/lib/validation";
 import { normalizeRole } from "@/lib/roles";
 import { canDo } from "@/features/documents/lib/permissions";
 import { useCurrentEmployeeProfile } from "@/features/documents/hooks/useCurrentEmployeeProfile";
@@ -102,6 +106,8 @@ export function DocumentsPage() {
     isDeleting,
     uploadEmployeeDocument,
     uploadCompanyDocument,
+    replaceEmployeeFile,
+    isReplacingFile,
     isUploading,
   } = useDocumentMutations();
 
@@ -119,7 +125,36 @@ export function DocumentsPage() {
 
   // Actions
   const handleDownloadRow = async (doc: DocumentItem) => {
-    setPreviewDoc(doc);
+    const toastId = toast.loading(`Downloading ${doc.title}...`);
+    try {
+      const res = await documentsApi.downloadDocument(doc.id, doc.source, doc.title, {
+        log: true,
+        mode: "download",
+      });
+      const filename = extractFilenameFromHeader(
+        res.contentDisposition,
+        doc.fileName || doc.title,
+        doc.fileType,
+      );
+      if (res.blob && res.blob.size > 0 && !res.blob.type.includes("application/json")) {
+        const url = URL.createObjectURL(res.blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        toast.success(`Downloaded ${filename}`, { id: toastId });
+      } else if (res.directUrl && /^https?:\/\//i.test(res.directUrl)) {
+        window.open(res.directUrl, "_blank", "noopener,noreferrer");
+        toast.success(`Opened ${filename}`, { id: toastId });
+      } else {
+        throw new Error("Received empty document file from server.");
+      }
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, `Failed to download ${doc.title}.`), { id: toastId });
+    }
   };
 
   const handleVerify = async (doc: DocumentItem) => {
@@ -159,6 +194,29 @@ export function DocumentsPage() {
     await deleteDocument({ id: doc.id, source: doc.source, documentName: doc.title });
     if (previewDoc?.id === doc.id) {
       setPreviewDoc(null);
+    }
+    refetchSummary();
+    refetchDocs();
+  };
+
+  const handleReplaceFile = async (doc: DocumentItem, file: File) => {
+    const updated = await replaceEmployeeFile({
+      id: doc.id,
+      file,
+      documentName: doc.title,
+    });
+    if (previewDoc?.id === doc.id) {
+      setPreviewDoc((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...updated,
+              employeeName: prev.employeeName || updated.employeeName,
+              categoryName: prev.categoryName || updated.categoryName,
+              categoryGroup: prev.categoryGroup || updated.categoryGroup,
+            }
+          : updated,
+      );
     }
     refetchSummary();
     refetchDocs();
@@ -289,6 +347,8 @@ export function DocumentsPage() {
         onVerify={handleVerify}
         onRejectPrompt={(doc) => setRejectDoc(doc)}
         onRequestReuploadPrompt={(doc) => setReuploadDoc(doc)}
+        onReplaceFile={handleReplaceFile}
+        isReplacingFile={isReplacingFile}
         isVerifying={isVerifying}
         userRole={userRole}
       />

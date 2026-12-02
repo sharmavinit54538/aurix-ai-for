@@ -46,6 +46,7 @@ export interface BackendDocumentItem {
   status_field?: string;
   file_size?: number;
   file_url?: string;
+  preview_url?: string;
   download_url?: string;
   document_url?: string;
   url?: string;
@@ -99,8 +100,10 @@ export interface DocumentItem {
   verifiedAt?: string;
   fileSize: string;
   fileSizeBytes?: number;
-  fileType: "pdf" | "jpg" | "png" | "docx" | "doc" | "other";
+  fileType: "pdf" | "jpg" | "png" | "webp" | "docx" | "doc" | "other";
+  mimeType?: string;
   fileUrl?: string;
+  previewUrl?: string;
   description?: string;
   rejectionReason?: string;
   department?: string;

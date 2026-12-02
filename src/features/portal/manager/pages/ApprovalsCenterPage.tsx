@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api";
+import { triggerAuthenticatedFileAction } from "@/api/authenticatedFile";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -406,7 +407,18 @@ export function ApprovalsCenterPage() {
                     <h4 className="font-medium">Supporting Documents</h4>
                     <div className="flex flex-wrap gap-2">
                       {selectedRequest.documents.map((doc: any) => (
-                        <Button key={doc.id} variant="outline" size="sm" className="gap-1" onClick={() => window.open(doc.url, "_blank")}>
+                        <Button
+                          key={doc.id}
+                          variant="outline"
+                          size="sm"
+                          className="gap-1"
+                          onClick={() =>
+                            triggerAuthenticatedFileAction(doc.url, {
+                              mode: "preview",
+                              fallbackName: doc.name,
+                            })
+                          }
+                        >
                           <FileText className="h-3.5 w-3.5" />
                           {doc.name}
                         </Button>

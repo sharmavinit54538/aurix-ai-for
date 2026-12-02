@@ -92,13 +92,14 @@ export function detectFileType(
   fileName?: string | null,
   fileUrl?: string | null,
   mimeType?: string | null
-): "pdf" | "jpg" | "png" | "docx" | "doc" | "other" {
+): "pdf" | "jpg" | "png" | "webp" | "docx" | "doc" | "other" {
   const mime = (mimeType || "").toLowerCase().trim();
 
   if (mime) {
     if (mime.includes("application/pdf")) return "pdf";
     if (mime.includes("image/png")) return "png";
     if (mime.includes("image/jpeg") || mime.includes("image/jpg")) return "jpg";
+    if (mime.includes("image/webp")) return "webp";
     if (mime.includes("application/vnd.openxmlformats-officedocument.wordprocessingml")) return "docx";
     if (mime.includes("application/msword")) return "doc";
   }
@@ -112,6 +113,7 @@ export function detectFileType(
     if (/\.pdf($|\?|#)/i.test(str)) return "pdf";
     if (/\.png($|\?|#)/i.test(str)) return "png";
     if (/\.(jpe?g)($|\?|#)/i.test(str)) return "jpg";
+    if (/\.webp($|\?|#)/i.test(str)) return "webp";
     if (/\.docx($|\?|#)/i.test(str)) return "docx";
     if (/\.doc($|\?|#)/i.test(str)) return "doc";
   }
@@ -188,6 +190,8 @@ export function mapBackendDocument(
 
   const fileName = d.file_name || d.name || title;
   const fileUrl = d.file_url || d.download_url || d.document_url || d.url || d.file_path;
+  const previewUrl = d.preview_url;
+  const rawMimeType = d.mime_type || d.content_type || d.mimeType || d.contentType;
 
   const rawDate = d.created_at || d.updated_at;
   const uploadedAt = rawDate ? rawDate.split("T")[0] : "—";
@@ -220,8 +224,10 @@ export function mapBackendDocument(
     verifiedAt: d.verified_at,
     fileSize: formatFileSize(d.file_size),
     fileSizeBytes: d.file_size,
-    fileType: detectFileType(fileName, fileUrl, d.mime_type || d.content_type || d.mimeType || d.contentType),
+    fileType: detectFileType(fileName, fileUrl, rawMimeType),
+    mimeType: rawMimeType,
     fileUrl,
+    previewUrl,
     description: d.description,
     documentType: d.document_type || d.type || undefined,
     documentNumber: d.document_number || undefined,

@@ -66,10 +66,7 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
     aurix.set({ user: null, company: null, isRestoring: false });
     notifyCompanyBrandingChanged();
     vi.spyOn(baseUrlModule, "getApiBaseUrl").mockReturnValue("http://127.0.0.1:8000/api/v1");
-    vi.spyOn(apiInstance, "get").mockImplementation(async (url: string) => {
-      console.error("UNMOCKED_API_GET:", url, new Error().stack);
-      return { data: {} } as any;
-    });
+    vi.spyOn(apiInstance, "get").mockImplementation(async () => ({ data: {} }) as any);
   });
 
   afterEach(() => {
@@ -455,6 +452,7 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
           category="JOINING & EMPLOYMENT"
           content="Welcome to Nova Health."
           recipientName="Priya Nair"
+          authorized
           onDownload={vi.fn()}
           onPrint={vi.fn()}
         />,

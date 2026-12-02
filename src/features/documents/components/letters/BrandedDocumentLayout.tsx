@@ -73,10 +73,10 @@ export const BrandedDocumentLayout: React.FC<BrandedDocumentLayoutProps> = ({
   const handlePrint = () => {
     const target = ref.current;
     if (target) {
-      document.querySelectorAll(".document-print-target").forEach((node) =>
-        node.classList.remove("document-print-target")
+      document.querySelectorAll(".letter-print-target").forEach((node) =>
+        node.classList.remove("letter-print-target")
       );
-      target.classList.add("document-print-target");
+      target.classList.add("letter-print-target");
       if (onPrint) {
         onPrint();
       } else {

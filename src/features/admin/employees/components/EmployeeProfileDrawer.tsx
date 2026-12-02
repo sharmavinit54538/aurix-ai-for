@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { triggerAuthenticatedFileAction } from "@/api/authenticatedFile";
 import {
   Sheet,
   SheetContent,
@@ -894,7 +895,12 @@ export function EmployeeProfileDrawer({
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0"
-                            onClick={() => window.open(doc.url, "_blank")}
+                            onClick={() =>
+                              triggerAuthenticatedFileAction(doc.url!, {
+                                mode: "download",
+                                fallbackName: doc.name,
+                              })
+                            }
                             title="Download document"
                           >
                             <Download className="h-4 w-4 text-muted-foreground" />

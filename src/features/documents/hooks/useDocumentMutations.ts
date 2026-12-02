@@ -108,6 +108,19 @@ export function useDocumentMutations() {
     },
   });
 
+  // 7. Replace Employee Document File (recovery for missing / outdated files)
+  const replaceEmployeeFileMutation = useMutation({
+    mutationFn: ({ id, file, documentName }: { id: string; file: File; documentName?: string }) =>
+      documentsApi.replaceEmployeeDocumentFile(id, file, documentName),
+    onSuccess: () => {
+      toast.success("Replacement file uploaded cleanly!");
+      invalidateDocumentQueries();
+    },
+    onError: (err: unknown) => {
+      toast.error(getErrorMessage(err, "Failed to upload replacement document."));
+    },
+  });
+
   return {
     verifyDocument: verifyMutation.mutateAsync,
     isVerifying: verifyMutation.isPending,
@@ -127,6 +140,12 @@ export function useDocumentMutations() {
     uploadCompanyDocument: uploadCompanyMutation.mutateAsync,
     isUploadingCompany: uploadCompanyMutation.isPending,
 
-    isUploading: uploadEmployeeMutation.isPending || uploadCompanyMutation.isPending,
+    replaceEmployeeFile: replaceEmployeeFileMutation.mutateAsync,
+    isReplacingFile: replaceEmployeeFileMutation.isPending,
+
+    isUploading:
+      uploadEmployeeMutation.isPending ||
+      uploadCompanyMutation.isPending ||
+      replaceEmployeeFileMutation.isPending,
   };
 }

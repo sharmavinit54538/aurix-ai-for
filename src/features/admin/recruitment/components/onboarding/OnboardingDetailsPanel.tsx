@@ -146,16 +146,27 @@ function AttachmentFieldActions({ value }: { value: unknown }) {
           type="button"
           size="sm"
           variant="outline"
-          onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+          onClick={() =>
+            void import("@/api/authenticatedFile").then(({ triggerAuthenticatedFileAction }) =>
+              triggerAuthenticatedFileAction(url, { mode: "preview" }),
+            )
+          }
         >
           <Eye className="mr-1.5 h-3.5 w-3.5" />
           Preview Document
         </Button>
-        <Button type="button" size="sm" variant="outline" asChild>
-          <a href={url} download target="_blank" rel="noopener noreferrer">
-            <Download className="mr-1.5 h-3.5 w-3.5" />
-            Download
-          </a>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            void import("@/api/authenticatedFile").then(({ triggerAuthenticatedFileAction }) =>
+              triggerAuthenticatedFileAction(url, { mode: "download" }),
+            )
+          }
+        >
+          <Download className="mr-1.5 h-3.5 w-3.5" />
+          Download
         </Button>
       </dd>
     </div>
@@ -262,16 +273,33 @@ function DocumentRow({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+                onClick={() =>
+                  void import("@/api/authenticatedFile").then(({ triggerAuthenticatedFileAction }) =>
+                    triggerAuthenticatedFileAction(url, {
+                      mode: "preview",
+                      fallbackName: document.document_type,
+                    }),
+                  )
+                }
               >
                 <Eye className="mr-1.5 h-3.5 w-3.5" />
                 Preview
               </Button>
-              <Button type="button" size="sm" variant="outline" asChild>
-                <a href={url} download target="_blank" rel="noopener noreferrer">
-                  <Download className="mr-1.5 h-3.5 w-3.5" />
-                  Download
-                </a>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void import("@/api/authenticatedFile").then(({ triggerAuthenticatedFileAction }) =>
+                    triggerAuthenticatedFileAction(url, {
+                      mode: "download",
+                      fallbackName: document.document_type,
+                    }),
+                  )
+                }
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Download
               </Button>
             </>
           ) : null}
