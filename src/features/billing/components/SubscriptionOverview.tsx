@@ -49,6 +49,7 @@ export const SubscriptionOverview: React.FC<SubscriptionOverviewProps> = ({
   const rawPlanName =
     subscription?.plan_name ||
     subscription?.plan ||
+    subscription?.plan_code ||
     subscription?.plan_id ||
     "";
   const planDisplayName = rawPlanName.trim() || "No active plan";
@@ -80,7 +81,11 @@ export const SubscriptionOverview: React.FC<SubscriptionOverviewProps> = ({
     null;
 
   const currentAmount =
-    subscription?.amount ?? subscription?.mrr ?? subscription?.base_amount ?? null;
+    subscription?.amount ??
+    subscription?.price ??
+    subscription?.mrr ??
+    subscription?.base_amount ??
+    null;
 
   const parsedTargetSeats = Number.parseInt(targetSeatsInput, 10);
   const validTargetSeats =

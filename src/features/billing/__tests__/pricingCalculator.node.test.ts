@@ -7,6 +7,7 @@ import {
   calculatePlanEstimate,
   classifyBillingApiError,
   formatINR,
+  getFallbackBackendPlanId,
   isAlreadySubscribedToSelection,
   mergeBackendPlansWithOfficialCatalog,
   normalizeVerifyPaymentResponse,
@@ -327,5 +328,45 @@ describe("OFC360 Official Pricing Calculator & Validation (node:test)", () => {
       ),
       false
     );
+
+    assert.equal(
+      isAlreadySubscribedToSelection(
+        { plan_code: "growth", status: "active", total_seats: 150 },
+        "business_hr",
+        150
+      ),
+      true
+    );
+
+    assert.equal(getFallbackBackendPlanId("starter_hr"), "starter");
+    assert.equal(getFallbackBackendPlanId("business_hr"), "growth");
+    assert.equal(getFallbackBackendPlanId("enterprise"), "enterprise");
+
+    const largeSeatEstimate = calculatePlanEstimate("starter_hr", 700);
+    const quoteFromBackend = reconcileOrderWithEstimate(
+      {
+        order_id: "order_BackendPaise700",
+        key_id: "rzp_test_Key123",
+        amount: 499900,
+        currency: "INR",
+        billing_cycle: "monthly",
+      },
+      largeSeatEstimate
+    );
+    assert.equal(quoteFromBackend.amountInSubunits, 499900);
+    assert.equal(quoteFromBackend.finalPayableRupees, 4999);
+
+    const pendingWithReason = normalizeVerifyPaymentResponse(
+      {
+        status: "PENDING",
+        reason: "Payment has not been captured by the provider.",
+      },
+      "Starter HR",
+      50,
+      "order_1",
+      "pay_1"
+    );
+    assert.equal(pendingWithReason.status, "pending");
+    assert.equal(pendingWithReason.message, "Payment has not been captured by the provider.");
   });
 });

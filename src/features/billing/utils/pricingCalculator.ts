@@ -23,7 +23,7 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
   {
     id: "starter_hr",
     name: "Starter HR",
-    tagline: "Core workforce operations, attendance, and directory for growing teams.",
+    tagline: "Core HR, attendance, and employee directory for growing teams.",
     basePriceMonthly: 2499,
     basePriceDisplay: "₹2,499",
     billingPeriod: "month",
@@ -37,7 +37,7 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
   {
     id: "business_hr",
     name: "Business HR",
-    tagline: "Full-cycle HR governance, payroll compliance, and multi-stage approvals.",
+    tagline: "Full payroll compliance, workflows, and multi-stage approvals.",
     basePriceMonthly: 4999,
     basePriceDisplay: "₹4,999",
     billingPeriod: "month",
@@ -52,7 +52,7 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
   {
     id: "enterprise",
     name: "Enterprise",
-    tagline: "Custom SLAs, multi-entity architecture, dedicated rollout, and custom contracts.",
+    tagline: "Custom SLAs, multi-entity setup, and dedicated deployment.",
     basePriceMonthly: 9999,
     basePriceDisplay: "₹9,999",
     billingPeriod: "month",
@@ -265,6 +265,17 @@ export function hasActiveSubscriptionStatus(
   return subStatus === "active" || subStatus === "paid" || subStatus === "verified";
 }
 
+export function getFallbackBackendPlanId(planId: OfficialPlanId): string {
+  switch (planId) {
+    case "starter_hr":
+      return "starter";
+    case "business_hr":
+      return "growth";
+    case "enterprise":
+      return "enterprise";
+  }
+}
+
 export function getSubscriptionSeatLimit(
   subscription: OrganizationSubscription | null | undefined,
 ): number | null {
@@ -273,6 +284,7 @@ export function getSubscriptionSeatLimit(
     subscription.employee_limit ??
     subscription.max_employees ??
     subscription.maxLicenses ??
+    subscription.total_seats ??
     subscription.seats ??
     null;
   if (typeof rawLimit === "number" && Number.isFinite(rawLimit) && rawLimit > 0) {
@@ -441,7 +453,10 @@ export function reconcileOrderWithEstimate(
         Math.abs(order.amount - finalPayableRupees * 100) < 5
           ? Math.round(order.amount)
           : Math.round(finalPayableRupees * 100);
-    } else if (order.amount >= estimate.monthlySubtotal * 20) {
+    } else if (
+      order.amount >= estimate.monthlySubtotal * 20 ||
+      (Boolean(order.billing_cycle) && order.amount >= 10000)
+    ) {
       amountInSubunits = Math.round(order.amount);
       finalPayableRupees = amountInSubunits / 100;
     } else {
@@ -577,6 +592,7 @@ export function normalizeVerifyPaymentResponse(
     paidAt: data.paid_at ? String(data.paid_at) : null,
     message:
       data.message ||
+      data.reason ||
       (status === "verified"
         ? "Payment signature and order verified by OFC360 billing server."
         : status === "pending"
@@ -601,7 +617,13 @@ export function isAlreadySubscribedToSelection(
   }
 
   const matchedPlan = resolveOfficialPlanId(
-    String(subscription.plan_id || subscription.plan_name || subscription.plan || ""),
+    String(
+      subscription.plan_code ||
+        subscription.plan_id ||
+        subscription.plan_name ||
+        subscription.plan ||
+        "",
+    ),
   );
 
   if (matchedPlan !== planId) return false;
@@ -610,6 +632,7 @@ export function isAlreadySubscribedToSelection(
     subscription.employee_limit ??
     subscription.max_employees ??
     subscription.maxLicenses ??
+    subscription.total_seats ??
     subscription.seats ??
     0;
 

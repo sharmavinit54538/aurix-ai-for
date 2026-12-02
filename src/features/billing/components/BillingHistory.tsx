@@ -92,7 +92,10 @@ export const BillingHistory: React.FC<BillingHistoryProps> = ({
               </thead>
               <tbody className="divide-y divide-border/70">
                 {paymentHistory.map((item) => {
-                  const paymentId = item.payment_id || item.id;
+                  const paymentId =
+                    item.razorpay_payment_id || item.payment_id || item.id;
+                  const orderId = item.razorpay_order_id || item.order_id;
+                  const planLabel = item.plan_name || item.plan_id || "Subscription";
                   const statusLower = String(item.status || "").toLowerCase();
                   const isSuccess =
                     statusLower === "captured" ||
@@ -107,13 +110,13 @@ export const BillingHistory: React.FC<BillingHistoryProps> = ({
                     >
                       <td className="py-3 pr-2 font-mono text-[11px]">
                         <div>{paymentId}</div>
-                        {item.order_id && (
-                          <div className="text-muted-foreground">{item.order_id}</div>
+                        {orderId && (
+                          <div className="text-muted-foreground">{orderId}</div>
                         )}
                       </td>
                       <td className="py-3 pr-2">
-                        <div className="font-medium">
-                          {item.plan_name || "Subscription"}
+                        <div className="font-medium capitalize">
+                          {planLabel}
                         </div>
                         {item.employee_count && (
                           <div className="text-[11px] text-muted-foreground tabular-nums">
@@ -227,7 +230,7 @@ export const BillingHistory: React.FC<BillingHistoryProps> = ({
                         {inv.invoice_number || inv.id}
                       </td>
                       <td className="py-3 pr-2 text-muted-foreground tabular-nums whitespace-nowrap">
-                        {inv.date || "—"}
+                        {inv.date || inv.invoice_date || inv.paid_at || "—"}
                       </td>
                       <td className="py-3 pr-2 font-semibold tabular-nums whitespace-nowrap">
                         {formatINR(inv.amount)}

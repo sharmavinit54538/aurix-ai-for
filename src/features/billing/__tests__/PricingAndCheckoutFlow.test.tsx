@@ -509,4 +509,74 @@ describe("OFC360 Redesigned Pricing, Checkout Dialog & Manage Subscription Flow 
       expect.stringContaining("mailto:sales@ofc360.com")
     );
   });
+
+  it("maps fallback backend plan_id to growth when getPlans fails and displays Razorpay history fields", async () => {
+    mockedApi.getPlans.mockRejectedValueOnce(new Error("timeout"));
+    mockedApi.createOrder.mockResolvedValueOnce({
+      order_id: "order_fallback_1",
+      key_id: "rzp_test_1",
+      amount: 1499900,
+      currency: "INR",
+      billing_cycle: "monthly",
+    });
+    mockedApi.getSubscription.mockResolvedValueOnce({
+      plan_code: "growth",
+      plan_name: "Growth Pro Tier",
+      status: "active",
+      total_seats: 150,
+      used_seats: 42,
+      price: 14999,
+      next_billing_date: "2026-12-31",
+    });
+    mockedApi.getPaymentHistory.mockResolvedValueOnce([
+      {
+        id: "uuid-txn-1",
+        razorpay_payment_id: "pay_rzp_999",
+        razorpay_order_id: "order_rzp_999",
+        plan_id: "growth",
+        amount: 14999,
+        currency: "INR",
+        status: "CAPTURED",
+      },
+    ]);
+    mockedApi.getInvoices.mockResolvedValueOnce([
+      {
+        id: "INV-202612-ABC123",
+        invoice_number: "INV-202612-ABC123",
+        invoice_date: "2026-12-01",
+        amount: 14999,
+        currency: "INR",
+        status: "paid",
+      },
+    ]);
+
+    render(<PricingAndBillingExperience mode="workspace_billing" />);
+    await waitFor(() => expect(mockedApi.getPlans).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByTestId("plan-cta-business_hr"));
+    fireEvent.click(screen.getByTestId("proceed-to-payment-btn"));
+
+    await waitFor(() => {
+      expect(mockedApi.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plan_id: "growth",
+          plan_code: "business_hr",
+        }),
+        expect.any(String)
+      );
+    });
+
+    await act(async () => {
+      lastRazorpayOptions?.modal?.ondismiss?.();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /close/i }));
+    fireEvent.click(screen.getByTestId("manage-subscription-link"));
+
+    expect(screen.getByTestId("sub-employee-limit")).toHaveTextContent("150 seats");
+    expect(screen.getByTestId("sub-current-plan")).toHaveTextContent("₹14,999");
+    expect(screen.getByTestId("payment-history-section")).toHaveTextContent("pay_rzp_999");
+    expect(screen.getByTestId("payment-history-section")).toHaveTextContent("order_rzp_999");
+    expect(screen.getByTestId("billing-invoices-section")).toHaveTextContent("2026-12-01");
+  });
 });

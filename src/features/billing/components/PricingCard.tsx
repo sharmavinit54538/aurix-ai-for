@@ -62,8 +62,8 @@ export const PricingCard: React.FC<PricingCardProps> = ({
       }`}
     >
       {/* Plan Title + Subtle Badges */}
-      <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">
+      <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-1.5">
+        <h2 className="text-base lg:text-lg font-semibold tracking-tight text-foreground">
           {plan.name}
         </h2>
 
@@ -71,7 +71,7 @@ export const PricingCard: React.FC<PricingCardProps> = ({
           {plan.badge && (
             <span
               data-testid={`plan-badge-${plan.id}`}
-              className="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary whitespace-nowrap"
+              className="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2 lg:px-2.5 py-0.5 text-[10px] lg:text-[11px] font-medium text-primary whitespace-nowrap"
             >
               {plan.badge}
             </span>
@@ -79,7 +79,7 @@ export const PricingCard: React.FC<PricingCardProps> = ({
           {isCurrentActivePlan && (
             <span
               data-testid={`active-plan-badge-${plan.id}`}
-              className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap"
+              className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 lg:px-2.5 py-0.5 text-[10px] lg:text-[11px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap"
             >
               Current Plan
             </span>
@@ -88,7 +88,7 @@ export const PricingCard: React.FC<PricingCardProps> = ({
       </div>
 
       {/* Horizontally Aligned Prominent Price Block */}
-      <div className="mt-4 min-h-[60px]">
+      <div className="mt-4 min-h-[60px] md:min-h-[76px] lg:min-h-[62px]">
         <div className="flex items-baseline gap-1.5">
           <span
             data-testid={
@@ -110,7 +110,7 @@ export const PricingCard: React.FC<PricingCardProps> = ({
           className="mt-1.5 text-xs text-muted-foreground tabular-nums"
         >
           {isEnterprise ? (
-            "Starting at ₹9,999/month · Custom contract"
+            "Starting at ₹9,999/mo · Custom contract"
           ) : estimate.extraEmployees > 0 ? (
             <>
               Base {formatINR(estimate.basePlanAmount)} + {estimate.extraEmployees} ×{" "}
@@ -126,7 +126,7 @@ export const PricingCard: React.FC<PricingCardProps> = ({
       </div>
 
       {/* Short Description (fixed height for horizontal CTA alignment) */}
-      <p className="mt-3 min-h-[42px] text-sm text-muted-foreground leading-snug line-clamp-2">
+      <p className="mt-3 min-h-[40px] md:min-h-[60px] lg:min-h-[42px] text-sm text-muted-foreground leading-snug">
         {plan.backendDescription || plan.tagline}
       </p>
 

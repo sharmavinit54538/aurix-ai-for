@@ -113,6 +113,7 @@ export interface CreatePaymentOrderResponse {
   final_amount?: number;
   total_amount?: number;
   currency?: string;
+  billing_cycle?: string;
   plan_id?: string;
   plan_name?: string;
   employee_count?: number;
@@ -178,6 +179,7 @@ export interface VerifyPaymentResponse {
   next_billing_date?: string;
   paid_at?: string;
   message?: string;
+  reason?: string;
 }
 
 export interface VerifiedPaymentSummary {
@@ -203,6 +205,7 @@ export interface OrganizationSubscription {
   company_id?: string;
   plan?: string;
   plan_id?: string;
+  plan_code?: string;
   plan_name?: string;
   status?: string;
   access_status?: string;
@@ -212,6 +215,7 @@ export interface OrganizationSubscription {
   employee_limit?: number;
   max_employees?: number;
   maxLicenses?: number;
+  total_seats?: number;
   seats?: number;
   active_employees?: number;
   used_seats?: number;
@@ -219,6 +223,7 @@ export interface OrganizationSubscription {
   activeLicenses?: number;
   base_amount?: number;
   amount?: number;
+  price?: number;
   mrr?: number;
   currency?: string;
   next_billing_date?: string;
@@ -237,8 +242,11 @@ export interface OrganizationSubscription {
 export interface PaymentHistoryRecord {
   id: string;
   payment_id?: string;
+  razorpay_payment_id?: string;
   order_id?: string;
+  razorpay_order_id?: string;
   invoice_number?: string;
+  plan_id?: string;
   plan_name?: string;
   employee_count?: number;
   amount: number;
@@ -254,7 +262,9 @@ export interface PaymentHistoryRecord {
 export interface BillingInvoiceRecord {
   id: string;
   invoice_number: string;
-  date: string;
+  date?: string;
+  invoice_date?: string;
+  paid_at?: string;
   amount: number;
   currency: string;
   status: string;

@@ -9,6 +9,7 @@ import {
   MIN_EMPLOYEE_COUNT,
   calculatePlanEstimate,
   classifyBillingApiError,
+  getFallbackBackendPlanId,
   isAlreadySubscribedToSelection,
   mergeBackendPlansWithOfficialCatalog,
   normalizeVerifyPaymentResponse,
@@ -384,7 +385,8 @@ export const PricingAndBillingExperience: React.FC<
     );
 
     const idempotencyKey = `ofc360_${selectedPlanId}_${validation.employeeCount}_${Date.now()}`;
-    const planBackendIdentifier = selectedPlan.backendPlanId || selectedPlan.id;
+    const planBackendIdentifier =
+      selectedPlan.backendPlanId || getFallbackBackendPlanId(selectedPlan.id);
 
     try {
       const rawOrder = await billingPaymentApi.createOrder(
@@ -711,11 +713,9 @@ export const PricingAndBillingExperience: React.FC<
 
           {/* 6 & 7. Small Secure Payment Info & Manage Subscription Link */}
           <footer className="space-y-2 pt-2 text-center">
-            <p className="inline-flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <p className="inline-flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                Secure payments via Razorpay · Applicable GST calculated at checkout
-              </span>
+              <span>Secured by Razorpay · GST calculated at checkout</span>
             </p>
             <div>
               <button

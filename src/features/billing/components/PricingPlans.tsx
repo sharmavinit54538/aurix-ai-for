@@ -27,7 +27,13 @@ function isPlanActiveOnSubscription(
 ): boolean {
   if (!hasActiveSubscriptionStatus(subscription)) return false;
   const matched = resolveOfficialPlanId(
-    String(subscription?.plan_id || subscription?.plan_name || subscription?.plan || "")
+    String(
+      subscription?.plan_code ||
+        subscription?.plan_id ||
+        subscription?.plan_name ||
+        subscription?.plan ||
+        ""
+    )
   );
   return matched === planId;
 }

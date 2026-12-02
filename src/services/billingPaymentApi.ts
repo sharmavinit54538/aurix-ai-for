@@ -11,13 +11,32 @@ import type {
   VerifyPaymentResponse,
 } from "@/features/billing/types/billingTypes";
 
+const LIST_ARRAY_KEYS = [
+  "plans",
+  "items",
+  "data",
+  "results",
+  "invoices",
+  "payments",
+  "history",
+  "payment_methods",
+] as const;
+
 function unwrapList<T>(data: unknown): T[] {
   if (Array.isArray(data)) return data as T[];
   if (data && typeof data === "object") {
     const obj = data as Record<string, unknown>;
-    for (const key of ["plans", "items", "data", "results", "invoices", "payments", "history", "payment_methods"]) {
+    for (const key of LIST_ARRAY_KEYS) {
       if (Array.isArray(obj[key])) {
         return obj[key] as T[];
+      }
+    }
+    if (obj.data && typeof obj.data === "object" && !Array.isArray(obj.data)) {
+      const inner = obj.data as Record<string, unknown>;
+      for (const key of LIST_ARRAY_KEYS) {
+        if (Array.isArray(inner[key])) {
+          return inner[key] as T[];
+        }
       }
     }
   }
@@ -42,7 +61,7 @@ export const billingPaymentApi = {
    * Fetches backend plan definitions & feature entitlements.
    */
   async getPlans(): Promise<BackendPlanRecord[]> {
-    const res = await apiInstance.get("/api/v1/payments/plans", { timeout: 4500 });
+    const res = await apiInstance.get("/api/v1/payments/plans", { timeout: 8000 });
     return unwrapList<BackendPlanRecord>(res.data);
   },
 
