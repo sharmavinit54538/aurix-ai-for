@@ -37,6 +37,9 @@ export const EXCLUDED_BACK_BUTTON_ROUTES: (string | RegExp)[] = [
   // Onboarding
   "/onboarding",
   "/employee-onboarding",
+  // Billing & Subscription (uses dedicated inline back navigation)
+  "/dashboard/billing",
+  "/dashboard/settings/billing",
   // Top-level Public Marketing Pages
   "/about",
   "/pricing",

@@ -206,7 +206,7 @@ export async function openRazorpayCheckoutModal(
       ...(organizationName ? { organization: organizationName } : {}),
     },
     theme: {
-      color: "#6366f1",
+      color: "#2563eb",
     },
     handler: (response: RazorpaySuccessPayload) => {
       settled = true;

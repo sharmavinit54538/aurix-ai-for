@@ -38,51 +38,41 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
   onCheckPendingStatus,
   onDismiss,
 }) => {
-  // Quiet baseline states when no banner is needed
   if (paymentState === "pricing_loaded" && !statusMessage) {
     return null;
   }
 
   if (paymentState === "loading_plans") {
-    return (
-      <div
-        role="status"
-        data-testid="payment-state-loading_plans"
-        className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-xs text-slate-300"
-      >
-        <Loader2 className="h-4 w-4 animate-spin text-indigo-400" aria-hidden="true" />
-        <span>Synchronizing plan specifications with OFC360 billing server...</span>
-      </div>
-    );
+    return null;
   }
 
-  // Verified Success Receipt Card
   if (paymentState === "payment_verified" && verifiedSummary) {
     return (
       <section
         role="status"
         aria-live="polite"
         data-testid="payment-state-payment_verified"
-        className="rounded-2xl border border-emerald-500/40 bg-emerald-950/20 p-5 sm:p-6 shadow-md space-y-4"
+        className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 space-y-3"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-emerald-500/20 pb-4">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
-              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-            </div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-emerald-100">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-foreground">
                   Payment Verified & Subscription Activated
                 </h3>
                 <span
                   data-testid="verified-status-badge"
-                  className="rounded bg-emerald-500/20 border border-emerald-400/30 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-200"
+                  className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300"
                 >
                   {verifiedSummary.status}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-emerald-200/90">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {verifiedSummary.message}
               </p>
             </div>
@@ -92,40 +82,39 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
             <button
               type="button"
               onClick={onDismiss}
-              className="self-start rounded-lg border border-emerald-500/30 bg-emerald-950/40 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-900/50 whitespace-nowrap"
+              className="rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground whitespace-nowrap cursor-pointer"
             >
-              Dismiss Receipt
+              Dismiss
             </button>
           )}
         </div>
 
-        {/* Authoritative Backend Verification Details */}
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
-          <div className="rounded-lg border border-emerald-500/20 bg-slate-950/60 p-3">
-            <dt className="text-slate-400">Purchased Plan</dt>
+        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+          <div className="rounded-lg border border-border bg-card p-2.5">
+            <dt className="text-muted-foreground">Purchased Plan</dt>
             <dd
               data-testid="verified-plan-name"
-              className="mt-1 text-sm font-bold text-slate-100"
+              className="mt-0.5 font-semibold text-foreground"
             >
               {verifiedSummary.planName}
             </dd>
           </div>
 
-          <div className="rounded-lg border border-emerald-500/20 bg-slate-950/60 p-3">
-            <dt className="text-slate-400">Purchased Employee Quantity</dt>
+          <div className="rounded-lg border border-border bg-card p-2.5">
+            <dt className="text-muted-foreground">Employee Seats</dt>
             <dd
               data-testid="verified-employee-quantity"
-              className="mt-1 text-sm font-bold text-slate-100 tabular-nums"
+              className="mt-0.5 font-semibold text-foreground tabular-nums"
             >
               {verifiedSummary.employeeQuantity} Employees
             </dd>
           </div>
 
-          <div className="rounded-lg border border-emerald-500/20 bg-slate-950/60 p-3">
-            <dt className="text-slate-400">Verified Amount</dt>
+          <div className="rounded-lg border border-border bg-card p-2.5">
+            <dt className="text-muted-foreground">Verified Amount</dt>
             <dd
               data-testid="verified-amount"
-              className="mt-1 text-sm font-bold text-emerald-300 tabular-nums"
+              className="mt-0.5 font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums"
             >
               {verifiedSummary.verifiedAmountRupees !== null
                 ? formatINR(verifiedSummary.verifiedAmountRupees)
@@ -133,33 +122,33 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
             </dd>
           </div>
 
-          <div className="rounded-lg border border-emerald-500/20 bg-slate-950/60 p-3">
-            <dt className="text-slate-400">Payment ID & Order ID</dt>
-            <dd
-              data-testid="verified-transaction-ids"
-              className="mt-1 font-mono text-xs font-semibold text-slate-200 break-all"
-            >
-              {verifiedSummary.paymentId} / {verifiedSummary.orderId}
-            </dd>
-          </div>
-
-          <div className="rounded-lg border border-emerald-500/20 bg-slate-950/60 p-3">
-            <dt className="text-slate-400">Subscription Status</dt>
+          <div className="rounded-lg border border-border bg-card p-2.5">
+            <dt className="text-muted-foreground">Subscription Status</dt>
             <dd
               data-testid="verified-subscription-status"
-              className="mt-1 text-sm font-semibold capitalize text-emerald-300"
+              className="mt-0.5 font-semibold capitalize text-emerald-700 dark:text-emerald-300"
             >
               {verifiedSummary.subscriptionStatus || "Active"}
             </dd>
           </div>
 
-          <div className="rounded-lg border border-emerald-500/20 bg-slate-950/60 p-3">
-            <dt className="text-slate-400">Next Billing Date</dt>
+          <div className="rounded-lg border border-border bg-card p-2.5 sm:col-span-2">
+            <dt className="text-muted-foreground">Payment & Order Reference</dt>
+            <dd
+              data-testid="verified-transaction-ids"
+              className="mt-0.5 font-mono text-[11px] font-medium text-foreground break-all"
+            >
+              {verifiedSummary.paymentId} / {verifiedSummary.orderId}
+            </dd>
+          </div>
+
+          <div className="rounded-lg border border-border bg-card p-2.5 sm:col-span-2">
+            <dt className="text-muted-foreground">Next Billing Date</dt>
             <dd
               data-testid="verified-next-billing-date"
-              className="mt-1 text-sm font-semibold text-slate-200 tabular-nums"
+              className="mt-0.5 font-medium text-foreground tabular-nums"
             >
-              {verifiedSummary.nextBillingDate || "Updated in Subscription Overview"}
+              {verifiedSummary.nextBillingDate || "Updated in Manage Subscription"}
             </dd>
           </div>
         </dl>
@@ -167,57 +156,52 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
     );
   }
 
-  // Pending Verification State
   if (paymentState === "payment_pending") {
     return (
       <section
         role="status"
         aria-live="polite"
         data-testid="payment-state-payment_pending"
-        className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-4 sm:p-5 space-y-3"
+        className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-2.5 text-xs"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
-            <div>
-              <h3 className="text-sm font-bold text-amber-100">
-                {statusTitle || "Payment Verification Pending"}
-              </h3>
-              <p className="mt-1 text-xs text-amber-200/90">
-                {statusMessage ||
-                  verifiedSummary?.message ||
-                  "Your payment is being processed by the bank/gateway. Subscription access will update once confirmed by the server."}
+        <div className="flex items-start gap-2.5">
+          <Clock
+            className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+            aria-hidden="true"
+          />
+          <div className="min-w-0 flex-1">
+            <h3 className="font-semibold text-foreground">
+              {statusTitle || "Payment Verification Pending"}
+            </h3>
+            <p className="mt-0.5 text-muted-foreground">
+              {statusMessage ||
+                verifiedSummary?.message ||
+                "Your payment is being processed by the gateway. Subscription access updates once confirmed."}
+            </p>
+            {verifiedSummary?.paymentId && (
+              <p className="mt-1 font-mono text-[11px] text-muted-foreground break-all">
+                Payment ID: {verifiedSummary.paymentId} | Order ID: {verifiedSummary.orderId}
               </p>
-              {verifiedSummary?.paymentId && (
-                <p className="mt-1 font-mono text-[11px] text-amber-300">
-                  Payment ID: {verifiedSummary.paymentId} | Order ID: {verifiedSummary.orderId}
-                </p>
-              )}
-            </div>
+            )}
           </div>
-
-          {verifiedSummary?.paymentId && onCheckPendingStatus && (
-            <button
-              type="button"
-              disabled={isCheckingStatus}
-              onClick={() => onCheckPendingStatus(verifiedSummary.paymentId)}
-              data-testid="check-pending-payment-btn"
-              className="inline-flex items-center gap-1.5 self-start rounded-lg border border-amber-400/40 bg-amber-900/40 px-3.5 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-900/60 disabled:opacity-50 whitespace-nowrap"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${isCheckingStatus ? "animate-spin" : ""}`}
-              />
-              <span>
-                {isCheckingStatus ? "Checking Status..." : "Refresh Payment Status"}
-              </span>
-            </button>
-          )}
         </div>
+
+        {verifiedSummary?.paymentId && onCheckPendingStatus && (
+          <button
+            type="button"
+            disabled={isCheckingStatus}
+            onClick={() => onCheckPendingStatus(verifiedSummary.paymentId)}
+            data-testid="check-pending-payment-btn"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isCheckingStatus ? "animate-spin" : ""}`} />
+            <span>{isCheckingStatus ? "Checking Status..." : "Refresh Payment Status"}</span>
+          </button>
+        )}
       </section>
     );
   }
 
-  // In-flight Progress States
   if (
     paymentState === "creating_order" ||
     paymentState === "opening_checkout" ||
@@ -225,19 +209,16 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
   ) {
     const labelMap: Record<string, { title: string; detail: string }> = {
       creating_order: {
-        title: "Creating Authoritative Payment Order",
-        detail:
-          "Requesting order ID and final tax/subtotal quote from the OFC360 billing server...",
+        title: "Creating Payment Order",
+        detail: "Calculating final taxes and generating Razorpay order...",
       },
       opening_checkout: {
         title: "Razorpay Checkout Open",
-        detail:
-          "Complete your payment in the secure Razorpay window. Do not close or refresh this tab.",
+        detail: "Complete payment in the Razorpay window.",
       },
       verifying_payment: {
-        title: "Verifying Payment Signature with OFC360 Backend",
-        detail:
-          "Validating your Razorpay order, payment reference, and cryptographic signature...",
+        title: "Verifying Payment",
+        detail: "Validating cryptographic payment signature with OFC360 server...",
       },
     };
     const info = labelMap[paymentState];
@@ -247,21 +228,20 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
         role="status"
         aria-live="polite"
         data-testid={`payment-state-${paymentState}`}
-        className="flex items-start gap-3 rounded-xl border border-indigo-500/40 bg-indigo-950/25 p-4 text-xs text-indigo-100"
+        className="flex items-start gap-2.5 rounded-xl border border-primary/30 bg-primary/8 p-3 text-xs text-foreground"
       >
         <Loader2
-          className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-indigo-400"
+          className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary"
           aria-hidden="true"
         />
         <div>
-          <p className="font-semibold text-sm">{statusTitle || info.title}</p>
-          <p className="mt-0.5 text-indigo-200/85">{statusMessage || info.detail}</p>
+          <p className="font-semibold">{statusTitle || info.title}</p>
+          <p className="mt-0.5 text-muted-foreground">{statusMessage || info.detail}</p>
         </div>
       </div>
     );
   }
 
-  // Error, Cancelled, Auth, Network, Already Subscribed, or Unsupported States
   const configByState: Record<
     string,
     {
@@ -272,59 +252,57 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
     }
   > = {
     validation_error: {
-      icon: <AlertCircle className="h-5 w-5 text-rose-400" />,
-      borderClass: "border-rose-500/40 bg-rose-950/25 text-rose-100",
+      icon: <AlertCircle className="h-4 w-4 text-destructive" />,
+      borderClass: "border-destructive/35 bg-destructive/10 text-foreground",
       defaultTitle: "Invalid Employee Count",
-      defaultMessage: "Please enter a valid whole number of employees before proceeding to checkout.",
+      defaultMessage: "Enter a valid whole number of employees before checkout.",
     },
     payment_cancelled: {
-      icon: <XCircle className="h-5 w-5 text-amber-400" />,
-      borderClass: "border-amber-500/40 bg-amber-950/25 text-amber-100",
-      defaultTitle: "Payment Checkout Cancelled",
-      defaultMessage:
-        "You closed the Razorpay checkout window before completing payment. No charge was made.",
+      icon: <XCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />,
+      borderClass: "border-amber-500/35 bg-amber-500/10 text-foreground",
+      defaultTitle: "Payment Cancelled",
+      defaultMessage: "You closed Razorpay checkout before completing payment. No charge was made.",
     },
     payment_failed: {
-      icon: <XCircle className="h-5 w-5 text-rose-400" />,
-      borderClass: "border-rose-500/40 bg-rose-950/30 text-rose-100",
-      defaultTitle: "Payment or Signature Verification Failed",
+      icon: <XCircle className="h-4 w-4 text-destructive" />,
+      borderClass: "border-destructive/35 bg-destructive/10 text-foreground",
+      defaultTitle: "Payment Failed",
       defaultMessage:
-        "The payment could not be completed or verified by the server. If an amount was debited, please check your payment history or contact billing support.",
+        "The payment could not be completed or verified. Check payment history or retry.",
     },
     backend_unavailable: {
-      icon: <ServerCrash className="h-5 w-5 text-rose-400" />,
-      borderClass: "border-rose-500/40 bg-rose-950/25 text-rose-100",
-      defaultTitle: "Billing Backend Unavailable",
+      icon: <ServerCrash className="h-4 w-4 text-destructive" />,
+      borderClass: "border-destructive/35 bg-destructive/10 text-foreground",
+      defaultTitle: "Billing Service Unavailable",
       defaultMessage:
-        "The OFC360 payment service could not process the order right now. No charge has been made.",
+        "The billing service could not process the order right now. No charge has been made.",
     },
     network_failure: {
-      icon: <WifiOff className="h-5 w-5 text-rose-400" />,
-      borderClass: "border-rose-500/40 bg-rose-950/25 text-rose-100",
+      icon: <WifiOff className="h-4 w-4 text-destructive" />,
+      borderClass: "border-destructive/35 bg-destructive/10 text-foreground",
       defaultTitle: "Network Connection Error",
-      defaultMessage:
-        "Unable to reach the OFC360 backend API. Check your network connection and retry.",
+      defaultMessage: "Unable to reach the OFC360 billing server. Check connection and retry.",
     },
     auth_expired: {
-      icon: <Lock className="h-5 w-5 text-amber-400" />,
-      borderClass: "border-amber-500/40 bg-amber-950/25 text-amber-100",
+      icon: <Lock className="h-4 w-4 text-amber-600 dark:text-amber-400" />,
+      borderClass: "border-amber-500/35 bg-amber-500/10 text-foreground",
       defaultTitle: "Authentication Required",
       defaultMessage:
-        "Please sign in with an authorized Organization Admin / HR Admin account to create a subscription order.",
+        "Please sign in with an authorized Organization Admin / HR Admin account to continue.",
     },
     already_subscribed: {
-      icon: <Info className="h-5 w-5 text-indigo-400" />,
-      borderClass: "border-indigo-500/40 bg-indigo-950/25 text-indigo-100",
-      defaultTitle: "Already Subscribed to Selected Tier",
+      icon: <Info className="h-4 w-4 text-primary" />,
+      borderClass: "border-primary/30 bg-primary/8 text-foreground",
+      defaultTitle: "Already Subscribed",
       defaultMessage:
-        "Your organization already has an active subscription matching this plan and employee limit.",
+        "Your organization already has an active subscription matching this plan and seat limit.",
     },
     unsupported_change: {
-      icon: <AlertCircle className="h-5 w-5 text-amber-400" />,
-      borderClass: "border-amber-500/40 bg-amber-950/25 text-amber-100",
-      defaultTitle: "Subscription Change Requires Billing Support",
+      icon: <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />,
+      borderClass: "border-amber-500/35 bg-amber-500/10 text-foreground",
+      defaultTitle: "Plan Change Not Supported",
       defaultMessage:
-        "This plan transition is not supported via self-serve checkout on the backend API.",
+        "This transition is not supported directly via self-serve checkout.",
     },
   };
 
@@ -334,17 +312,19 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
     <div
       role="alert"
       data-testid={`payment-state-${paymentState}`}
-      className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border p-4 text-xs ${visual.borderClass}`}
+      className={`flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border p-3.5 text-xs ${visual.borderClass}`}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-2.5">
         <div className="mt-0.5 shrink-0">{visual.icon}</div>
-        <div>
-          <p className="text-sm font-bold">{statusTitle || visual.defaultTitle}</p>
-          <p className="mt-0.5 opacity-90">{statusMessage || visual.defaultMessage}</p>
+        <div className="min-w-0">
+          <p className="font-semibold text-foreground">{statusTitle || visual.defaultTitle}</p>
+          <p className="mt-0.5 text-muted-foreground">
+            {statusMessage || visual.defaultMessage}
+          </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 self-start sm:self-center">
+      <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
         {onRetryCheckout &&
           (paymentState === "payment_cancelled" ||
             paymentState === "payment_failed" ||
@@ -354,17 +334,17 @@ export const PaymentStatusBanner: React.FC<PaymentStatusBannerProps> = ({
               type="button"
               onClick={onRetryCheckout}
               data-testid="retry-checkout-btn"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent whitespace-nowrap cursor-pointer"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Try Again</span>
+              <RefreshCw className="h-3 w-3" />
+              <span>Retry</span>
             </button>
           )}
         {onDismiss && (
           <button
             type="button"
             onClick={onDismiss}
-            className="rounded-lg border border-white/15 bg-black/20 px-2.5 py-1.5 text-xs font-medium text-white/80 hover:text-white whitespace-nowrap"
+            className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground whitespace-nowrap cursor-pointer"
           >
             Dismiss
           </button>

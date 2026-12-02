@@ -6,11 +6,12 @@ import type {
   OfficialPlanId,
   OrganizationSubscription,
 } from "../types/billingTypes";
+import { resolveOfficialPlanId, hasActiveSubscriptionStatus } from "../utils/pricingCalculator";
 
 export interface PricingPlansProps {
   plans: MergedPricingPlan[];
-  selectedPlanId: OfficialPlanId;
   employeeCount: number;
+  isEmployeeCountValid?: boolean;
   currentSubscription?: OrganizationSubscription | null;
   isLoadingPlans: boolean;
   plansError: string | null;
@@ -24,30 +25,17 @@ function isPlanActiveOnSubscription(
   subscription: OrganizationSubscription | null | undefined,
   planId: OfficialPlanId
 ): boolean {
-  if (!subscription) return false;
-  const status = String(
-    subscription.status || subscription.access_status || subscription.payment_status || ""
-  )
-    .trim()
-    .toLowerCase();
-  if (status !== "active" && status !== "paid" && status !== "verified") {
-    return false;
-  }
-  const rawPlan = String(
-    subscription.plan_id || subscription.plan_name || subscription.plan || ""
-  )
-    .trim()
-    .toLowerCase();
-  if (planId === "starter_hr") return rawPlan.includes("starter");
-  if (planId === "business_hr") return rawPlan.includes("business");
-  if (planId === "enterprise") return rawPlan.includes("enterprise");
-  return false;
+  if (!hasActiveSubscriptionStatus(subscription)) return false;
+  const matched = resolveOfficialPlanId(
+    String(subscription?.plan_id || subscription?.plan_name || subscription?.plan || "")
+  );
+  return matched === planId;
 }
 
 export const PricingPlans: React.FC<PricingPlansProps> = ({
   plans,
-  selectedPlanId,
   employeeCount,
+  isEmployeeCountValid = true,
   currentSubscription,
   isLoadingPlans,
   plansError,
@@ -57,50 +45,34 @@ export const PricingPlans: React.FC<PricingPlansProps> = ({
   onRetryPlans,
 }) => {
   return (
-    <section aria-labelledby="pricing-plans-heading" className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2
-            id="pricing-plans-heading"
-            className="text-xl font-bold text-slate-100 tracking-tight"
+    <section aria-label="Subscription plans" className="space-y-4">
+      {plansError && onRetryPlans && (
+        <div
+          data-testid="plans-api-warning"
+          className="mx-auto flex max-w-xl flex-wrap items-center justify-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
+          <span>{plansError}</span>
+          <button
+            type="button"
+            onClick={onRetryPlans}
+            className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium hover:bg-amber-500/25 cursor-pointer"
           >
-            Select Your OFC360 Plan
-          </h2>
-          <p className="text-xs text-slate-400">
-            All self-serve plans include 50 employees in the base monthly fee. Choose Business HR for full payroll & compliance automation.
-          </p>
+            <RefreshCw className="h-3 w-3" />
+            Retry
+          </button>
         </div>
+      )}
 
-        {plansError && onRetryPlans && (
-          <div
-            data-testid="plans-api-warning"
-            className="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-1.5 text-xs text-amber-200"
-          >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>{plansError}</span>
-            <button
-              type="button"
-              onClick={onRetryPlans}
-              className="ml-1 inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-900/30 px-2 py-0.5 text-[11px] font-medium text-amber-100 hover:bg-amber-900/50 whitespace-nowrap"
-            >
-              <RefreshCw className="h-3 w-3" />
-              Retry
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* 3-Column Pricing Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-stretch">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3 md:items-stretch">
         {plans.map((plan) => (
           <PricingCard
             key={plan.id}
             plan={plan}
             employeeCount={employeeCount}
-            isSelected={selectedPlanId === plan.id}
             isCurrentActivePlan={isPlanActiveOnSubscription(currentSubscription, plan.id)}
             isLoadingBackendPlans={isLoadingPlans}
-            disabled={disabled}
+            disabled={disabled || (!plan.isCustom && !isEmployeeCountValid)}
             onSelectPlan={onSelectPlan}
             onContactEnterpriseSales={onContactEnterpriseSales}
           />

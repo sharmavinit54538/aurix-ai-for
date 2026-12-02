@@ -29,7 +29,7 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
     billingPeriod: "month",
     includedEmployees: 50,
     perEmployeeRate: 39,
-    additionalEmployeeDisplay: "₹39 per employee/month",
+    additionalEmployeeDisplay: "₹39 per additional employee per month",
     ctaLabel: "Get Started",
     isPopular: false,
     isCustom: false,
@@ -43,8 +43,8 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
     billingPeriod: "month",
     includedEmployees: 50,
     perEmployeeRate: 69,
-    additionalEmployeeDisplay: "₹69 per employee/month",
-    ctaLabel: "Choose Business",
+    additionalEmployeeDisplay: "₹69 per additional employee per month",
+    ctaLabel: "Upgrade to Business",
     badge: "Most Popular",
     isPopular: true,
     isCustom: false,
@@ -54,11 +54,11 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
     name: "Enterprise",
     tagline: "Custom SLAs, multi-entity architecture, dedicated rollout, and custom contracts.",
     basePriceMonthly: 9999,
-    basePriceDisplay: "₹9,999+",
+    basePriceDisplay: "₹9,999",
     billingPeriod: "month",
     includedEmployees: "Custom",
     perEmployeeRate: null,
-    additionalEmployeeDisplay: "Custom Contract",
+    additionalEmployeeDisplay: "Custom contract",
     ctaLabel: "Contact Sales",
     isPopular: false,
     isCustom: true,
@@ -229,21 +229,66 @@ export function calculatePlanEstimate(
   };
 }
 
-function matchOfficialPlanId(raw: BackendPlanRecord): OfficialPlanId | null {
-  const candidates = [raw.id, raw.plan_id, raw.code, raw.slug, raw.name]
-    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
-    .map((v) => v.trim().toLowerCase());
+export function resolveOfficialPlanId(
+  rawIdentifier: string | null | undefined,
+): OfficialPlanId | null {
+  if (typeof rawIdentifier !== "string") return null;
+  const token = rawIdentifier.trim().toLowerCase();
+  if (!token) return null;
 
-  for (const token of candidates) {
-    if (token.includes("starter") || token === "basic" || token === "growth") {
-      return "starter_hr";
-    }
-    if (token.includes("business") || token.includes("pro") || token.includes("scale")) {
-      return "business_hr";
-    }
-    if (token.includes("enterprise") || token.includes("custom")) {
-      return "enterprise";
-    }
+  if (token.includes("enterprise") || token.includes("custom")) {
+    return "enterprise";
+  }
+  if (
+    token.includes("business") ||
+    token.includes("growth") ||
+    token.includes("pro") ||
+    token.includes("scale")
+  ) {
+    return "business_hr";
+  }
+  if (token.includes("starter") || token === "basic") {
+    return "starter_hr";
+  }
+  return null;
+}
+
+export function hasActiveSubscriptionStatus(
+  subscription: OrganizationSubscription | null | undefined,
+): boolean {
+  if (!subscription) return false;
+  const subStatus = String(
+    subscription.status || subscription.access_status || subscription.payment_status || "",
+  )
+    .trim()
+    .toLowerCase();
+  return subStatus === "active" || subStatus === "paid" || subStatus === "verified";
+}
+
+export function getSubscriptionSeatLimit(
+  subscription: OrganizationSubscription | null | undefined,
+): number | null {
+  if (!subscription) return null;
+  const rawLimit =
+    subscription.employee_limit ??
+    subscription.max_employees ??
+    subscription.maxLicenses ??
+    subscription.seats ??
+    null;
+  if (typeof rawLimit === "number" && Number.isFinite(rawLimit) && rawLimit > 0) {
+    return rawLimit;
+  }
+  return null;
+}
+
+function matchOfficialPlanId(raw: BackendPlanRecord): OfficialPlanId | null {
+  const candidates = [raw.id, raw.plan_id, raw.code, raw.slug, raw.name].filter(
+    (v): v is string => typeof v === "string" && v.trim().length > 0,
+  );
+
+  for (const candidate of candidates) {
+    const resolved = resolveOfficialPlanId(candidate);
+    if (resolved) return resolved;
   }
   return null;
 }
@@ -555,18 +600,11 @@ export function isAlreadySubscribedToSelection(
     return false;
   }
 
-  const rawPlan = String(
-    subscription.plan_id || subscription.plan_name || subscription.plan || "",
-  )
-    .trim()
-    .toLowerCase();
+  const matchedPlan = resolveOfficialPlanId(
+    String(subscription.plan_id || subscription.plan_name || subscription.plan || ""),
+  );
 
-  const matchesPlan =
-    (planId === "starter_hr" && rawPlan.includes("starter")) ||
-    (planId === "business_hr" && rawPlan.includes("business")) ||
-    (planId === "enterprise" && rawPlan.includes("enterprise"));
-
-  if (!matchesPlan) return false;
+  if (matchedPlan !== planId) return false;
 
   const currentLimit =
     subscription.employee_limit ??

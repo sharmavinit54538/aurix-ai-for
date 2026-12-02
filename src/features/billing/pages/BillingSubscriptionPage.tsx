@@ -1,40 +1,73 @@
 import React from "react";
-import { CreditCard } from "lucide-react";
+import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useAurix } from "@/lib/aurix-store";
-import { PricingAndBillingExperience } from "../components/PricingAndBillingExperience";
+import { getDefaultDashboardPath } from "@/lib/role-paths";
+import {
+  PricingAndBillingExperience,
+  type BillingExperienceView,
+} from "../components/PricingAndBillingExperience";
+
+function canGoBackInRouter(router: ReturnType<typeof useRouter>): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const tsrIndex =
+      (router?.history?.location?.state as { __TSR_index?: unknown } | undefined)?.__TSR_index ??
+      (window.history?.state as { __TSR_index?: unknown } | undefined)?.__TSR_index;
+    return typeof tsrIndex === "number" && tsrIndex > 0;
+  } catch {
+    return false;
+  }
+}
 
 export const BillingSubscriptionPage: React.FC = () => {
-  const { user: currentUser, company: currentCompany } = useAurix();
-  const orgName =
-    currentCompany?.name ||
-    currentUser?.company_name ||
-    currentUser?.companyName ||
-    "Organization Workspace";
+  const router = useRouter();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user: currentUser } = useAurix();
+
+  const pathname = location?.pathname ?? "/dashboard/billing";
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const searchObj = (location?.search ?? {}) as Record<string, unknown>;
+  const activeView: BillingExperienceView =
+    searchObj.view === "manage" ? "manage" : "plans";
+
+  const isSettingsBilling = normalizedPath.startsWith("/dashboard/settings/billing");
+  const backLabel = isSettingsBilling ? "Back to Settings" : "Back";
+
+  const handleBack = () => {
+    if (isSettingsBilling) {
+      void navigate({ to: "/dashboard/settings" as any, search: {} as any });
+      return;
+    }
+    if (canGoBackInRouter(router)) {
+      router.history.back();
+      return;
+    }
+    void navigate({
+      to: getDefaultDashboardPath(currentUser) as any,
+      search: {} as any,
+    });
+  };
+
+  const handleViewChange = (nextView: BillingExperienceView) => {
+    void navigate({
+      to: normalizedPath as any,
+      search: (nextView === "manage" ? { view: "manage" } : {}) as any,
+    });
+  };
 
   return (
     <div
       data-testid="workspace-billing-subscription-page"
-      className="mx-auto max-w-7xl space-y-8 pb-12"
+      className="mx-auto w-full max-w-5xl pb-10"
     >
-      {/* Top Workspace Header */}
-      <header className="flex flex-col gap-4 border-b border-slate-800/80 pb-6 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
-            <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Subscription & Payment Gateway</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-100">
-            Billing, Plans & Seat Management
-          </h1>
-          <p className="text-sm text-slate-400">
-            Manage subscription tier, active employee seat limits, Razorpay order verification, and GST invoices for{" "}
-            <span className="font-semibold text-slate-200">{orgName}</span>.
-          </p>
-        </div>
-      </header>
-
-      {/* Complete Workspace Subscription Overview, Pricing Calculator, Checkout & History */}
-      <PricingAndBillingExperience mode="workspace_billing" />
+      <PricingAndBillingExperience
+        mode="workspace_billing"
+        view={activeView}
+        onViewChange={handleViewChange}
+        onBack={handleBack}
+        backLabel={backLabel}
+      />
     </div>
   );
 };

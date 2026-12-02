@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Lock, Moon, Sun } from "lucide-react";
 import { billingPaymentApi } from "@/services/billingPaymentApi";
 import { useAurix } from "@/lib/aurix-store";
+import { useTheme } from "@/components/site/ThemeProvider";
 import {
   DEFAULT_INCLUDED_EMPLOYEES,
   MAX_SELF_SERVE_EMPLOYEES,
@@ -16,11 +18,10 @@ import {
 import { openRazorpayCheckoutModal } from "../utils/razorpayCheckout";
 import { EmployeeCountSelector } from "./EmployeeCountSelector";
 import { PricingPlans } from "./PricingPlans";
-import { CheckoutSummary } from "./CheckoutSummary";
+import { CheckoutDialog } from "./CheckoutDialog";
 import { PaymentStatusBanner } from "./PaymentStatusBanner";
 import { EnterpriseContactModal } from "./EnterpriseContactModal";
-import { SubscriptionOverview } from "./SubscriptionOverview";
-import { BillingHistory } from "./BillingHistory";
+import { ManageSubscriptionView } from "./ManageSubscriptionView";
 import type {
   AuthoritativeOrderQuote,
   BillingInvoiceRecord,
@@ -33,8 +34,16 @@ import type {
   VerifiedPaymentSummary,
 } from "../types/billingTypes";
 
+export type BillingExperienceView = "plans" | "manage";
+
 export interface PricingAndBillingExperienceProps {
   mode: "public_pricing" | "workspace_billing";
+  view?: BillingExperienceView;
+  onViewChange?: (nextView: BillingExperienceView) => void;
+  showThemeToggle?: boolean;
+  onBack?: () => void;
+  backLabel?: string;
+  onOpenManageSubscription?: () => void;
   initialPlanId?: OfficialPlanId;
   initialEmployeeCount?: number;
 }
@@ -43,14 +52,36 @@ export const PricingAndBillingExperience: React.FC<
   PricingAndBillingExperienceProps
 > = ({
   mode,
+  view: controlledView,
+  onViewChange,
+  showThemeToggle = false,
+  onBack,
+  backLabel = "Back",
+  onOpenManageSubscription,
   initialPlanId = "business_hr",
   initialEmployeeCount = DEFAULT_INCLUDED_EMPLOYEES,
 }) => {
   const { user: currentUser, company: currentCompany } = useAurix();
+  const { theme, toggle: toggleTheme } = useTheme();
+
+  // View mode ("plans" main Upgrade Plan screen vs "manage" Manage Subscription view)
+  const [internalView, setInternalView] =
+    useState<BillingExperienceView>("plans");
+  const activeView = controlledView ?? internalView;
+
+  const setActiveView = useCallback(
+    (nextView: BillingExperienceView) => {
+      if (controlledView === undefined) {
+        setInternalView(nextView);
+      }
+      onViewChange?.(nextView);
+    },
+    [controlledView, onViewChange]
+  );
 
   // Plan catalog state
-  const [mergedPlans, setMergedPlans] = useState<MergedPricingPlan[]>(
-    () => mergeBackendPlansWithOfficialCatalog([]).plans
+  const [mergedPlans, setMergedPlans] = useState<MergedPricingPlan[]>(() =>
+    mergeBackendPlansWithOfficialCatalog([]).plans
   );
   const [isLoadingPlans, setIsLoadingPlans] = useState<boolean>(true);
   const [plansError, setPlansError] = useState<string | null>(null);
@@ -62,7 +93,13 @@ export const PricingAndBillingExperience: React.FC<
     String(initialEmployeeCount)
   );
 
-  // Payment Flow State Machine (15 official states)
+  // Checkout Dialog & Enterprise Contact Modal
+  const [isCheckoutDialogOpen, setIsCheckoutDialogOpen] =
+    useState<boolean>(false);
+  const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] =
+    useState<boolean>(false);
+
+  // Payment Flow State Machine
   const [paymentState, setPaymentState] =
     useState<PaymentFlowState>("loading_plans");
   const [statusTitle, setStatusTitle] = useState<string | null>(null);
@@ -74,11 +111,7 @@ export const PricingAndBillingExperience: React.FC<
   const [isCheckingPendingStatus, setIsCheckingPendingStatus] =
     useState<boolean>(false);
 
-  // Enterprise Contact Modal
-  const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] =
-    useState<boolean>(false);
-
-  // Organization Subscription & Billing History State
+  // Organization Subscription & Billing History State (for Manage Subscription view)
   const [subscription, setSubscription] =
     useState<OrganizationSubscription | null>(null);
   const [paymentMethods, setPaymentMethods] = useState<SavedPaymentMethod[]>([]);
@@ -94,10 +127,8 @@ export const PricingAndBillingExperience: React.FC<
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [invoicesError, setInvoicesError] = useState<string | null>(null);
 
-  // In-flight lock to prevent duplicate checkout submissions
   const checkoutLockRef = useRef<boolean>(false);
 
-  // Validate current employee count input
   const validation = useMemo(
     () => validateEmployeeCount(rawEmployeeInput),
     [rawEmployeeInput]
@@ -107,13 +138,11 @@ export const PricingAndBillingExperience: React.FC<
     ? validation.employeeCount
     : DEFAULT_INCLUDED_EMPLOYEES;
 
-  // Live frontend estimate for selected plan & employee count
   const estimate = useMemo(
     () => calculatePlanEstimate(selectedPlanId, effectiveEmployees),
     [selectedPlanId, effectiveEmployees]
   );
 
-  // Selected merged plan object
   const selectedPlan = useMemo(
     () =>
       mergedPlans.find((p) => p.id === selectedPlanId) ?? mergedPlans[1],
@@ -171,7 +200,6 @@ export const PricingAndBillingExperience: React.FC<
     if (subRes.status === "fulfilled") {
       setSubscription(subRes.value);
     } else {
-      // Fallback to GET /api/v1/settings/billing if /api/v1/billing/subscription fails
       try {
         const settingsSub = await billingPaymentApi.getBillingSettings();
         setSubscription(settingsSub);
@@ -209,18 +237,12 @@ export const PricingAndBillingExperience: React.FC<
     }
   }, [fetchBackendPlans, fetchWorkspaceBillingData, mode, currentUser]);
 
-  // Reset authoritative order quote whenever plan or employee count changes
   const clearTransientOrderQuote = useCallback(() => {
     setAuthoritativeQuote(null);
+    setVerifiedSummary(null);
     setPaymentState((prev) => {
-      if (
-        prev === "validation_error" ||
-        prev === "already_subscribed" ||
-        prev === "payment_cancelled"
-      ) {
-        return "pricing_loaded";
-      }
-      return prev;
+      if (prev === "loading_plans") return prev;
+      return "pricing_loaded";
     });
     setStatusTitle(null);
     setStatusMessage(null);
@@ -234,12 +256,10 @@ export const PricingAndBillingExperience: React.FC<
       setPaymentState("validation_error");
       setStatusTitle("Invalid Employee Count");
       setStatusMessage(check.error);
-    } else {
-      if (paymentState === "validation_error") {
-        setPaymentState("pricing_loaded");
-        setStatusTitle(null);
-        setStatusMessage(null);
-      }
+    } else if (paymentState === "validation_error") {
+      setPaymentState("pricing_loaded");
+      setStatusTitle(null);
+      setStatusMessage(null);
     }
   };
 
@@ -249,39 +269,43 @@ export const PricingAndBillingExperience: React.FC<
       : DEFAULT_INCLUDED_EMPLOYEES;
     const next = Math.min(
       MAX_SELF_SERVE_EMPLOYEES,
-      Math.max(MIN_EMPLOYEE_COUNT, base + delta)
+      Math.max(DEFAULT_INCLUDED_EMPLOYEES, base + delta)
     );
     handleEmployeeInputChange(String(next));
   };
 
-  const handleSelectPreset = (presetCount: number) => {
-    handleEmployeeInputChange(String(presetCount));
-  };
-
   const handleSelectPlan = (planId: OfficialPlanId) => {
-    setSelectedPlanId(planId);
-    clearTransientOrderQuote();
     if (planId === "enterprise") {
       setIsEnterpriseModalOpen(true);
+      return;
     }
+
+    if (!validation.valid) {
+      setPaymentState("validation_error");
+      setStatusTitle("Invalid Employee Count");
+      setStatusMessage(
+        validation.error || "Please enter a valid employee count before checkout."
+      );
+      return;
+    }
+
+    setSelectedPlanId(planId);
+    clearTransientOrderQuote();
+    setIsCheckoutDialogOpen(true);
   };
 
-  const handleSelectPlanForUpgrade = (
+  const handleProceedWithPlanAndSeatsFromManage = (
     planId: OfficialPlanId,
-    targetSeats?: number
+    targetSeats: number
   ) => {
     setSelectedPlanId(planId);
-    if (typeof targetSeats === "number" && targetSeats >= 1) {
-      setRawEmployeeInput(String(targetSeats));
-    }
+    setRawEmployeeInput(
+      String(Math.max(MIN_EMPLOYEE_COUNT, Math.round(targetSeats)))
+    );
     clearTransientOrderQuote();
-    const el = document.getElementById("checkout-calculator-anchor");
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    setIsCheckoutDialogOpen(true);
   };
 
-  // Check pending payment status via `GET /api/v1/payments/{payment_id}`
   const handleCheckPendingPaymentStatus = async (paymentId: string) => {
     if (!paymentId || isCheckingPendingStatus) return;
     setIsCheckingPendingStatus(true);
@@ -318,13 +342,11 @@ export const PricingAndBillingExperience: React.FC<
     }
   };
 
-  // End-to-end Razorpay Checkout Flow (`POST /api/v1/payments/create-order` -> Razorpay Modal -> `POST /api/v1/payments/verify`)
   const handleProceedToPayment = async () => {
-    if (checkoutLockRef.current) {
-      return;
-    }
+    if (checkoutLockRef.current) return;
 
     if (selectedPlanId === "enterprise") {
+      setIsCheckoutDialogOpen(false);
       setIsEnterpriseModalOpen(true);
       return;
     }
@@ -443,11 +465,10 @@ export const PricingAndBillingExperience: React.FC<
           setStatusMessage(failReason);
         },
         onSuccessCallback: async (rzpPayload) => {
-          // NEVER mark subscription active until backend verification succeeds
           setPaymentState("verifying_payment");
           setStatusTitle("Verifying Payment with Server");
           setStatusMessage(
-            "Validating cryptographic Razorpay signature via POST /api/v1/payments/verify..."
+            "Validating cryptographic Razorpay signature with the billing server..."
           );
 
           try {
@@ -488,8 +509,6 @@ export const PricingAndBillingExperience: React.FC<
               setStatusMessage(summary.message);
             }
           } catch (verifyErr) {
-            // If POST /api/v1/payments/verify encounters a network/server error,
-            // attempt to check authoritative payment status via GET /api/v1/payments/{payment_id}
             try {
               const paymentCheck = await billingPaymentApi.getPaymentDetails(
                 rzpPayload.razorpay_payment_id
@@ -544,58 +563,139 @@ export const PricingAndBillingExperience: React.FC<
     currentUser?.companyName ||
     undefined;
 
+  const handleDefaultBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      window.history.back();
+    }
+  };
+
+  const handleManageLinkClick = () => {
+    if (onOpenManageSubscription) {
+      onOpenManageSubscription();
+      return;
+    }
+    setActiveView("manage");
+  };
+
+  const dismissBanner = () => {
+    setPaymentState("pricing_loaded");
+    setStatusTitle(null);
+    setStatusMessage(null);
+  };
+
+  const hasTransientPageAlert =
+    !isCheckoutDialogOpen &&
+    paymentState !== "loading_plans" &&
+    paymentState !== "pricing_loaded" &&
+    paymentState !== "validation_error";
+
   return (
-    <div className="space-y-8" data-testid="ofc360-pricing-billing-experience">
-      {/* Workspace Subscription Overview when an existing subscription is returned */}
-      {mode === "workspace_billing" && subscription && (
-        <SubscriptionOverview
+    <div data-testid="ofc360-pricing-billing-experience">
+      {activeView === "manage" ? (
+        <ManageSubscriptionView
+          organizationName={organizationDisplayName}
           subscription={subscription}
           paymentMethods={paymentMethods}
+          paymentHistory={paymentHistory}
+          invoices={invoices}
           isLoading={isLoadingBillingData}
-          error={subscriptionError}
-          onSelectPlanForUpgrade={handleSelectPlanForUpgrade}
+          subscriptionError={subscriptionError}
+          historyError={historyError}
+          invoicesError={invoicesError}
+          paymentState={paymentState}
+          statusTitle={statusTitle}
+          statusMessage={statusMessage}
+          verifiedSummary={verifiedSummary}
+          isCheckingPendingStatus={isCheckingPendingStatus}
+          onBackToPlans={() => setActiveView("plans")}
+          onRefresh={() => void fetchWorkspaceBillingData()}
+          onProceedWithPlanAndSeats={handleProceedWithPlanAndSeatsFromManage}
+          onInspectPayment={handleCheckPendingPaymentStatus}
+          onRetryCheckout={handleProceedToPayment}
+          onDismissStatus={dismissBanner}
         />
-      )}
+      ) : (
+        <div className="space-y-8">
+          {/* 1. Small Back Navigation (+ non-overlapping theme toggle on public view) */}
+          <div className="flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={handleDefaultBack}
+              data-testid="pricing-back-button"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{backLabel}</span>
+            </button>
 
-      {/* Payment Lifecycle Status Banner */}
-      <PaymentStatusBanner
-        paymentState={paymentState}
-        statusTitle={statusTitle}
-        statusMessage={statusMessage}
-        verifiedSummary={verifiedSummary}
-        isCheckingStatus={isCheckingPendingStatus}
-        onRetryCheckout={handleProceedToPayment}
-        onCheckPendingStatus={handleCheckPendingPaymentStatus}
-        onDismiss={() => {
-          setPaymentState("pricing_loaded");
-          setStatusTitle(null);
-          setStatusMessage(null);
-        }}
-      />
+            {showThemeToggle && (
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle theme"
+                data-testid="pricing-theme-toggle"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </button>
+            )}
+          </div>
 
-      {/* Dynamic Employee Count Calculator */}
-      <div id="checkout-calculator-anchor">
-        <EmployeeCountSelector
-          rawEmployeeInput={rawEmployeeInput}
-          validation={validation}
-          onInputChange={handleEmployeeInputChange}
-          onStepChange={handleEmployeeStepChange}
-          onSelectPreset={handleSelectPreset}
-          disabled={
-            paymentState === "creating_order" ||
-            paymentState === "opening_checkout" ||
-            paymentState === "verifying_payment"
-          }
-        />
-      </div>
+          {/* 2 & 3. Center-Aligned Heading & Short Subtitle */}
+          <header className="mx-auto max-w-2xl text-center space-y-2">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
+              Upgrade your plan
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Simple monthly plans for your workforce. Every self-serve plan includes 50 employees.
+            </p>
+          </header>
 
-      {/* Main Pricing Cards + Live Checkout Summary Layout */}
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-12 items-start">
-        <div className="xl:col-span-8">
+          {/* Ephemeral payment notification if checkout modal was closed mid-flow */}
+          {hasTransientPageAlert && (
+            <div className="mx-auto max-w-2xl">
+              <PaymentStatusBanner
+                paymentState={paymentState}
+                statusTitle={statusTitle}
+                statusMessage={statusMessage}
+                verifiedSummary={verifiedSummary}
+                isCheckingStatus={isCheckingPendingStatus}
+                onRetryCheckout={() => {
+                  setIsCheckoutDialogOpen(true);
+                  void handleProceedToPayment();
+                }}
+                onCheckPendingStatus={handleCheckPendingPaymentStatus}
+                onDismiss={dismissBanner}
+              />
+            </div>
+          )}
+
+          {/* 4. Compact Employee Seat Selector */}
+          <EmployeeCountSelector
+            rawEmployeeInput={rawEmployeeInput}
+            validation={validation}
+            onInputChange={handleEmployeeInputChange}
+            onStepChange={handleEmployeeStepChange}
+            disabled={
+              paymentState === "creating_order" ||
+              paymentState === "opening_checkout" ||
+              paymentState === "verifying_payment"
+            }
+          />
+
+          {/* 5. Three Equally Sized Pricing Cards */}
           <PricingPlans
             plans={mergedPlans}
-            selectedPlanId={selectedPlanId}
             employeeCount={effectiveEmployees}
+            isEmployeeCountValid={validation.valid}
             currentSubscription={subscription}
             isLoadingPlans={isLoadingPlans}
             plansError={plansError}
@@ -608,33 +708,48 @@ export const PricingAndBillingExperience: React.FC<
             onContactEnterpriseSales={() => setIsEnterpriseModalOpen(true)}
             onRetryPlans={fetchBackendPlans}
           />
-        </div>
 
-        <div className="xl:col-span-4 xl:sticky xl:top-6">
-          <CheckoutSummary
-            estimate={estimate}
-            validation={validation}
-            paymentState={paymentState}
-            authoritativeQuote={authoritativeQuote}
-            organizationName={organizationDisplayName}
-            billingEmail={currentUser?.email}
-            onProceedToPayment={handleProceedToPayment}
-            onOpenEnterpriseModal={() => setIsEnterpriseModalOpen(true)}
-          />
+          {/* 6 & 7. Small Secure Payment Info & Manage Subscription Link */}
+          <footer className="space-y-2 pt-2 text-center">
+            <p className="inline-flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Secure payments via Razorpay · Applicable GST calculated at checkout
+              </span>
+            </p>
+            <div>
+              <button
+                type="button"
+                onClick={handleManageLinkClick}
+                data-testid="manage-subscription-link"
+                className="text-xs font-medium text-primary hover:underline cursor-pointer"
+              >
+                Manage subscription and billing
+              </button>
+            </div>
+          </footer>
         </div>
-      </div>
-
-      {/* Workspace Payment History & Invoices Section */}
-      {mode === "workspace_billing" && (
-        <BillingHistory
-          paymentHistory={paymentHistory}
-          invoices={invoices}
-          isLoading={isLoadingBillingData}
-          historyError={historyError}
-          invoicesError={invoicesError}
-          onInspectPayment={handleCheckPendingPaymentStatus}
-        />
       )}
+
+      {/* Compact Checkout Dialog (replaces permanent 4th checkout summary column) */}
+      <CheckoutDialog
+        open={isCheckoutDialogOpen}
+        onOpenChange={setIsCheckoutDialogOpen}
+        estimate={estimate}
+        validation={validation}
+        paymentState={paymentState}
+        statusTitle={statusTitle}
+        statusMessage={statusMessage}
+        authoritativeQuote={authoritativeQuote}
+        verifiedSummary={verifiedSummary}
+        isCheckingStatus={isCheckingPendingStatus}
+        organizationName={organizationDisplayName}
+        billingEmail={currentUser?.email}
+        onProceedToPayment={handleProceedToPayment}
+        onCheckPendingStatus={handleCheckPendingPaymentStatus}
+        onDismissStatus={dismissBanner}
+        onOpenManageSubscription={handleManageLinkClick}
+      />
 
       {/* Enterprise Sales Enquiry Modal */}
       <EnterpriseContactModal

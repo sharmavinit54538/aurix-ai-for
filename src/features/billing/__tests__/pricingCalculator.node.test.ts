@@ -33,7 +33,7 @@ describe("OFC360 Official Pricing Calculator & Validation (node:test)", () => {
     assert.equal(business.includedEmployees, 50);
     assert.equal(business.perEmployeeRate, 69);
     assert.equal(business.badge, "Most Popular");
-    assert.equal(business.ctaLabel, "Choose Business");
+    assert.equal(business.ctaLabel, "Upgrade to Business");
 
     assert.equal(enterprise.id, "enterprise");
     assert.equal(enterprise.name, "Enterprise");
