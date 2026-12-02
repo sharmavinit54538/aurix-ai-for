@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/company-branding";
 import { useCompanyBranding, useResolvedImageSource } from "../../hooks/useCompanyBranding";
 
-interface CompanyLogoImageProps {
+export interface CompanyLogoImageProps {
   src?: string | null;
   alt?: string;
   className?: string;

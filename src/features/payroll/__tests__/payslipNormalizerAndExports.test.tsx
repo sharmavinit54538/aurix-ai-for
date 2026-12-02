@@ -176,6 +176,27 @@ describe("Payroll Normalizer Barrel Exports & Payslip Data Flow", () => {
     expect(hist.isFinalized).toBe(true);
   });
 
+  it("keeps issued company details and employee identity attached to the selected payslip", async () => {
+    server.use(
+      http.get("*/api/v1/payroll/payslips", () => HttpResponse.json({
+        data: { items: [{ id: "ps-acme-1", run_id: "run-1", employee: { id: "emp-1", full_name: "Asha" }, net_pay: 45000 }] },
+      })),
+      http.get("*/api/v1/payroll/payslips/ps-acme-1/pdf", () => new HttpResponse("%PDF-test", { headers: { "Content-Type": "application/pdf" } })),
+    );
+    const list = await payrollBarrel.payrollApi.getOrganizationPayslips();
+    expect(list.items[0]).toMatchObject({ id: "ps-acme-1", employeeId: "emp-1", employeeName: "Asha", netPay: 45000 });
+    expect(await (await payrollBarrel.payrollApi.downloadPayslipById("ps-acme-1")).text()).toBe("%PDF-test");
+
+    const slip = normalizePayslip({
+      id: "ps-acme-1",
+      run_id: "run-1",
+      employee_id: "emp-1",
+      status: "Finalized",
+      company_snapshot: { legal_name: "Acme Pvt Ltd", company_logo_url: "/uploads/acme.png", cin: "U12345", show_stamp: false },
+    });
+    expect(slip?.company).toMatchObject({ name: "Acme Pvt Ltd", logoUrl: "/uploads/acme.png", cin: "U12345", showStamp: false });
+  });
+
   it("loads getPayslip from v2 endpoint cleanly, propagates HTTP 404, and supports fallback metadata synthesis via normalizePayrollPayslipData", async () => {
     server.use(
       http.get("*/api/v2/payroll/runs/run-11/employees/emp-7/payslip", () =>

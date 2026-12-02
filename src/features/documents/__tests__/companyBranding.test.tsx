@@ -24,6 +24,7 @@ import {
 import { CompanySection } from "@/features/settings/components/sections/CompanySection";
 import { LetterPreview } from "../components/letters/LetterPreview";
 import { CompanyStampAndSignature } from "../components/letters/CompanyStampAndSignature";
+import { CompanyLogoImage } from "../components/letters/CompanyLogoImage";
 import { OfferLetterPreview } from "../components/letters/OfferLetterPreview";
 import { RelievingLetterPreview } from "../components/letters/RelievingLetterPreview";
 import { NDAPreview } from "../components/letters/NDAPreview";
@@ -65,6 +66,10 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
     aurix.set({ user: null, company: null, isRestoring: false });
     notifyCompanyBrandingChanged();
     vi.spyOn(baseUrlModule, "getApiBaseUrl").mockReturnValue("http://127.0.0.1:8000/api/v1");
+    vi.spyOn(apiInstance, "get").mockImplementation(async (url: string) => {
+      console.error("UNMOCKED_API_GET:", url, new Error().stack);
+      return { data: {} } as any;
+    });
   });
 
   afterEach(() => {
@@ -313,15 +318,20 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
         company: { id: "comp-1", name: "Acme Corp" },
       });
 
-      vi.spyOn(apiInstance, "get").mockResolvedValueOnce({
-        data: {
-          data: {
-            name: "Acme Corp",
-            company_logo_url: "/uploads/onboarding/co_logo.png",
-            company_stamp_url: "/uploads/onboarding/co_stamp.png",
-          },
-        },
-      } as any);
+      vi.spyOn(apiInstance, "get").mockImplementation(async (url: string) => {
+        if (url === "/api/v1/settings/company") {
+          return {
+            data: {
+              data: {
+                name: "Acme Corp",
+                company_logo_url: "/uploads/onboarding/co_logo.png",
+                company_stamp_url: "/uploads/onboarding/co_stamp.png",
+              },
+            },
+          } as any;
+        }
+        return { data: {} } as any;
+      });
 
       const settings = await fetchCompanySettings();
       expect(settings.logoUrl).toBe("http://127.0.0.1:8000/uploads/onboarding/co_logo.png");
@@ -346,7 +356,7 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
   });
 
   describe("CompanySection local stamp upload fallback", () => {
-    it("updates preview and reflects in useCompanyBranding even if backend stamp endpoint returns 404", async () => {
+    it("does not show an unsaved stamp if the backend upload returns 404", async () => {
       aurix.set({
         user: BASE_USER,
         company: { id: "comp-1", name: "Acme Corp" },
@@ -355,7 +365,7 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
       vi.spyOn(apiInstance, "get").mockResolvedValue({
         data: { data: { name: "Acme Corp" } },
       } as any);
-      vi.spyOn(apiInstance, "post").mockRejectedValue({
+      const postSpy = vi.spyOn(apiInstance, "post").mockRejectedValue({
         response: { status: 404 },
       });
 
@@ -390,13 +400,9 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
         fireEvent.change(stampInput, { target: { files: [stampFile] } });
 
         await waitFor(() => {
-          expect(screen.getByTestId("stamp-url")).toHaveTextContent(
-            "data:image/png;base64,LOCALSTAMP",
-          );
-          expect(screen.getByAltText("Company Stamp")).toHaveAttribute(
-            "src",
-            "data:image/png;base64,LOCALSTAMP",
-          );
+          expect(postSpy).toHaveBeenCalled();
+          expect(screen.getByTestId("stamp-url")).toBeEmptyDOMElement();
+          expect(screen.queryByAltText("Company Stamp")).not.toBeInTheDocument();
         });
       } finally {
         globalThis.FileReader = originalFileReader;
@@ -405,6 +411,28 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
   });
 
   describe("Document preview components bind logo and stamp with graceful fallback", () => {
+    it("prints only the selected A4 letter sheet", () => {
+      vi.spyOn(apiInstance, "get").mockResolvedValue({ data: {} } as any);
+      const onPrint = vi.fn();
+      render(<LetterPreview title="Offer Letter" category="Employment" content="Hello" recipientName="Asha" onDownload={vi.fn()} onPrint={onPrint} />);
+      fireEvent.click(screen.getByRole("button", { name: "Print" }));
+      expect(onPrint).toHaveBeenCalledOnce();
+      expect(document.querySelector(".letter-print-sheet")).toHaveClass("letter-print-target");
+    });
+    it("loads a protected logo with an authenticated blob request before rendering", async () => {
+      vi.spyOn(apiInstance, "get").mockResolvedValue({ data: {} } as any);
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:http://localhost:3000/brand-logo");
+      vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+      const imageRequest = vi.spyOn(axios, "get").mockResolvedValue({
+        data: new Blob(["png-bytes"], { type: "image/png" }),
+      } as any);
+      render(<CompanyLogoImage src="/api/v1/files/company-branding/logo" alt="Company Logo" />);
+      await waitFor(() => expect(screen.getByAltText("Company Logo")).toHaveAttribute("src", "blob:http://localhost:3000/brand-logo"));
+      expect(imageRequest).toHaveBeenCalledWith(
+        "http://127.0.0.1:8000/api/v1/files/company-branding/logo",
+        expect.objectContaining({ responseType: "blob", withCredentials: true }),
+      );
+    });
     it("renders logo and stamp in LetterPreview from backend org even when store company is empty", async () => {
       aurix.set({ user: BASE_USER, company: null });
 
@@ -449,13 +477,14 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
       });
 
       // Triggering image error removes broken <img> elements cleanly
+      vi.spyOn(axios, "get").mockRejectedValue(new Error("404 Not Found"));
       fireEvent.error(screen.getByAltText("Nova Health Logo"));
       fireEvent.error(screen.getByAltText("Nova Health Official Stamp"));
 
       await waitFor(() => {
         expect(screen.queryByAltText("Nova Health Logo")).not.toBeInTheDocument();
         expect(screen.queryByAltText("Nova Health Official Stamp")).not.toBeInTheDocument();
-        expect(screen.getByText("OFFICIAL SEAL")).toBeInTheDocument();
+        expect(screen.getByText(/Official seal unavailable/)).toBeInTheDocument();
       });
     });
 
@@ -570,11 +599,12 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
         expect(
           screen.queryByAltText("Authorized Digital Signature"),
         ).not.toBeInTheDocument();
-        expect(screen.getByText("OFFICIAL SEAL")).toBeInTheDocument();
+        expect(screen.getByText(/Official seal unavailable/)).toBeInTheDocument();
       });
     });
 
     it("retries protected /uploads/ logo URL with Bearer blob fetch when browser <img> fails", async () => {
+      aurix.set({ user: { ...BASE_USER, companyId: "comp-protected-logo" }, company: { id: "comp-protected-logo", name: "Shield Corp" } });
       const createUrlSpy = vi
         .spyOn(URL, "createObjectURL")
         .mockReturnValue("blob:http://localhost:3000/protected-logo");
@@ -637,14 +667,16 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
       expect(storedCompany?.company_logo_url).toBeUndefined();
     });
 
-    it("strips default application/json Content-Type when apiInstance sends FormData", async () => {
+    it("preserves multipart/form-data Content-Type instead of application/json when apiInstance sends FormData", async () => {
       const form = new FormData();
       form.append("file", new File(["x"], "logo.png", { type: "image/png" }));
 
       let observedContentType: unknown = "unset";
+      let observedData: unknown = null;
       await apiInstance
         .post("/api/v1/settings/company/logo", form, {
           adapter: async (config) => {
+            observedData = config.data;
             observedContentType =
               typeof (config.headers as { get?: (k: string) => unknown }).get === "function"
                 ? (config.headers as { get: (k: string) => unknown }).get("Content-Type")
@@ -660,7 +692,94 @@ describe("Company Logo & Stamp Branding End-to-End", () => {
         })
         .catch(() => {});
 
-      expect(observedContentType).toBeUndefined();
+      expect(observedData).toBeInstanceOf(FormData);
+      expect(String(observedContentType)).toContain("multipart/form-data");
+    });
+
+    it("renders uploaded logo and stamp from generated document response in HrLettersSection without fallback seal", async () => {
+      const { HrLettersSection } = await import("../components/sections/HrLettersSection");
+      const { documentsApi } = await import("../api/documentsApi");
+
+      aurix.set({ user: BASE_USER, company: { id: "comp-1", name: "Acme Corp" } });
+
+      vi.spyOn(apiInstance, "get").mockImplementation(async (url: string) => {
+        if (url === "/onboarding/organization") {
+          return {
+            data: {
+              company_name: "Acme Corp",
+              address: "100 Main St",
+              authorized_signatory: "Rubel Thakur",
+            },
+          } as any;
+        }
+        return { data: {} } as any;
+      });
+
+      vi.spyOn(documentsApi, "getEmployees").mockResolvedValue([
+        {
+          id: "emp-1",
+          fullName: "Asha Sharma",
+          employeeId: "EMP-101",
+          email: "asha@acme.test",
+          phone: "9999999999",
+          designation: "Software Engineer",
+          department: "Engineering",
+          joiningDate: "2026-01-10",
+          ctc: "1200000",
+        },
+      ]);
+      vi.spyOn(documentsApi, "getEmployeeDetails").mockResolvedValue({
+        id: "emp-1",
+        fullName: "Asha Sharma",
+        employeeId: "EMP-101",
+        email: "asha@acme.test",
+        phone: "9999999999",
+        designation: "Software Engineer",
+        department: "Engineering",
+        joiningDate: "2026-01-10",
+        ctc: "1200000",
+      });
+      vi.spyOn(documentsApi, "generateDocument").mockResolvedValue({
+        id: "doc-gen-1",
+        content: "Offer Letter body for Asha Sharma",
+        company_name: "Acme Corp",
+        logo_url: "/uploads/onboarding/gen_logo.png",
+        stamp_url: "/uploads/onboarding/gen_stamp.png",
+        authorized_signatory: "Rubel Thakur",
+      });
+      vi.spyOn(documentsApi, "listTemplates").mockResolvedValue([{
+        id: "00000000-0000-0000-0000-000000000001",
+        title: "Offer Letter",
+        category: "Employment",
+        code: "OFFER",
+        content: "Offer letter",
+        variables: [],
+        isActive: true,
+        isDefault: true,
+        createdAt: "2026-01-01",
+      }]);
+
+      render(<HrLettersSection />);
+
+      const generateBtn = await screen.findByRole("button", { name: /Generate Offer Letter/i });
+      const dateInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+      expect(dateInput).not.toBeNull();
+      fireEvent.change(dateInput, { target: { value: "2026-02-01" } });
+
+      await waitFor(() => expect(generateBtn).not.toBeDisabled());
+      fireEvent.click(generateBtn);
+
+      await waitFor(() => {
+        expect(screen.getByAltText("Acme Corp Logo")).toHaveAttribute(
+          "src",
+          "http://127.0.0.1:8000/uploads/onboarding/gen_logo.png",
+        );
+        expect(screen.getByAltText("Acme Corp Official Stamp")).toHaveAttribute(
+          "src",
+          "http://127.0.0.1:8000/uploads/onboarding/gen_stamp.png",
+        );
+      });
+      expect(screen.queryByText("OFFICIAL SEAL")).not.toBeInTheDocument();
     });
   });
 

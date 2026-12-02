@@ -15,6 +15,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { documentsApi } from "@/features/documents/api/documentsApi";
+import { BrandedDocumentLayout } from "@/features/documents/components/letters/BrandedDocumentLayout";
+import { useCompanyBranding } from "@/features/documents/hooks/useCompanyBranding";
+import { extractBrandingAssets } from "@/lib/company-branding";
 import {
   DEFAULT_LETTER_TEMPLATES,
   replaceTemplateVariables,
@@ -71,6 +74,7 @@ function formatParamLabel(key: string): string {
 
 export default function DocumentGeneratorPage() {
   const { company, user } = useAurix();
+  const branding = useCompanyBranding();
   const [employees, setEmployees] = useState<DirectoryEmployee[]>([]);
   const [templates, setTemplates] = useState<DocumentTemplate[]>(() => getSeedTemplates());
   const [backendTemplateIds, setBackendTemplateIds] = useState<Set<string>>(() => new Set());
@@ -82,6 +86,13 @@ export default function DocumentGeneratorPage() {
   const [extraParams, setExtraParams] = useState<Record<string, string>>({});
   const [generating, setGenerating] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
+  const [draftBranding, setDraftBranding] = useState<{
+    logoUrl?: string | null;
+    stampUrl?: string | null;
+    signatureUrl?: string | null;
+    companyName?: string;
+    signatoryName?: string;
+  } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -124,10 +135,21 @@ export default function DocumentGeneratorPage() {
 
   const dynamicKeys = useMemo(() => extractTemplateKeys(activeTemplate), [activeTemplate]);
 
-  const companyName = company?.name || user?.companyName || user?.company_name || "OFC360";
+  const companyName =
+    (company?.name && company.name !== "Workspace" ? company.name : "") ||
+    branding.companyName ||
+    user?.companyName ||
+    user?.company_name ||
+    "OFC360";
   const companyAddress =
-    [company?.address, company?.city, company?.state, company?.country].filter(Boolean).join(", ") ||
-    `${companyName} Corporate Office`;
+    [
+      company?.address || branding.address,
+      company?.city || branding.city,
+      company?.state || branding.state,
+      company?.country || branding.country,
+    ]
+      .filter(Boolean)
+      .join(", ") || `${companyName} Corporate Office`;
 
   const handleSelectEmployee = (empId: string) => {
     setSelectedEmpId(empId);
@@ -171,6 +193,12 @@ export default function DocumentGeneratorPage() {
       department: department.trim() || "Operations",
       company_name: companyName,
       company_address: companyAddress,
+      logo_url: branding.logoUrl || "",
+      company_logo_url: branding.logoUrl || "",
+      stamp_url: branding.stampUrl || "",
+      company_stamp_url: branding.stampUrl || "",
+      signature_url: branding.signatureUrl || "",
+      authorized_signatory: branding.signatoryName || "Authorized Signatory",
       email: activeEmployee?.email || "",
       phone: activeEmployee?.phone || "",
       location: activeEmployee?.location || company?.city || "Corporate Office",
@@ -183,12 +211,27 @@ export default function DocumentGeneratorPage() {
 
     try {
       let generatedText = "";
+      let nextDraftBranding: typeof draftBranding = {
+        logoUrl: branding.logoUrl,
+        stampUrl: branding.stampUrl,
+        signatureUrl: branding.signatureUrl,
+        companyName,
+        signatoryName: branding.signatoryName,
+      };
       if (backendTemplateIds.has(activeTemplate.id)) {
         try {
           const result = (await documentsApi.generateFromTemplate(activeTemplate.id, {
             employee_id: selectedEmpId || undefined,
             parameters,
           })) as Record<string, unknown>;
+          const responseAssets = extractBrandingAssets(result);
+          nextDraftBranding = {
+            logoUrl: responseAssets.logoUrl || branding.logoUrl,
+            stampUrl: responseAssets.stampUrl || branding.stampUrl,
+            signatureUrl: responseAssets.signatureUrl || branding.signatureUrl,
+            companyName: responseAssets.name || companyName,
+            signatoryName: responseAssets.signatoryName || branding.signatoryName,
+          };
           const candidate =
             result?.content ??
             result?.preview_text ??
@@ -210,6 +253,7 @@ export default function DocumentGeneratorPage() {
         throw new Error("Could not render document content from the selected template");
       }
 
+      setDraftBranding(nextDraftBranding);
       setDraft(generatedText);
       toast.success(`${activeTemplate.title} draft generated`);
     } catch (err: unknown) {
@@ -437,9 +481,26 @@ export default function DocumentGeneratorPage() {
                     className="h-full min-h-[440px] resize-none font-mono text-xs leading-relaxed"
                   />
                 ) : (
-                  <pre className="whitespace-pre-wrap rounded-xl border border-border/50 bg-muted/20 p-4 font-mono text-xs leading-relaxed text-foreground">
+                  <BrandedDocumentLayout
+                    companyName={draftBranding?.companyName || companyName}
+                    companyAddress={companyAddress.split(",")[0]?.trim()}
+                    companyCity={branding.city}
+                    companyState={branding.state}
+                    companyCountry={branding.country}
+                    companyPhone={branding.phone}
+                    companyEmail={branding.email}
+                    companyWebsite={branding.website}
+                    logoUrl={draftBranding?.logoUrl ?? branding.logoUrl}
+                    signatoryName={draftBranding?.signatoryName || branding.signatoryName}
+                    signatoryDesignation={branding.signatoryDesignation}
+                    stampUrl={draftBranding?.stampUrl ?? branding.stampUrl}
+                    signatureUrl={draftBranding?.signatureUrl ?? branding.signatureUrl}
+                    showStamp={true}
+                    showSignature={true}
+                    showSignatoryBlock={true}
+                  >
                     {draft}
-                  </pre>
+                  </BrandedDocumentLayout>
                 )
               ) : (
                 <div className="grid h-full place-items-center text-center text-sm text-muted-foreground">

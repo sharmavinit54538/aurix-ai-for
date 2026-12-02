@@ -695,6 +695,22 @@ export interface PayrollPayslipData {
   status: PayrollStatus;
   isFinalized: boolean;
   isLocked?: boolean;
+  company?: {
+    name?: string | null;
+    address?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    website?: string | null;
+    logoUrl?: string | null;
+    stampUrl?: string | null;
+    cin?: string | null;
+    pan?: string | null;
+    tan?: string | null;
+    gstin?: string | null;
+    pfRegistrationNumber?: string | null;
+    esiRegistrationNumber?: string | null;
+    showStamp?: boolean;
+  } | null;
   periodId?: string | null;
   periodName: string;
   financialYear?: string | null;

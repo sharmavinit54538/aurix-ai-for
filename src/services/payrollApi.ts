@@ -325,12 +325,12 @@ export const getPayrollValidationIssues = async (
 };
 
 /**
- * UNVERIFIED IN OPENAPI: `GET /api/v2/payroll/payslips` (list all) is not in `/openapi.json`.
+ * Verified in OpenAPI: `GET /api/v1/payroll/payslips`.
  */
 export const getPayslips = async (
   params?: Record<string, unknown>
 ): Promise<PayslipItem[]> => {
-  const res = await apiInstance.get("/api/v2/payroll/payslips", { params });
+  const res = await apiInstance.get("/api/v1/payroll/payslips", { params });
   const d = unwrapPayload<any>(res);
   return Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : [];
 };
@@ -772,6 +772,26 @@ export const payrollApi = {
     return { items, total: toNullableNumber(d?.total) ?? items.length };
   },
 
+  /** Organization payslip list. The backend scopes this endpoint to the caller's tenant. */
+  getOrganizationPayslips: async (): Promise<{ items: PayslipHistoryItem[]; total: number }> => {
+    const res = await apiInstance.get("/api/v1/payroll/payslips");
+    const d = unwrapPayload<any>(res);
+    const rawList = Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : Array.isArray(d?.records) ? d.records : Array.isArray(d?.payslips) ? d.payslips : [];
+    const items = rawList.map(normalizePayslipHistoryItem);
+    return { items, total: toNullableNumber(d?.total) ?? items.length };
+  },
+
+  /** Download the issued document by its immutable payslip ID. */
+  downloadPayslipById: async (id: string): Promise<Blob> => {
+    const res = await apiInstance.get(`/api/v1/payroll/payslips/${encodeURIComponent(id)}/pdf`, { responseType: "blob" });
+    return res.data as Blob;
+  },
+
+  /** Explicit, RBAC protected versioned reissue; existing documents remain in history. */
+  regeneratePayslipById: async (id: string): Promise<void> => {
+    await apiInstance.post(`/api/v1/payroll/payslips/${encodeURIComponent(id)}/regenerate`);
+  },
+
   /**
    * Verified in OpenAPI: `GET /api/v2/payroll/employees/{employeeId}/payslips`
    */
@@ -792,10 +812,10 @@ export const payrollApi = {
   getPayslips,
 
   /**
-   * UNVERIFIED IN OPENAPI: `GET /api/v2/payroll/payslips/{id}`
+   * Verified in OpenAPI: `GET /api/v1/payroll/payslips/{payslip_id}`
    */
   getPayslipById: async (id: string): Promise<PayrollPayslipData | null> => {
-    const res = await apiInstance.get(`/api/v2/payroll/payslips/${id}`);
+    const res = await apiInstance.get(`/api/v1/payroll/payslips/${encodeURIComponent(id)}`);
     return normalizePayslip(unwrapPayload(res));
   },
 

@@ -112,3 +112,19 @@
 .shadow-glow {
   box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
+@media print {
+  @page { size: A4; margin: 15mm; }
+  body:has(.letter-print-target) * { visibility: hidden; }
+  body:has(.letter-print-target) .letter-print-target,
+  body:has(.letter-print-target) .letter-print-target * { visibility: visible; }
+  .letter-print-target {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 180mm;
+    max-width: 180mm;
+    background: white !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+  }
+  .letter-print-target img { break-inside: avoid; }
+}

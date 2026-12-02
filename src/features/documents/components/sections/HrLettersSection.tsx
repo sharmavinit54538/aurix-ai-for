@@ -53,6 +53,7 @@ export const HrLettersSection: React.FC = () => {
     isGenerating,
     isSavingToDocs,
     history,
+    generatedBranding,
     setSelectedEmployeeId,
     handleSelectLetterType,
     handleFieldChange,
@@ -90,10 +91,6 @@ export const HrLettersSection: React.FC = () => {
             </TabsTrigger>
           </TabsList>
         </Tabs>
-
-        <span className="text-xs text-muted-foreground hidden sm:inline-block">
-          44 official corporate templates across 8 categories
-        </span>
       </div>
 
       {activeTab === "generator" ? (
@@ -317,7 +314,9 @@ export const HrLettersSection: React.FC = () => {
             {/* Generate Trigger */}
             <div className="pt-2">
               <Button
-                onClick={handleGenerate}
+                onClick={() => {
+                  void handleGenerate().catch(() => {});
+                }}
                 disabled={isGenerating || !selectedEmployee}
                 className="w-full h-10 gap-2 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold cursor-pointer shadow-md"
               >
@@ -388,6 +387,13 @@ export const HrLettersSection: React.FC = () => {
                 recipientDesignation={variableContext.designation}
                 recipientDepartment={variableContext.department}
                 effectiveDate={variableContext.effective_date}
+                companyName={generatedBranding?.companyName}
+                companyAddress={generatedBranding?.companyAddress}
+                logoUrl={generatedBranding?.logoUrl}
+                stampUrl={generatedBranding?.stampUrl}
+                signatureUrl={generatedBranding?.signatureUrl}
+                signatoryName={generatedBranding?.signatoryName}
+                signatoryDesignation={generatedBranding?.signatoryDesignation}
                 onDownload={() => handleDownloadPdf()}
                 onPrint={handlePrint}
                 onSend={() => handleSendToEmployee()}
@@ -474,7 +480,7 @@ export const HrLettersSection: React.FC = () => {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleDownloadPdf(record.content, record.letterTitle)}
+                            onClick={() => handleDownloadPdf(record)}
                             className="h-7 w-7 p-0 cursor-pointer"
                             title="Download Copy"
                           >
@@ -529,7 +535,14 @@ export const HrLettersSection: React.FC = () => {
               category={viewHistoryRecord.category}
               content={viewHistoryRecord.content}
               recipientName={viewHistoryRecord.employeeName}
-              onDownload={() => handleDownloadPdf(viewHistoryRecord.content, viewHistoryRecord.letterTitle)}
+              companyName={viewHistoryRecord.companyName}
+              companyAddress={viewHistoryRecord.companyAddress}
+              logoUrl={viewHistoryRecord.logoUrl}
+              stampUrl={viewHistoryRecord.stampUrl}
+              signatureUrl={viewHistoryRecord.signatureUrl}
+              signatoryName={viewHistoryRecord.authorizedSignatory}
+              signatoryDesignation={viewHistoryRecord.signatoryDesignation}
+              onDownload={() => handleDownloadPdf(viewHistoryRecord)}
               onPrint={handlePrint}
               onSend={() => handleSendToEmployee(viewHistoryRecord.id)}
             />

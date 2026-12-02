@@ -125,6 +125,22 @@ export interface PayrollPayslipData {
   status: string;
   isFinalized: boolean;
   isLocked?: boolean;
+  company?: {
+    name?: string | null;
+    address?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    website?: string | null;
+    logoUrl?: string | null;
+    stampUrl?: string | null;
+    cin?: string | null;
+    pan?: string | null;
+    tan?: string | null;
+    gstin?: string | null;
+    pfRegistrationNumber?: string | null;
+    esiRegistrationNumber?: string | null;
+    showStamp?: boolean;
+  } | null;
   employee: PayrollPayslipEmployeeInfo;
   attendance: PayrollPayslipAttendance;
   earnings: PayrollPayslipEarnings;

@@ -354,15 +354,6 @@ export async function syncOnboardingCompanyToSettings(
     }
   }
 
-  if (files?.stampFile) {
-    try {
-      const up = await uploadCompanyStamp(files.stampFile);
-      if (up.stampUrl) result.stampUrl = up.stampUrl;
-    } catch {
-      // Non-fatal fallback to company_stamp data URL stored via onboarding/company
-    }
-  }
-
   return result;
 }
 
@@ -371,8 +362,9 @@ export async function uploadCompanyLogo(file: File): Promise<{ logoUrl: string }
   formData.append("file", file);
 
   try {
-    // Let browser/Axios set multipart/form-data boundary automatically
-    const res = await apiInstance.post("/api/v1/settings/company/logo", formData);
+    const res = await apiInstance.post("/api/v1/settings/company/logo", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
     const data = extractPayload<Record<string, unknown>>(res, {});
     const assets = extractBrandingAssets(data, { allowGenericUrl: true });
     const rawLogo = String(
@@ -412,7 +404,9 @@ export async function uploadCompanyStamp(file: File): Promise<{ stampUrl: string
   formData.append("file", file);
 
   try {
-    const res = await apiInstance.post("/api/v1/settings/company/stamp", formData);
+    const res = await apiInstance.post("/api/v1/settings/company/stamp", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
     const data = extractPayload<Record<string, unknown>>(res, {});
     const assets = extractBrandingAssets(data, { allowGenericUrl: true });
     const rawStamp = String(

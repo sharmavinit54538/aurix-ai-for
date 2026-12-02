@@ -17,22 +17,15 @@ import {
   updateCompanySettings,
   uploadCompanyLogo,
   uploadCompanyStamp,
-  isMissingApiError,
 } from "../../api";
 import type { CompanySettingsForm } from "../../types";
 import { UnsavedChangesBanner } from "../UnsavedChangesBanner";
 import { TimezoneSelect } from "@/components/common/TimezoneSelect";
 import { CountrySelect } from "@/components/common/CountrySelect";
 import { getDefaultTimezoneForCountry } from "@/lib/country-timezone-data";
-import { aurix } from "@/lib/aurix-store";
 import {
-  clearLocalBrandingOverride,
-  getBrandingTenantKey,
   normalizeCurrencyCode,
-  notifyCompanyBrandingChanged,
   resolveAssetUrl,
-  setLocalBrandingOverride,
-  syncCompanyBrandingToStore,
 } from "@/lib/company-branding";
 import { useResolvedImageSource } from "@/features/documents/hooks/useCompanyBranding";
 
@@ -73,6 +66,9 @@ const MONTHS = [
   "December",
 ];
 
+const isSupportedBrandImage = (file: File) =>
+  ["image/png", "image/jpeg"].includes(file.type) && /\.(png|jpe?g)$/i.test(file.name);
+
 export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -100,7 +96,6 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [logoUploading, setLogoUploading] = useState(false);
   const [logoUploadProgress, setLogoUploadProgress] = useState(0);
-  const [logoApiNotice, setLogoApiNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stampInputRef = useRef<HTMLInputElement>(null);
 
@@ -114,6 +109,11 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
 
   const handleStampUpload = async (file: File | null) => {
     if (!file) return;
+    if (!canEdit) return;
+    if (!isSupportedBrandImage(file)) {
+      toast.error("Please upload a PNG or JPG image.");
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) {
       toast.error("Stamp file size must be less than 2MB.");
       return;
@@ -121,44 +121,15 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
 
     setStampUploading(true);
 
-    const ws = aurix.get();
-    const tenantKey = getBrandingTenantKey(ws.company, ws.user);
-    let serverUrlResolved = false;
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      if (!serverUrlResolved) {
-        setFormData((prev) => ({ ...prev, stampDataUrl: dataUrl }));
-        setLocalBrandingOverride(tenantKey, { stampDataUrl: dataUrl });
-        syncCompanyBrandingToStore({
-          stampDataUrl: dataUrl,
-          stampUrl: dataUrl,
-          company_stamp: dataUrl,
-        });
-        notifyCompanyBrandingChanged();
-      }
-    };
-    reader.readAsDataURL(file);
-
     try {
       const res = await uploadCompanyStamp(file);
-      if (res.stampUrl) {
-        serverUrlResolved = true;
-        clearLocalBrandingOverride(tenantKey, ["stampDataUrl"]);
-        setFormData((prev) => ({ ...prev, stampUrl: res.stampUrl, stampDataUrl: res.stampUrl }));
-        setInitialData((prev) =>
-          prev ? { ...prev, stampUrl: res.stampUrl, stampDataUrl: res.stampUrl } : prev,
-        );
-      }
+      if (!res.stampUrl) throw new Error("The server did not return a seal image.");
+      setFormData((prev) => ({ ...prev, stampUrl: res.stampUrl, stampDataUrl: res.stampUrl }));
+      setInitialData((prev) => prev ? { ...prev, stampUrl: res.stampUrl, stampDataUrl: res.stampUrl } : prev);
       toast.success("Company stamp uploaded successfully!");
     } catch (err: unknown) {
-      if (isMissingApiError(err)) {
-        toast.info("Stamp preview updated locally. Dedicated stamp upload endpoint is not implemented on backend.");
-      } else {
-        const msg = (err as { message?: string })?.message || "Failed to upload stamp to server.";
-        toast.error(msg);
-      }
+      const msg = (err as { message?: string })?.message || "Failed to upload stamp to server.";
+      toast.error(msg);
     } finally {
       setStampUploading(false);
     }
@@ -234,8 +205,9 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
 
   const handleLogoUpload = async (file: File | null) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please upload a valid image file (PNG, JPG, SVG, WebP).");
+    if (!canEdit) return;
+    if (!isSupportedBrandImage(file)) {
+      toast.error("Please upload a PNG or JPG image.");
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -245,51 +217,18 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
 
     setLogoUploading(true);
     setLogoUploadProgress(30);
-    setLogoApiNotice(null);
-
-    const ws = aurix.get();
-    const tenantKey = getBrandingTenantKey(ws.company, ws.user);
-    let serverUrlResolved = false;
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      if (!serverUrlResolved) {
-        setFormData((prev) => ({ ...prev, logoDataUrl: dataUrl }));
-        setLocalBrandingOverride(tenantKey, { logoDataUrl: dataUrl });
-        syncCompanyBrandingToStore({
-          logoDataUrl: dataUrl,
-          logoUrl: dataUrl,
-          company_logo: dataUrl,
-        });
-        notifyCompanyBrandingChanged();
-      }
-    };
-    reader.readAsDataURL(file);
 
     try {
       setLogoUploadProgress(70);
       const res = await uploadCompanyLogo(file);
       setLogoUploadProgress(100);
-      if (res.logoUrl) {
-        serverUrlResolved = true;
-        clearLocalBrandingOverride(tenantKey, ["logoDataUrl"]);
-        setFormData((prev) => ({ ...prev, logoUrl: res.logoUrl, logoDataUrl: res.logoUrl }));
-        setInitialData((prev) =>
-          prev ? { ...prev, logoUrl: res.logoUrl, logoDataUrl: res.logoUrl } : prev,
-        );
-      }
+      if (!res.logoUrl) throw new Error("The server did not return a logo image.");
+      setFormData((prev) => ({ ...prev, logoUrl: res.logoUrl, logoDataUrl: res.logoUrl }));
+      setInitialData((prev) => prev ? { ...prev, logoUrl: res.logoUrl, logoDataUrl: res.logoUrl } : prev);
       toast.success("Company logo uploaded successfully!");
     } catch (err: unknown) {
-      if (isMissingApiError(err)) {
-        setLogoApiNotice(err.message);
-        toast.info(
-          "Logo preview updated locally. Dedicated logo upload endpoint is not implemented on backend.",
-        );
-      } else {
-        const msg = (err as { message?: string })?.message || "Failed to upload logo to server.";
-        toast.error(msg);
-      }
+      const msg = (err as { message?: string })?.message || "Failed to upload logo to server.";
+      toast.error(msg);
     } finally {
       setLogoUploading(false);
     }
@@ -351,7 +290,7 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
                 <input
                   type="file"
                   ref={fileInputRef}
-                  accept="image/*"
+                  accept="image/png,image/jpeg"
                   className="hidden"
                   onChange={(e) => handleLogoUpload(e.target.files?.[0] || null)}
                 />
@@ -366,7 +305,7 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
                   <Upload className="h-3.5 w-3.5" />
                   {formData.logoDataUrl || formData.logoUrl ? "Change Logo" : "Upload Logo"}
                 </Button>
-                <p className="text-[10px] text-muted-foreground">PNG, JPG, or SVG under 2MB</p>
+                <p className="text-[10px] text-muted-foreground">PNG or JPG under 2MB</p>
               </>
             )}
           </div>
@@ -392,7 +331,7 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
                 <input
                   type="file"
                   ref={stampInputRef}
-                  accept="image/*"
+                  accept="image/png,image/jpeg"
                   className="hidden"
                   onChange={(e) => handleStampUpload(e.target.files?.[0] || null)}
                 />
@@ -411,7 +350,7 @@ export function CompanySection({ canEdit, onDirtyChange }: CompanySectionProps) 
                     ? "Change Stamp"
                     : "Upload Stamp"}
                 </Button>
-                <p className="text-[10px] text-muted-foreground">Official seal under 2MB</p>
+                <p className="text-[10px] text-muted-foreground">PNG or JPG under 2MB</p>
               </>
             )}
           </div>

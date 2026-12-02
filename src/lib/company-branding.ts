@@ -219,6 +219,88 @@ export function resolveAssetUrl(url?: string | null): string | null {
   return cleanPath;
 }
 
+/**
+ * Checks if a resolved asset URL is accessible by making a HEAD request.
+ * Returns the URL if accessible, null if not found or error.
+ */
+export async function verifyAssetUrl(url: string): Promise<string | null> {
+  try {
+    const response = await fetch(url, { method: "HEAD", cache: "no-cache" });
+    if (response.ok && response.headers.get("content-type")?.startsWith("image/")) {
+      return url;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Attempts to resolve an asset URL with multiple fallback strategies for handling
+ * common backend static file configuration issues.
+ */
+export async function resolveAssetUrlWithFallbacks(url?: string | null): Promise<string | null> {
+  const primary = resolveAssetUrl(url);
+  if (!primary) return null;
+
+  // First try the primary resolved URL
+  const verified = await verifyAssetUrl(primary);
+  if (verified) return verified;
+
+  // If primary fails, try common alternative paths for uploads
+  const alternatives = generateAlternativePaths(primary);
+  for (const alt of alternatives) {
+    const verifiedAlt = await verifyAssetUrl(alt);
+    if (verifiedAlt) return verifiedAlt;
+  }
+
+  // Return primary anyway for display purposes (will show broken image if truly inaccessible)
+  return primary;
+}
+
+function generateAlternativePaths(url: string): string[] {
+  const alternatives: string[] = [];
+  try {
+    const parsed = new URL(url);
+    const pathname = parsed.pathname;
+
+    // Handle /uploads/onboarding/... paths - try without /onboarding
+    if (pathname.startsWith("/uploads/onboarding/")) {
+      const withoutOnboarding = pathname.replace("/uploads/onboarding/", "/uploads/");
+      alternatives.push(new URL(withoutOnboarding, parsed.origin).href);
+    }
+
+    // Handle /uploads/onboarding/company_logo/... - try /uploads/company/
+    if (pathname.includes("/company_logo/")) {
+      const companyPath = pathname.replace("/onboarding/company_logo/", "/company/logo/");
+      alternatives.push(new URL(companyPath, parsed.origin).href);
+      const companyPath2 = pathname.replace("/onboarding/company_logo/", "/company/logo/");
+      alternatives.push(new URL(companyPath2, parsed.origin).href);
+    }
+
+    // Handle /uploads/onboarding/company_stamp/... - try /uploads/company/stamp/
+    if (pathname.includes("/company_stamp/")) {
+      const stampPath = pathname.replace("/onboarding/company_stamp/", "/company/stamp/");
+      alternatives.push(new URL(stampPath, parsed.origin).href);
+    }
+
+    // Try with /api/v1/files/ prefix if backend serves files through API
+    if (pathname.startsWith("/uploads/")) {
+      const apiPath = pathname.replace("/uploads/", "/api/v1/files/");
+      alternatives.push(new URL(apiPath, parsed.origin).href);
+    }
+
+    // Try with /static/ prefix
+    if (pathname.startsWith("/uploads/")) {
+      const staticPath = pathname.replace("/uploads/", "/static/");
+      alternatives.push(new URL(staticPath, parsed.origin).href);
+    }
+  } catch {
+    // Ignore URL parsing errors
+  }
+  return alternatives;
+}
+
 function collectCandidateObjects(input: unknown): Record<string, unknown>[] {
   if (!input || typeof input !== "object" || Array.isArray(input)) return [];
   const root = input as Record<string, unknown>;
@@ -494,14 +576,14 @@ export function getBrandingTenantKey(
     company_id?: string | number | null;
   } | null,
 ): string {
-  const companyId = company?.id?.trim();
-  if (companyId) return companyId;
   const rawUserCompanyId = user?.companyId ?? user?.company_id;
   const userCompanyId =
     rawUserCompanyId !== undefined && rawUserCompanyId !== null
       ? String(rawUserCompanyId).trim()
       : "";
   if (userCompanyId) return userCompanyId;
+  const companyId = company?.id?.trim();
+  if (companyId) return companyId;
   return user?.id?.trim() || "default";
 }
 

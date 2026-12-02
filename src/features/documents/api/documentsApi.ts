@@ -9,6 +9,7 @@ import type {
   DocumentActivityItem,
   DocumentSummary,
   DocumentTemplate,
+  GeneratedDocumentResponse,
   UploadCompanyPayload,
   UploadEmployeePayload,
 } from "../lib/types";
@@ -24,6 +25,30 @@ export interface ListDocumentsParams {
   order?: "asc" | "desc";
   page?: number;
   limit?: number;
+}
+
+function mapDocumentTemplate(item: Record<string, unknown>): DocumentTemplate {
+  return {
+    id: String(item.id || item.template_id || ""),
+    title: String(item.title || item.name || "Template"),
+    category: String(item.category || item.category_name || "General"),
+    code: String(item.code || item.template_code || "TPL"),
+    description: item.description ? String(item.description) : undefined,
+    subject: item.subject ? String(item.subject) : undefined,
+    content: String(item.content || item.body || item.template_text || ""),
+    variables: Array.isArray(item.variables) ? (item.variables as string[]) : [],
+    isActive:
+      item.is_active !== false &&
+      item.isActive !== false &&
+      String(item.status || "").toUpperCase() !== "INACTIVE",
+    isDefault: Boolean(item.is_default ?? item.isDefault),
+    createdAt: String(item.created_at || item.createdAt || new Date().toISOString()),
+    updatedAt: item.updated_at
+      ? String(item.updated_at)
+      : item.updatedAt
+      ? String(item.updatedAt)
+      : undefined,
+  };
 }
 
 export const documentsApi = {
@@ -539,22 +564,14 @@ try {
         headers: { "Cache-Control": "no-cache" },
         skipCache: true,
       });
-      const raw = res.data?.data?.items ?? res.data?.data ?? res.data ?? [];
+      const raw =
+        res.data?.data?.items ??
+        res.data?.data?.templates ??
+        res.data?.data ??
+        res.data ??
+        [];
       if (!Array.isArray(raw)) return [];
-      return raw.map((item: Record<string, unknown>) => ({
-        id: String(item.id || ""),
-        title: String(item.title || item.name || "Template"),
-        category: String(item.category || item.category_name || "General"),
-        code: String(item.code || item.template_code || "TPL"),
-        description: item.description ? String(item.description) : undefined,
-        subject: item.subject ? String(item.subject) : undefined,
-        content: String(item.content || item.body || item.template_text || ""),
-        variables: Array.isArray(item.variables) ? (item.variables as string[]) : [],
-        isActive: item.is_active !== false && item.status !== "INACTIVE",
-        isDefault: Boolean(item.is_default),
-        createdAt: String(item.created_at || new Date().toISOString()),
-        updatedAt: item.updated_at ? String(item.updated_at) : undefined,
-      }));
+      return raw.map((item: Record<string, unknown>) => mapDocumentTemplate(item));
   },
 
   async createTemplate(payload: {
@@ -569,24 +586,42 @@ try {
     is_default?: boolean;
   }): Promise<DocumentTemplate> {
     const res = await apiInstance.post("/document-templates", payload);
-    const data = res.data?.data ?? res.data;
+    const raw = (
+      res.data?.data?.template ??
+      res.data?.data ??
+      res.data?.template ??
+      res.data ??
+      {}
+    ) as Record<string, unknown>;
+    const normalized = mapDocumentTemplate({
+      title: payload.title,
+      category: payload.category,
+      code: payload.code,
+      description: payload.description,
+      subject: payload.subject,
+      content: payload.content,
+      variables: payload.variables,
+      is_active: payload.is_active ?? true,
+      is_default: payload.is_default ?? false,
+      ...raw,
+    });
 
     logDocumentAuditEvent({
       action: "Template Created",
       documentName: payload.title,
-      documentId: String(data?.id || ""),
+      documentId: normalized.id,
       details: `Created new template in category ${payload.category}`,
     });
 
-    return data;
+    return normalized;
   },
 
   async generateFromTemplate(
     templateId: string,
     payload: { employee_id?: string; parameters: Record<string, string> }
-  ): Promise<{ content?: string; download_url?: string }> {
+  ): Promise<GeneratedDocumentResponse> {
     const res = await apiInstance.post(`/document-templates/${templateId}/generate`, payload);
-    return res.data?.data ?? res.data;
+    return (res.data?.data ?? res.data ?? {}) as GeneratedDocumentResponse;
   },
 
   // ── HR Document Generator ──────────────────────────────────────────────────
@@ -595,9 +630,31 @@ try {
     employee_id?: string;
     employee_name?: string;
     parameters: Record<string, string>;
-  }): Promise<{ content?: string; file_url?: string; preview_text?: string }> {
-    const res = await apiInstance.post("/documents/generate", payload);
-    const data = res.data?.data ?? res.data;
+  }): Promise<GeneratedDocumentResponse> {
+    let data: GeneratedDocumentResponse;
+    try {
+      const res = await apiInstance.post("/hr-ops/documents/generate", {
+        template_id: payload.template_id,
+        employee_id: payload.employee_id,
+        variables: payload.parameters,
+      });
+      data = (res.data?.data ?? res.data ?? {}) as GeneratedDocumentResponse;
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 404 || status === 405) {
+        const fallbackRes = await apiInstance.post(
+          `/document-templates/${payload.template_id}/generate`,
+          {
+            employee_id: payload.employee_id,
+            parameters: payload.parameters,
+            variables: payload.parameters,
+          },
+        );
+        data = (fallbackRes.data?.data ?? fallbackRes.data ?? {}) as GeneratedDocumentResponse;
+      } else {
+        throw err;
+      }
+    }
 
     logDocumentAuditEvent({
       action: "Letter Generated",

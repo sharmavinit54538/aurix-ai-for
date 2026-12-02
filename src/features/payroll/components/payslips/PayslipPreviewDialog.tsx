@@ -47,6 +47,7 @@ export function PayslipPreviewDialog({
   const requestRef = useRef(0);
   const runId = payslip?.runId;
   const employeeId = payslip?.employeeId;
+  const payslipId = payslip?.id;
 
   const releasePdf = useCallback(() => {
     if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
@@ -55,7 +56,7 @@ export function PayslipPreviewDialog({
   }, []);
 
   const fetchPdf = useCallback(async () => {
-    if (!runId || !employeeId) return;
+    if (!payslipId && (!runId || !employeeId)) return;
 
     const request = ++requestRef.current;
 
@@ -64,7 +65,9 @@ export function PayslipPreviewDialog({
     setPdfLoading(true);
 
     try {
-      const blob = await payrollApi.downloadPayslip(runId, employeeId);
+      const blob = payslipId
+        ? await payrollApi.downloadPayslipById(payslipId)
+        : await payrollApi.downloadPayslip(runId!, employeeId!);
       if (request !== requestRef.current) return;
       const signature = await blob.slice(0, 5).text();
       if (request !== requestRef.current) return;
@@ -86,16 +89,16 @@ export function PayslipPreviewDialog({
     } finally {
       if (request === requestRef.current) setPdfLoading(false);
     }
-  }, [runId, employeeId, releasePdf]);
+  }, [payslipId, runId, employeeId, releasePdf]);
 
   useEffect(() => {
-    if (isOpen && runId && employeeId) void fetchPdf();
+    if (isOpen && (payslipId || (runId && employeeId))) void fetchPdf();
     else releasePdf();
     return () => {
       requestRef.current += 1;
       releasePdf();
     };
-  }, [isOpen, runId, employeeId, fetchPdf, releasePdf]);
+  }, [isOpen, payslipId, runId, employeeId, fetchPdf, releasePdf]);
 
   const handleZoomIn = () => setScale((s) => Math.min(s + 0.25, 3));
   const handleZoomOut = () => setScale((s) => Math.max(s - 0.25, 0.5));

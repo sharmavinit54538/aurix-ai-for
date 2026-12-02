@@ -23,6 +23,7 @@ export function normalizePayslip(raw: any): PayrollPayslipData | null {
   if (!raw || typeof raw !== "object") return null;
 
   const empSrc = raw.employee ?? {};
+  const companySrc = raw.company_snapshot ?? raw.companySnapshot ?? raw.company ?? raw.organization ?? {};
   const earnSrc = raw.earnings && !Array.isArray(raw.earnings) ? raw.earnings : {};
   const earnArray: Array<{ name?: string; code?: string; amount?: number; amount_paise?: number }> =
     Array.isArray(raw.earnings)
@@ -220,6 +221,22 @@ export function normalizePayslip(raw: any): PayrollPayslipData | null {
     status,
     isFinalized,
     ...(isLocked !== undefined ? { isLocked } : {}),
+    company: Object.keys(companySrc).length ? {
+      name: toNullableString(pickFirst(companySrc.legal_name, companySrc.legalName, companySrc.company_name, companySrc.name)),
+      address: toNullableString(pickFirst(companySrc.registered_office_address, companySrc.registered_address, companySrc.address)),
+      email: toNullableString(pickFirst(companySrc.company_email, companySrc.email)),
+      phone: toNullableString(pickFirst(companySrc.company_phone, companySrc.phone)),
+      website: toNullableString(pickFirst(companySrc.company_website, companySrc.website)),
+      logoUrl: toNullableString(pickFirst(companySrc.company_logo_url, companySrc.logo_url, companySrc.logoUrl)),
+      stampUrl: toNullableString(pickFirst(companySrc.company_stamp_url, companySrc.stamp_url, companySrc.stampUrl)),
+      cin: toNullableString(pickFirst(companySrc.cin, companySrc.cin_number)),
+      pan: toNullableString(pickFirst(companySrc.pan, companySrc.pan_number)),
+      tan: toNullableString(pickFirst(companySrc.tan, companySrc.tan_number)),
+      gstin: toNullableString(pickFirst(companySrc.gstin, companySrc.gst_number)),
+      pfRegistrationNumber: toNullableString(pickFirst(companySrc.pf_registration_number, companySrc.pf_number)),
+      esiRegistrationNumber: toNullableString(pickFirst(companySrc.esi_registration_number, companySrc.esi_number)),
+      showStamp: companySrc.show_stamp === true || companySrc.showStamp === true,
+    } : null,
     periodId: toNullableString(pickFirst(raw.periodId, raw.period_id, raw.cycleId, raw.cycle_id, raw.cycle?.id)),
     periodName: formatPeriodLabel(
       pickFirst(raw.periodName, raw.period_name, raw.cycle?.name),
@@ -547,10 +564,10 @@ export function normalizePayslipHistoryItem(raw: any): PayslipHistoryItem {
   const status = toNullableString(raw?.status) ?? undefined;
 
   return {
-    id: String(pickFirst(raw?.id, raw?.payslipId, raw?.payslip_id, raw?.runId, raw?.run_id, "")),
+    id: String(pickFirst(raw?.id, raw?.payslipId, raw?.payslip_id, "")),
     runId: String(pickFirst(raw?.runId, raw?.run_id, "")),
-    employeeId: String(pickFirst(raw?.employeeId, raw?.employee_id, "")),
-    employeeName: toNullableString(pickFirst(raw?.employeeName, raw?.employee_name, raw?.name)) ?? undefined,
+    employeeId: String(pickFirst(raw?.employeeId, raw?.employee_id, raw?.employee?.id, raw?.employee?.employee_id, "")),
+    employeeName: toNullableString(pickFirst(raw?.employeeName, raw?.employee_name, raw?.employee?.name, raw?.employee?.full_name, raw?.name)) ?? undefined,
     department: toNullableString(pickFirst(raw?.department, raw?.employee?.department)) ?? null,
     financialYear: toNullableString(pickFirst(raw?.financialYear, raw?.financial_year)) ?? null,
     payslipNumber: toNullableString(pickFirst(raw?.payslipNumber, raw?.payslip_number)) ?? undefined,

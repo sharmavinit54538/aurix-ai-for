@@ -1,4 +1,4 @@
-import type { HrLetterCategory, LetterTypeDefinition } from "./types";
+import type { DocumentTemplate, HrLetterCategory, LetterTypeDefinition } from "./types";
 import { formatINR, parseINR, calculateSalaryBreakup, type SalaryBreakup } from "./salaryConfig";
 
 export const HR_LETTER_CATEGORIES: HrLetterCategory[] = [
@@ -1013,4 +1013,82 @@ export function getUnresolvedPlaceholders(content: string): string[] {
  */
 export function hasUnresolvedPlaceholders(content: string): boolean {
   return getUnresolvedPlaceholders(content).length > 0;
+}
+
+/**
+ * Returns a reusable parameterized template body with {{variable}} placeholders
+ * for any built-in HR letter type, using DEFAULT_LETTER_TEMPLATES when present
+ * and generating a structured template for all other letter types.
+ */
+export function buildLetterTemplateContent(letterType: LetterTypeDefinition): string {
+  const defaultTpl = DEFAULT_LETTER_TEMPLATES[letterType.defaultTemplateId];
+  if (defaultTpl?.content) {
+    return defaultTpl.content;
+  }
+
+  const specifics =
+    letterType.requiredFields
+      .map((field) => `• ${field.label}: {{${field.key}}}`)
+      .join("\n") || "• Standard terms as per employee handbook and compensation schedules apply.";
+
+  return `${letterType.title.toUpperCase()}
+DATE: {{effective_date}}
+REF NO: DOC/${letterType.id.toUpperCase()}/{{employee_id}}
+
+TO:
+{{employee_name}} ({{employee_id}})
+{{designation}} – {{department}}
+{{company_name}}
+
+Dear {{employee_name}},
+
+This official letter serves as formal notification regarding your ${letterType.title.toLowerCase()} with {{company_name}}.
+
+The parameters governing this action have been reviewed and approved in accordance with company governance policy.
+
+Terms & Specifics:
+${specifics}
+
+For any queries regarding this documentation, please reach out to the People Operations Department.
+
+Sincerely,
+
+{{authorized_signatory}}
+People Operations & HR Management
+{{company_name}}
+{{company_address}}`;
+}
+
+/**
+ * Extracts unique {{variable}} placeholder keys from template content.
+ */
+export function extractTemplateVariableKeys(content: string): string[] {
+  const keys = new Set<string>();
+  for (const match of content.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)) {
+    if (match[1]) keys.add(match[1]);
+  }
+  return Array.from(keys);
+}
+
+/**
+ * Produces a short, non-colliding template code for auto-provisioning built-in HR letter types.
+ */
+export function buildTemplateCodeForLetterType(
+  letterType: LetterTypeDefinition,
+  existingTemplates: DocumentTemplate[] = [],
+  forceUniqueSuffix = false,
+): string {
+  const index = Math.max(
+    0,
+    LETTER_TYPES.findIndex((t) => t.id === letterType.id),
+  );
+  const baseCode = `HR-${String(index + 1).padStart(3, "0")}`;
+  const usedCodes = new Set(existingTemplates.map((t) => t.code.trim().toUpperCase()));
+
+  if (!forceUniqueSuffix && !usedCodes.has(baseCode)) {
+    return baseCode;
+  }
+
+  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `${baseCode}-${suffix}`;
 }

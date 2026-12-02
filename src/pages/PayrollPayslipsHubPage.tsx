@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { useAurix } from "@/lib/aurix-store";
 import { useCurrentRole } from "@/lib/use-current-role";
+import { useAppSelector } from "@/redux/hooks";
+import { selectUserPermissions } from "@/store/sidebar/sidebarSelectors";
 import {
   payrollApi,
   type PayslipHistoryItem,
@@ -44,15 +46,15 @@ export function PayrollPayslipsHubPage() {
 
   // RBAC Permission Check
   const currentRole = useCurrentRole();
-  const isHr = currentRole === "hr_admin";
-
-  const currentUserId = ws.user?.id || (ws.user as any)?.employeeId || "";
+  const permissions = useAppSelector(selectUserPermissions);
+  const isHr = currentRole === "hr_admin" || permissions.includes("payroll.admin") || permissions.includes("payroll.view") || permissions.includes("*");
 
   // State
   const [payslips, setPayslips] = useState<PayslipHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [reissuingId, setReissuingId] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
@@ -68,38 +70,28 @@ export function PayrollPayslipsHubPage() {
 
     try {
       if (isHr) {
-        // HR Admin: check my-payslips or self history first
-        const res = await payrollApi.getMyPayslips();
-        setPayslips(res?.items || []);
-      } else if (currentUserId) {
-        // Employee self-service
-        const res = await payrollApi.getEmployeePayslipHistory(currentUserId);
+        const res = await payrollApi.getOrganizationPayslips();
         setPayslips(res?.items || []);
       } else {
+        // The server resolves the authenticated employee; a user ID is not an employee ID.
         const res = await payrollApi.getMyPayslips();
         setPayslips(res?.items || []);
       }
     } catch (err: any) {
-      const status = err?.response?.status;
-      if (status === 404) {
-        // Authentic empty state from backend (zero mock records)
-        setPayslips([]);
-      } else {
-        setApiError(
+      setApiError(
           err?.response?.data?.message ||
             err?.message ||
             "Unable to load payslips from backend."
         );
-        setPayslips([]);
-      }
+      setPayslips([]);
     } finally {
       setIsLoading(false);
     }
-  }, [isHr, currentUserId]);
+  }, [isHr]);
 
   useEffect(() => {
-    fetchPayslips();
-  }, [fetchPayslips]);
+    if (!ws.isRestoring) fetchPayslips();
+  }, [fetchPayslips, ws.isRestoring]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -109,14 +101,16 @@ export function PayrollPayslipsHubPage() {
 
   // ── Download Document Handler ───────────────────────────────────────
   const handleDownload = async (item: PayslipHistoryItem) => {
-    if (!item.runId || !item.employeeId) {
+    if (!item.id && (!item.runId || !item.employeeId)) {
       toast.info("Run or Employee identifier not provided for document download.");
       return;
     }
 
-    setDownloadingId(item.id);
+    setDownloadingId(item.id || `${item.runId}_${item.employeeId}`);
     try {
-      const blob = await payrollApi.downloadPayslip(item.runId, item.employeeId);
+      const blob = item.id
+        ? await payrollApi.downloadPayslipById(item.id)
+        : await payrollApi.downloadPayslip(item.runId!, item.employeeId!);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -138,6 +132,20 @@ export function PayrollPayslipsHubPage() {
       }
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const handleReissue = async (item: PayslipHistoryItem) => {
+    if (!item.id || !window.confirm(`Reissue ${item.payslipNumber || "this payslip"} with the current registered company details? The previous PDF will remain in the audit history.`)) return;
+    setReissuingId(item.id);
+    try {
+      await payrollApi.regeneratePayslipById(item.id);
+      await fetchPayslips();
+      toast.success("A new payslip version was issued. Open the PDF to review it.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Unable to reissue payslip.");
+    } finally {
+      setReissuingId(null);
     }
   };
 
@@ -273,7 +281,7 @@ export function PayrollPayslipsHubPage() {
         <div className="space-y-3">
           {filteredPayslips.map((item) => (
             <GlassCard
-              key={item.id}
+              key={item.id || `${item.runId}_${item.employeeId}`}
               className="p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all hover:border-border"
             >
               <div className="flex items-start gap-3.5">
@@ -290,7 +298,7 @@ export function PayrollPayslipsHubPage() {
                       className="border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400 text-[10px] font-semibold"
                     >
                       <Lock className="h-2.5 w-2.5 mr-1 inline-block" />
-                      Finalized
+                      {item.status || "Payslip"}
                     </Badge>
                   </div>
                   <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -324,7 +332,13 @@ export function PayrollPayslipsHubPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {item.runId && item.employeeId ? (
+                  {isHr && item.id ? (
+                    <Button variant="outline" size="sm" onClick={() => handleReissue(item)} disabled={reissuingId === item.id} className="text-xs gap-1.5">
+                      <RefreshCw className={`h-3.5 w-3.5 ${reissuingId === item.id ? "animate-spin" : ""}`} />
+                      <span>Reissue</span>
+                    </Button>
+                  ) : null}
+                  {item.id || (item.runId && item.employeeId) ? (
                     <Button
                       variant="outline"
                       size="sm"
@@ -340,10 +354,10 @@ export function PayrollPayslipsHubPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => handleDownload(item)}
-                    disabled={downloadingId === item.id}
+                    disabled={downloadingId === (item.id || `${item.runId}_${item.employeeId}`)}
                     className="text-xs gap-1.5"
                   >
-                    {downloadingId === item.id ? (
+                    {downloadingId === (item.id || `${item.runId}_${item.employeeId}`) ? (
                       <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Download className="h-3.5 w-3.5" />

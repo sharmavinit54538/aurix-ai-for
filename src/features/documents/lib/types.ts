@@ -299,6 +299,38 @@ export interface LetterTypeDefinition {
   }>;
 }
 
+export interface GeneratedDocumentResponse {
+  id?: string;
+  content?: string;
+  preview_text?: string;
+  rendered_content?: string;
+  document?: string;
+  file_url?: string;
+  download_url?: string;
+  document_url?: string;
+  pdf_url?: string;
+  url?: string;
+  logo_url?: string | null;
+  company_logo_url?: string | null;
+  company_logo?: string | null;
+  logoUrl?: string | null;
+  stamp_url?: string | null;
+  company_stamp_url?: string | null;
+  company_stamp?: string | null;
+  stampUrl?: string | null;
+  signature_url?: string | null;
+  digital_signature_url?: string | null;
+  signatureUrl?: string | null;
+  company_name?: string;
+  company_address?: string;
+  authorized_signatory?: string;
+  signatory_name?: string;
+  signatory_designation?: string;
+  company?: Record<string, unknown>;
+  branding?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+}
+
 export interface GeneratedLetterRecord {
   id: string;
   letterTypeId: string;
@@ -312,6 +344,14 @@ export interface GeneratedLetterRecord {
   status: "Draft" | "Generated" | "Sent" | "Archived";
   content: string;
   savedDocumentId?: string;
+  fileUrl?: string | null;
+  logoUrl?: string | null;
+  stampUrl?: string | null;
+  signatureUrl?: string | null;
+  companyName?: string;
+  companyAddress?: string;
+  authorizedSignatory?: string;
+  signatoryDesignation?: string;
   fields: Record<string, string>;
 }
 

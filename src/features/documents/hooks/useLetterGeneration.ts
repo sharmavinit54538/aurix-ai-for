@@ -1,7 +1,14 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import axios from "axios";
 import { toast } from "sonner";
 import { useAurix } from "@/lib/aurix-store";
+import { cleanBrandingString, extractBrandingAssets, getBrandingTenantKey, resolveAssetUrl } from "@/lib/company-branding";
+import { useCompanyBranding } from "./useCompanyBranding";
 import { documentsApi } from "../api/documentsApi";
+import apiInstance from "@/api/apiInstance";
+import { getApiBaseUrl } from "@/api/baseUrl";
+import { getAccessToken } from "@/api/tokens";
+import { getErrorMessage } from "@/api/utils";
 import {
   LETTER_TYPES,
   DEFAULT_LETTER_TEMPLATES,
@@ -10,26 +17,29 @@ import {
   checkRequiredFieldsAndPlaceholders,
   parseCurrencyInput,
   formatCurrencyForLetter,
+  buildLetterTemplateContent,
+  extractTemplateVariableKeys,
+  buildTemplateCodeForLetterType,
 } from "../lib/letterTemplates";
 import { logDocumentAuditEvent } from "../lib/auditLogger";
-import type { GeneratedLetterRecord, LetterTypeDefinition } from "../lib/types";
+import type { DocumentTemplate, GeneratedLetterRecord, LetterTypeDefinition } from "../lib/types";
 
 const SAVED_LETTERS_KEY = "ofc360_generated_letters_history";
 
-function getStoredLetters(): GeneratedLetterRecord[] {
+function getStoredLetters(tenantKey: string): GeneratedLetterRecord[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = sessionStorage.getItem(SAVED_LETTERS_KEY);
+    const raw = sessionStorage.getItem(`${SAVED_LETTERS_KEY}:${tenantKey}`);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
 }
 
-function saveStoredLetters(letters: GeneratedLetterRecord[]) {
+function saveStoredLetters(tenantKey: string, letters: GeneratedLetterRecord[]) {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(SAVED_LETTERS_KEY, JSON.stringify(letters.slice(0, 50)));
+    sessionStorage.setItem(`${SAVED_LETTERS_KEY}:${tenantKey}`, JSON.stringify(letters.slice(0, 50)));
   } catch {
     // Ignore storage errors
   }
@@ -53,9 +63,88 @@ export interface RecipientEmployee {
   reportingStructure?: string;
 }
 
+function findMatchingBackendTemplate(
+  templates: DocumentTemplate[],
+  letterType: LetterTypeDefinition,
+): DocumentTemplate | undefined {
+  const normalizedTitle = letterType.title.trim().toLowerCase();
+  const defaultTplTitle = DEFAULT_LETTER_TEMPLATES[letterType.defaultTemplateId]?.title
+    ?.trim()
+    .toLowerCase();
+  const normalizedId = letterType.id.trim().toLowerCase();
+  const normalizedDefaultId = letterType.defaultTemplateId.trim().toLowerCase();
+
+  return templates.find((template) => {
+    if (!template.isActive || !template.id) return false;
+    const title = template.title.trim().toLowerCase();
+    const code = template.code.trim().toLowerCase();
+    return (
+      title === normalizedTitle ||
+      (Boolean(defaultTplTitle) && title === defaultTplTitle) ||
+      code === normalizedId ||
+      code === normalizedDefaultId
+    );
+  });
+}
+
+async function resolveOrProvisionBackendTemplate(
+  letterType: LetterTypeDefinition,
+): Promise<DocumentTemplate> {
+  const templates = await documentsApi.listTemplates();
+  const existing = findMatchingBackendTemplate(templates, letterType);
+  if (existing) return existing;
+
+  const content = buildLetterTemplateContent(letterType);
+  const variables = extractTemplateVariableKeys(content);
+
+  const attemptCreate = async (forceUniqueSuffix: boolean): Promise<DocumentTemplate> => {
+    return documentsApi.createTemplate({
+      title: letterType.title,
+      category: letterType.category,
+      code: buildTemplateCodeForLetterType(letterType, templates, forceUniqueSuffix),
+      description: letterType.description,
+      content,
+      variables,
+      is_active: true,
+      is_default: true,
+    });
+  };
+
+  try {
+    const created = await attemptCreate(false);
+    if (created?.id) return created;
+    const refreshed = await documentsApi.listTemplates();
+    const resolved = findMatchingBackendTemplate(refreshed, letterType);
+    if (resolved) return resolved;
+  } catch (createErr: unknown) {
+    const status = (createErr as { response?: { status?: number } })?.response?.status;
+    if (status === 403) {
+      throw new Error(
+        `${letterType.title} is not configured for this organization. Ask an administrator to add its document template.`,
+      );
+    }
+    if (status === 409 || status === 400) {
+      const refreshed = await documentsApi.listTemplates().catch(() => []);
+      const resolved = findMatchingBackendTemplate(refreshed, letterType);
+      if (resolved) return resolved;
+
+      const retried = await attemptCreate(true);
+      if (retried?.id) return retried;
+      const rechecked = await documentsApi.listTemplates();
+      const matchedAfterRetry = findMatchingBackendTemplate(rechecked, letterType);
+      if (matchedAfterRetry) return matchedAfterRetry;
+    }
+    throw createErr;
+  }
+
+  throw new Error(`${letterType.title} template could not be provisioned for this organization.`);
+}
+
 export function useLetterGeneration() {
   const ws = useAurix();
   const company = ws.company;
+  const branding = useCompanyBranding();
+  const tenantKey = getBrandingTenantKey(ws.company, ws.user);
 
   // Active employees list from backend
   const [employees, setEmployees] = useState<RecipientEmployee[]>([]);
@@ -74,9 +163,25 @@ export function useLetterGeneration() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSavingToDocs, setIsSavingToDocs] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [generatedBranding, setGeneratedBranding] = useState<{
+    logoUrl?: string | null;
+    stampUrl?: string | null;
+    signatureUrl?: string | null;
+    companyName?: string;
+    companyAddress?: string;
+    signatoryName?: string;
+    signatoryDesignation?: string;
+  } | null>(null);
 
   // Generation History
-  const [history, setHistory] = useState<GeneratedLetterRecord[]>(() => getStoredLetters());
+  const [history, setHistory] = useState<GeneratedLetterRecord[]>(() => getStoredLetters(tenantKey));
+  const [currentGeneratedLetter, setCurrentGeneratedLetter] = useState<GeneratedLetterRecord | null>(null);
+
+  useEffect(() => {
+    setHistory(getStoredLetters(tenantKey));
+    setCurrentGeneratedLetter(null);
+    setGeneratedBranding(null);
+  }, [tenantKey]);
 
   // Helper to safely populate form fields from employee details
   const getPopulatedFields = useCallback(
@@ -265,10 +370,37 @@ export function useLetterGeneration() {
   // CTC precedence: form value wins, else employee record. Cleared field stays empty and blocks generation.
   const variableContext = useMemo(() => {
     const today = new Date().toISOString().split("T")[0];
-    const companyName = company?.name || "The Company";
-    const companyAddress = company?.address
-      ? [company.address, company.city, company.state, company.country].filter(Boolean).join(", ")
-      : (company as any)?.registered_address || (company as any)?.office_address || "Corporate Office";
+    const companyName =
+      (company?.name && company.name !== "Workspace" ? company.name : "") ||
+      branding.companyName ||
+      "The Company";
+    const companyAddress = [
+      company?.address || branding.address,
+      company?.city || branding.city,
+      company?.state || branding.state,
+      company?.country || branding.country,
+    ]
+      .filter(Boolean)
+      .join(", ") ||
+      (company as { registered_address?: string; office_address?: string } | null)?.registered_address ||
+      (company as { registered_address?: string; office_address?: string } | null)?.office_address ||
+      "Corporate Office";
+    const brandingLogoUrl =
+      branding.logoUrl ||
+      resolveAssetUrl(company?.company_logo_url || company?.logoUrl || company?.logoDataUrl) ||
+      "";
+    const brandingStampUrl =
+      branding.stampUrl ||
+      resolveAssetUrl(company?.company_stamp_url || company?.stampUrl || company?.stampDataUrl) ||
+      "";
+    const brandingSignatureUrl =
+      branding.signatureUrl ||
+      resolveAssetUrl(company?.digital_signature_url || company?.signatureUrl || company?.signatureDataUrl) ||
+      "";
+    const signatoryName =
+      cleanBrandingString(branding.signatoryName) ||
+      cleanBrandingString(company?.signatoryName) ||
+      "Authorized Signatory";
 
     // Get CTC with precedence: customFields.ctc (form) > employee.ctc
     let ctcValue = "";
@@ -324,6 +456,12 @@ export function useLetterGeneration() {
       manager_name: selectedEmployee?.managerName || "Management",
       company_name: companyName,
       company_address: companyAddress,
+      logo_url: brandingLogoUrl,
+      company_logo_url: brandingLogoUrl,
+      stamp_url: brandingStampUrl,
+      company_stamp_url: brandingStampUrl,
+      signature_url: brandingSignatureUrl,
+      authorized_signatory: signatoryName,
       salary: salaryValue,
       ctc: ctcValue,
       effective_date: customFields.effective_date || today,
@@ -343,7 +481,7 @@ export function useLetterGeneration() {
       settlement_amount: customFields.settlement_amount || "",
       ...customFields,
     };
-  }, [company, selectedEmployee, customFields]);
+  }, [company, branding, selectedEmployee, customFields]);
 
   // Generate preview content
   const previewContent = useMemo(() => {
@@ -413,6 +551,7 @@ ${variableContext.company_address}`;
   const handleSelectEmployee = useCallback(
     (newId: string) => {
       setSelectedEmployeeId(newId);
+      setCurrentGeneratedLetter(null);
       setEditedContent(null);
       setIsEditingContent(false);
       setFieldErrors({});
@@ -427,6 +566,7 @@ ${variableContext.company_address}`;
   const handleSelectLetterType = useCallback(
     (typeId: string) => {
       setSelectedLetterTypeId(typeId);
+      setCurrentGeneratedLetter(null);
       setEditedContent(null);
       setIsEditingContent(false);
       setFieldErrors({});
@@ -472,7 +612,7 @@ ${variableContext.company_address}`;
   }, [previewContent, validationResult]);
 
   // Action: Generate Document
-  const handleGenerate = async (): Promise<GeneratedLetterRecord> => {
+  const handleGenerate = async (): Promise<GeneratedLetterRecord | undefined> => {
     if (!selectedEmployee) {
       toast.error("Please select a recipient employee");
       throw new Error("No employee selected");
@@ -495,9 +635,10 @@ ${variableContext.company_address}`;
 
     setIsGenerating(true);
     try {
-      // Call backend generation endpoint with correct template_id (tpl_*)
-      await documentsApi.generateDocument({
-        template_id: selectedLetterType.defaultTemplateId,
+      // Resolve the tenant-owned template ID, auto-provisioning from built-in defaults if not yet saved.
+      const backendTemplate = await resolveOrProvisionBackendTemplate(selectedLetterType);
+      const generatedRes = await documentsApi.generateDocument({
+        template_id: backendTemplate.id,
         employee_id: selectedEmployee.id,
         employee_name: selectedEmployee.fullName,
         parameters: {
@@ -507,8 +648,47 @@ ${variableContext.company_address}`;
         },
       });
 
+      const responseAssets = extractBrandingAssets(generatedRes);
+      const resolvedLogoUrl = responseAssets.logoUrl || branding.logoUrl || null;
+      const resolvedStampUrl = responseAssets.stampUrl || branding.stampUrl || null;
+      const resolvedSignatureUrl = responseAssets.signatureUrl || branding.signatureUrl || null;
+      const resolvedCompanyName =
+        responseAssets.name || variableContext.company_name || branding.companyName;
+      const resolvedCompanyAddress =
+        responseAssets.address || variableContext.company_address;
+      const resolvedSignatoryName =
+        responseAssets.signatoryName || variableContext.authorized_signatory || branding.signatoryName;
+      const resolvedSignatoryDesignation =
+        responseAssets.signatoryDesignation || branding.signatoryDesignation;
+      const resolvedContent =
+        cleanBrandingString(generatedRes?.content) ||
+        cleanBrandingString(generatedRes?.preview_text) ||
+        cleanBrandingString(generatedRes?.rendered_content) ||
+        previewContent;
+
+      setGeneratedBranding({
+        logoUrl: resolvedLogoUrl,
+        stampUrl: resolvedStampUrl,
+        signatureUrl: resolvedSignatureUrl,
+        companyName: resolvedCompanyName,
+        companyAddress: resolvedCompanyAddress,
+        signatoryName: resolvedSignatoryName,
+        signatoryDesignation: resolvedSignatoryDesignation,
+      });
+
+      if (resolvedContent !== previewContent) {
+        setEditedContent(resolvedContent);
+      }
+
+      const rawFileUrl =
+        generatedRes?.file_url ||
+        generatedRes?.download_url ||
+        generatedRes?.document_url ||
+        generatedRes?.pdf_url ||
+        generatedRes?.url;
+
       const newRecord: GeneratedLetterRecord = {
-        id: `ltr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: generatedRes?.id ? String(generatedRes.id) : `ltr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         letterTypeId: selectedLetterType.id,
         letterTitle: selectedLetterType.title,
         category: selectedLetterType.category,
@@ -518,46 +698,35 @@ ${variableContext.company_address}`;
         generatedBy: ws.user?.fullName || "HR Administrator",
         generatedAt: new Date().toISOString(),
         status: "Generated",
-        content: previewContent,
+        content: resolvedContent,
+        fileUrl: resolveAssetUrl(rawFileUrl),
+        logoUrl: resolvedLogoUrl,
+        stampUrl: resolvedStampUrl,
+        signatureUrl: resolvedSignatureUrl,
+        companyName: resolvedCompanyName,
+        companyAddress: resolvedCompanyAddress,
+        authorizedSignatory: resolvedSignatoryName,
+        signatoryDesignation: resolvedSignatoryDesignation,
         fields: { ...customFields },
       };
 
       const updatedHistory = [newRecord, ...history];
+      setCurrentGeneratedLetter(newRecord);
       setHistory(updatedHistory);
-      saveStoredLetters(updatedHistory);
+      saveStoredLetters(tenantKey, updatedHistory);
 
       toast.success(`${selectedLetterType.title} generated successfully!`);
       return newRecord;
-    } catch {
-      // Create local valid record on network fallback
-      const newRecord: GeneratedLetterRecord = {
-        id: `ltr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        letterTypeId: selectedLetterType.id,
-        letterTitle: selectedLetterType.title,
-        category: selectedLetterType.category,
-        employeeId: selectedEmployee.id,
-        employeeName: selectedEmployee.fullName,
-        employeeCode: selectedEmployee.employeeId,
-        generatedBy: ws.user?.fullName || "HR Administrator",
-        generatedAt: new Date().toISOString(),
-        status: "Generated",
-        content: previewContent,
-        fields: { ...customFields },
-      };
-
-      const updatedHistory = [newRecord, ...history];
-      setHistory(updatedHistory);
-      saveStoredLetters(updatedHistory);
-
-      toast.success(`${selectedLetterType.title} generated successfully!`);
-      return newRecord;
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Document generation failed."));
+      return undefined;
     } finally {
       setIsGenerating(false);
     }
   };
 
-  // Action: Download Text / Printable PDF format
-  const handleDownloadPdf = (contentToDownload?: string, title?: string) => {
+  // Download the PDF produced by the document service.
+  const handleDownloadPdf = async (record?: GeneratedLetterRecord) => {
     if (!canDownload) {
       if (validationResult.missingFields.length > 0) {
         toast.error(`Missing required fields: ${validationResult.missingFields.join(", ")}`);
@@ -572,30 +741,56 @@ ${variableContext.company_address}`;
       return;
     }
 
-    const text = contentToDownload || previewContent;
-    const letterName = title || selectedLetterType.title;
-    const recipient = selectedEmployee?.fullName || "Employee";
-    const fileName = `${recipient.replace(/\s+/g, "_")}_${letterName.replace(/\s+/g, "_")}.txt`;
+    const target = record || currentGeneratedLetter;
+    if (!target?.fileUrl) {
+      toast.error("No generated PDF is available. Generate the document first.");
+      return;
+    }
+    try {
+      const resolved = resolveAssetUrl(target.fileUrl);
+      if (!resolved) throw new Error("The document URL is invalid.");
+      const apiOrigin = new URL(getApiBaseUrl(), window.location.origin).origin;
+      const parsedResolved = new URL(resolved, window.location.origin);
+      const isBackendFile = parsedResolved.origin === apiOrigin;
+      let blob: Blob;
+      if (isBackendFile && !parsedResolved.pathname.startsWith("/api/")) {
+        const token = getAccessToken();
+        blob = (
+          await axios.get<Blob>(resolved, {
+            responseType: "blob",
+            withCredentials: true,
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          })
+        ).data;
+      } else if (isBackendFile) {
+        blob = (await apiInstance.get<Blob>(resolved, { responseType: "blob" })).data;
+      } else {
+        blob = await fetch(resolved).then((response) => {
+          if (!response.ok) throw new Error("PDF download failed.");
+          return response.blob();
+        });
+      }
+      if (blob.type !== "application/pdf") throw new Error("The server did not provide a PDF.");
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${target.employeeName.replace(/\s+/g, "_")}_${target.letterTitle.replace(/\s+/g, "_")}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
 
-    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = fileName;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-
-    logDocumentAuditEvent({
-      action: "Letter Downloaded",
-      documentName: `${letterName} — ${recipient}`,
-      employeeName: recipient,
-      employeeId: selectedEmployee?.id,
-      details: "Downloaded generated letter file.",
-    });
-
-    toast.success(`Downloaded ${fileName}`);
+      logDocumentAuditEvent({
+        action: "Letter Downloaded",
+        documentName: target.letterTitle,
+        employeeName: target.employeeName,
+        employeeId: target.employeeId,
+        details: "Downloaded generated PDF.",
+      });
+      toast.success("PDF downloaded.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "PDF download failed.");
+    }
   };
 
   // Action: Print Letter directly
@@ -691,6 +886,7 @@ ${variableContext.company_address}`;
     placeholderErrors: validationResult.placeholderErrors,
     canGenerate,
     canDownload,
+    generatedBranding,
     setSelectedEmployeeId: handleSelectEmployee,
     handleSelectEmployee,
     handleSelectLetterType,

@@ -40,6 +40,8 @@ import {
   type PayrollPayslipData,
 } from "@/services/payrollApi";
 import { toast } from "sonner";
+import { useCompanyBranding } from "@/features/documents/hooks/useCompanyBranding";
+import { resolveAssetUrl } from "@/lib/company-branding";
 import {
   formatINR,
   formatCount,
@@ -59,6 +61,7 @@ export function PayrollPayslipPage() {
   const navigate = useNavigate();
 
   const ws = useAurix();
+  const companyBranding = useCompanyBranding();
   const userPermissions = useAppSelector(selectUserPermissions);
 
   // RBAC Permission Check
@@ -190,6 +193,23 @@ export function PayrollPayslipPage() {
       String(payslipData?.status).toLowerCase() === "closed" ||
       String(payslipData?.status).toLowerCase() === "locked"
   );
+  const issuedCompany = payslipData?.company;
+  const companyName = issuedCompany
+    ? issuedCompany.name || "Not configured"
+    : companyBranding.companyName === "OFC360 Organization" ? "Not configured" : companyBranding.companyName;
+  const companyLogo = issuedCompany ? resolveAssetUrl(issuedCompany.logoUrl) : companyBranding.logoUrl;
+  const companyAddress = issuedCompany ? issuedCompany.address : companyBranding.address;
+  const companyEmail = issuedCompany ? issuedCompany.email : companyBranding.email;
+  const companyPhone = issuedCompany ? issuedCompany.phone : companyBranding.phone;
+  const companyWebsite = issuedCompany ? issuedCompany.website : companyBranding.website;
+  const companyRegistrations = [
+    ["CIN", issuedCompany ? issuedCompany.cin : companyBranding.cin],
+    ["PAN", issuedCompany ? issuedCompany.pan : companyBranding.pan],
+    ["TAN", issuedCompany ? issuedCompany.tan : companyBranding.tan],
+    ["GSTIN", issuedCompany ? issuedCompany.gstin : companyBranding.gstin],
+    ["PF", issuedCompany ? issuedCompany.pfRegistrationNumber : companyBranding.pfRegistrationNumber],
+    ["ESI", issuedCompany ? issuedCompany.esiRegistrationNumber : companyBranding.esiRegistrationNumber],
+  ].filter((entry) => entry[1]).map((entry) => `${entry[0]}: ${entry[1]}`).join(" · ");
 
   // ── Permission Guard ────────────────────────────────────────────────
   if (ws.isRestoring) {
@@ -555,16 +575,15 @@ export function PayrollPayslipPage() {
             <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
-                    OFC
-                  </div>
+                  {companyLogo ? <img src={companyLogo} alt={`${companyName} logo`} className="h-12 w-12 rounded-lg object-contain" /> : null}
                   <div>
                     <h2 className="text-lg font-display font-bold text-foreground tracking-tight">
-                      OFC360 HRMS
+                      {companyName}
                     </h2>
-                    <p className="text-[11px] text-muted-foreground">
-                      Enterprise India Payroll Automation System
-                    </p>
+                    {companyAddress ? <p className="text-[11px] text-muted-foreground">{companyAddress}</p> : null}
+                    {(companyEmail || companyPhone || companyWebsite) ? <p className="text-[11px] text-muted-foreground">{[companyEmail, companyPhone, companyWebsite].filter(Boolean).join(" · ")}</p> : null}
+                    {companyRegistrations ? <p className="text-[11px] text-muted-foreground">{companyRegistrations}</p> : null}
+                    {!issuedCompany && isFinalized ? <p className="text-[10px] text-muted-foreground">Current company profile; issued company snapshot unavailable.</p> : null}
                   </div>
                 </div>
               </div>
@@ -1147,7 +1166,7 @@ export function PayrollPayslipPage() {
           {/* Footer Official Disclaimers */}
           <div className="pt-4 border-t border-border/80 text-[11px] text-muted-foreground space-y-1 print:border-black">
             <p>
-              * This is a computer-generated official final payslip issued by OFC360 Payroll Engine and requires no signature.
+              This payslip reflects the finalized payroll record.
             </p>
             <p>
               * Note: Payslip generation seals payroll calculations. Actual salary disbursement is handled during the separate Payment Batch phase.
@@ -1157,6 +1176,7 @@ export function PayrollPayslipPage() {
                 Authorized & Finalized by: <strong>{payslipData.finalizedByName}</strong>
               </p>
             ) : null}
+            {issuedCompany?.showStamp && issuedCompany.stampUrl ? <img src={resolveAssetUrl(issuedCompany.stampUrl) || undefined} alt={`${companyName} authorized stamp`} className="mt-3 h-20 w-28 object-contain" /> : null}
           </div>
         </div>
       ) : null}

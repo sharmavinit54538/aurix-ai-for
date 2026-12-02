@@ -11,6 +11,7 @@ import {
   getCompanyBrandingVersion,
   getLocalBrandingOverride,
   resolveAssetUrl,
+  resolveAssetUrlWithFallbacks,
   subscribeCompanyBranding,
   syncCompanyBrandingToStore,
 } from "@/lib/company-branding";
@@ -26,6 +27,12 @@ export interface CompanyBrandingData {
   phone?: string;
   email?: string;
   website?: string;
+  cin?: string | null;
+  pan?: string | null;
+  tan?: string | null;
+  gstin?: string | null;
+  pfRegistrationNumber?: string | null;
+  esiRegistrationNumber?: string | null;
   logoUrl: string | null;
   stampUrl: string | null;
   hasCustomStamp: boolean;
@@ -119,12 +126,8 @@ export async function fetchOnboardingFallbackRecord(): Promise<Record<string, un
     return combined;
   }
 
-  const [hrOrgRes, hrCompanyRes, meRes] = await Promise.all([
-    tryGetRecord("/hr-admin/onboarding/organization"),
-    tryGetRecord("/hr-admin/onboarding/company"),
-    tryGetRecord("/api/v1/auth/me"),
-  ]);
-  return mergeBrandingRecords(combined, hrOrgRes, hrCompanyRes, meRes);
+  const meRes = await tryGetRecord("/api/v1/auth/me");
+  return mergeBrandingRecords(combined, meRes);
 }
 
 async function fetchSettingsCompanyRecord(): Promise<Record<string, unknown> | null> {
@@ -167,15 +170,28 @@ async function loadTenantBranding(
 }
 
 /**
- * Handles `<img>` source loading with one authenticated blob retry for `/api/` URLs
- * when an `onError` event triggers due to missing browser auth headers, and revokes
- * created object URLs automatically on unmount or source change.
+ * Handles `<img>` source loading with authenticated blob retry for protected URLs
+ * and automatic fallback resolution for common backend static file configuration issues.
+ * Revokes created object URLs automatically on unmount or source change.
  */
 export function useResolvedImageSource(src: string | null) {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(null);
   const blobUrlRef = useRef<string | null>(null);
   const attemptedSrcRef = useRef<string | null>(null);
+  const resolutionAttemptedRef = useRef(false);
+
+  const isProtectedBrandingAsset = (() => {
+    if (!src) return false;
+    try {
+      const parsed = new URL(src, window.location.origin);
+      const apiOrigin = new URL(getApiBaseUrl() || window.location.origin, window.location.origin).origin;
+      return parsed.origin === apiOrigin && parsed.pathname.startsWith("/api/v1/files/company-branding/");
+    } catch {
+      return false;
+    }
+  })();
 
   const revokeCurrentBlob = useCallback(() => {
     if (blobUrlRef.current) {
@@ -192,31 +208,81 @@ export function useResolvedImageSource(src: string | null) {
     revokeCurrentBlob();
     setBlobUrl(null);
     setFailed(false);
+    setResolvedSrc(null);
     attemptedSrcRef.current = null;
+    resolutionAttemptedRef.current = false;
     return () => {
       revokeCurrentBlob();
     };
   }, [src, revokeCurrentBlob]);
 
+  // Resolve asset URL with fallbacks
+  useEffect(() => {
+    if (!src) return;
+    let cancelled = false;
+
+    const resolveWithFallbacks = async () => {
+      if (resolutionAttemptedRef.current) return;
+      resolutionAttemptedRef.current = true;
+
+      const resolved = await resolveAssetUrlWithFallbacks(src);
+      if (cancelled) return;
+      if (resolved) {
+        setResolvedSrc(resolved);
+      } else {
+        setResolvedSrc(src); // fallback to original
+      }
+    };
+
+    resolveWithFallbacks();
+    return () => { cancelled = true; };
+  }, [src]);
+
+  const effectiveSrc = resolvedSrc || src;
+
+  useEffect(() => {
+    if (!effectiveSrc || !isProtectedBrandingAsset) return;
+    let cancelled = false;
+    const token = getAccessToken();
+    axios.get<Blob>(effectiveSrc, {
+      responseType: "blob",
+      withCredentials: true,
+      timeout: 8000,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }).then((response) => {
+      if (cancelled) return;
+      if (!response.data?.size || !response.data.type.startsWith("image/")) {
+        setFailed(true);
+        return;
+      }
+      const objectUrl = URL.createObjectURL(response.data);
+      revokeCurrentBlob();
+      blobUrlRef.current = objectUrl;
+      setBlobUrl(objectUrl);
+      setFailed(false);
+    }).catch(() => {
+      if (!cancelled) setFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, [effectiveSrc, isProtectedBrandingAsset, revokeCurrentBlob]);
+
   const handleError = useCallback(() => {
-    if (!src || src.startsWith("data:") || src.startsWith("blob:")) {
+    if (!effectiveSrc || effectiveSrc.startsWith("data:") || effectiveSrc.startsWith("blob:")) {
       setFailed(true);
       return;
     }
 
     const isBackendOrSameOrigin = (() => {
-      if (src.startsWith("/")) return true;
+      if (effectiveSrc.startsWith("/")) return true;
       try {
-        const parsed = new URL(src);
+        const parsed = new URL(effectiveSrc);
         const apiBase = getApiBaseUrl().trim();
         const apiOrigin = apiBase && /^https?:\/\//i.test(apiBase) ? new URL(apiBase).origin : "";
         const winOrigin =
           typeof window !== "undefined" && window.location?.origin ? window.location.origin : "";
         return (
           (apiOrigin !== "" && parsed.origin === apiOrigin) ||
-          (winOrigin !== "" && parsed.origin === winOrigin) ||
-          parsed.pathname.includes("/api/") ||
-          parsed.pathname.includes("/uploads/")
+          (winOrigin !== "" && parsed.origin === winOrigin)
         );
       } catch {
         return false;
@@ -224,17 +290,17 @@ export function useResolvedImageSource(src: string | null) {
     })();
 
     const canRetryAuthenticated =
-      isBackendOrSameOrigin && attemptedSrcRef.current !== src;
+      isBackendOrSameOrigin && attemptedSrcRef.current !== effectiveSrc;
 
     if (!canRetryAuthenticated) {
       setFailed(true);
       return;
     }
 
-    attemptedSrcRef.current = src;
+    attemptedSrcRef.current = effectiveSrc;
     const token = getAccessToken();
     axios
-      .get<Blob>(src, {
+      .get<Blob>(effectiveSrc, {
         responseType: "blob",
         withCredentials: true,
         timeout: 8000,
@@ -255,11 +321,11 @@ export function useResolvedImageSource(src: string | null) {
       .catch(() => {
         setFailed(true);
       });
-  }, [src, revokeCurrentBlob]);
+  }, [effectiveSrc, revokeCurrentBlob]);
 
   return {
-    activeSrc: failed ? null : blobUrl || src,
-    failed: !src || failed,
+    activeSrc: failed ? null : blobUrl || (isProtectedBrandingAsset ? null : effectiveSrc),
+    failed: !effectiveSrc || failed,
     handleError,
   };
 }
@@ -448,6 +514,15 @@ export function useCompanyBranding(): CompanyBrandingData {
     const phone = settingsAssets.phone ?? orgAssets.phone ?? storeAssets.phone ?? "";
     const email = settingsAssets.email ?? orgAssets.email ?? storeAssets.email ?? "";
     const website = settingsAssets.website ?? orgAssets.website ?? storeAssets.website ?? "";
+    const registration = (keys: string[]) => {
+      for (const record of [settingsData, orgData]) {
+        for (const key of keys) {
+          const value = cleanBrandingString(record?.[key]);
+          if (value) return value;
+        }
+      }
+      return null;
+    };
 
     const signatoryName =
       settingsAssets.signatoryName ??
@@ -468,6 +543,12 @@ export function useCompanyBranding(): CompanyBrandingData {
       phone,
       email,
       website,
+      cin: registration(["cin", "cin_number"]),
+      pan: registration(["pan", "pan_number"]),
+      tan: registration(["tan", "tan_number"]),
+      gstin: registration(["gstin", "gst_number"]),
+      pfRegistrationNumber: registration(["pf_registration_number", "pf_number"]),
+      esiRegistrationNumber: registration(["esi_registration_number", "esi_number"]),
       logoUrl,
       stampUrl,
       hasCustomStamp: Boolean(stampUrl),

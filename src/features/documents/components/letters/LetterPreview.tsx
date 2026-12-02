@@ -1,15 +1,14 @@
-import React from "react";
-import { Printer, Download, Send, BookmarkCheck, ShieldCheck } from "lucide-react";
+import React, { useRef } from "react";
+import { Printer, Download, Send, BookmarkCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useAurix } from "@/lib/aurix-store";
 import { resolveAssetUrl } from "@/lib/company-branding";
 import { useCompanyBranding } from "../../hooks/useCompanyBranding";
-import { CompanyLogoImage } from "./CompanyLogoImage";
-import { CompanyStampAndSignature } from "./CompanyStampAndSignature";
+import { BrandedDocumentLayout } from "./BrandedDocumentLayout";
 
-interface LetterPreviewProps {
+export interface LetterPreviewProps {
   title: string;
   category: string;
   content: string;
@@ -17,11 +16,23 @@ interface LetterPreviewProps {
   recipientDesignation?: string;
   recipientDepartment?: string;
   effectiveDate?: string;
+  companyName?: string;
+  companyAddress?: string;
+  companyCity?: string;
+  companyState?: string;
+  companyCountry?: string;
+  logoUrl?: string | null;
+  stampUrl?: string | null;
+  signatureUrl?: string | null;
+  signatoryName?: string;
+  signatoryDesignation?: string;
   onDownload: () => void;
   onPrint: () => void;
   onSend?: () => void;
   onSaveToDocs?: () => void;
   isSaving?: boolean;
+  authorized?: boolean;
+  documentRef?: string;
 }
 
 export const LetterPreview: React.FC<LetterPreviewProps> = ({
@@ -29,44 +40,68 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
   category,
   content,
   recipientName,
-  recipientDesignation,
-  recipientDepartment,
+  recipientDesignation: _recipientDesignation,
+  recipientDepartment: _recipientDepartment,
   effectiveDate,
+  companyName: propCompanyName,
+  companyAddress: propCompanyAddress,
+  companyCity,
+  companyState,
+  companyCountry,
+  logoUrl: propLogoUrl,
+  stampUrl: propStampUrl,
+  signatureUrl: propSignatureUrl,
+  signatoryName: propSignatoryName,
+  signatoryDesignation: propSignatoryDesignation,
   onDownload,
   onPrint,
   onSend,
   onSaveToDocs,
   isSaving = false,
+  authorized = false,
+  documentRef,
 }) => {
+  const printSheetRef = useRef<HTMLDivElement>(null);
+  const printLetter = () => {
+    document.querySelectorAll(".document-print-target").forEach((node) => node.classList.remove("document-print-target"));
+    printSheetRef.current?.classList.add("document-print-target");
+    onPrint();
+  };
   const ws = useAurix();
   const company = ws.company;
   const branding = useCompanyBranding();
 
   const companyName =
+    propCompanyName ||
     (company?.name && company.name !== "Workspace" ? company.name : "") ||
     branding.companyName ||
     "Company";
-  const addressLine = [
-    company?.address || branding.address,
-    company?.city || branding.city,
-    company?.state || branding.state,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const addressLine =
+    propCompanyAddress ||
+    [
+      company?.address || branding.address,
+      company?.city || branding.city,
+      company?.state || branding.state,
+    ]
+      .filter(Boolean)
+      .join(", ");
   const contactLine = [
     company?.website || branding.website,
     company?.email || branding.email,
     company?.phone || branding.phone,
   ]
     .filter(Boolean)
-    .join(" • ");
+    .join(" \u2022 ");
   const resolvedLogoSrc =
+    resolveAssetUrl(propLogoUrl) ||
     branding.logoUrl ||
     resolveAssetUrl(
       (company as { company_logo_url?: string } | null)?.company_logo_url ||
         company?.logoUrl ||
         company?.logoDataUrl,
     );
+  const resolvedStampSrc = resolveAssetUrl(propStampUrl) ?? branding.stampUrl;
+  const resolvedSignatureSrc = resolveAssetUrl(propSignatureUrl) ?? branding.signatureUrl;
 
   return (
     <div className="space-y-4">
@@ -110,7 +145,7 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
           <Button
             variant="outline"
             size="sm"
-            onClick={onPrint}
+            onClick={printLetter}
             className="h-8 text-xs gap-1.5 cursor-pointer border-border hover:bg-accent/60"
           >
             <Printer className="h-3.5 w-3.5" />
@@ -128,70 +163,39 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
         </div>
       </div>
 
-      {/* Printable Sheet Card */}
-      <Card className="border-border/80 bg-white dark:bg-card shadow-lg p-8 sm:p-12 max-w-4xl mx-auto font-serif text-slate-800 dark:text-slate-100 relative overflow-hidden print:p-0 print:border-none print:shadow-none">
-        {/* Subtle Watermark */}
-        <div
-          className="absolute inset-0 flex items-center justify-center opacity-[0.03] dark:opacity-[0.04] pointer-events-none select-none"
-          aria-hidden="true"
-        >
-          <p className="text-[120px] font-black tracking-widest uppercase rotate-[-25deg]">
-            OFC360
-          </p>
-        </div>
-
-        {/* Company Header */}
-        <div className="border-b-2 border-slate-900/10 dark:border-slate-100/10 pb-6 mb-8 flex items-start justify-between gap-4 font-sans">
-          <div className="flex items-center gap-3">
-            <CompanyLogoImage
-              src={resolvedLogoSrc}
-              alt={`${companyName} Logo`}
-              className="h-12 max-w-[140px] w-auto object-contain"
-            />
-            <div>
-              <h1 className="font-bold text-lg text-slate-900 dark:text-white leading-tight">
-                {companyName}
-              </h1>
-              {addressLine && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {addressLine}
-                </p>
-              )}
-              {contactLine && (
-                <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                  {contactLine}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="text-right text-xs text-slate-500 dark:text-slate-400 shrink-0">
-            <Badge variant="outline" className="text-[10px] font-sans font-medium mb-1">
-              Official Document
-            </Badge>
-            <p>Date: {effectiveDate || new Date().toISOString().split("T")[0]}</p>
-          </div>
-        </div>
-
-        {/* Document Title Header */}
-        <div className="text-center my-6">
-          <h2 className="text-xl font-bold tracking-wide uppercase underline decoration-2 underline-offset-4 text-slate-900 dark:text-white">
-            {title}
-          </h2>
-        </div>
-
-        {/* Letter Body Text */}
-        <div className="text-sm leading-relaxed whitespace-pre-wrap space-y-4 my-8 text-slate-700 dark:text-slate-200 font-sans">
-          {content}
-        </div>
-
-        {/* Official Signatory Footer with Signature and Company Stamp */}
-        <CompanyStampAndSignature
+      {/* Printable Sheet Card using BrandedDocumentLayout */}
+      <Card
+        ref={printSheetRef}
+        className="letter-print-sheet border-border/80 bg-white dark:bg-card shadow-lg p-8 sm:p-12 max-w-4xl mx-auto font-serif text-slate-800 dark:text-slate-100 relative overflow-hidden print:p-0 print:border-none print:shadow-none"
+      >
+        <BrandedDocumentLayout
           companyName={companyName}
-          date={effectiveDate}
-          className="mt-12"
-        />
+          companyAddress={addressLine.split(",")[0]?.trim() || propCompanyAddress}
+          companyCity={companyCity || (company?.city || branding.city)}
+          companyState={companyState || (company?.state || branding.state)}
+          companyCountry={companyCountry || (company?.country || branding.country)}
+          companyPhone={company?.phone || branding.phone}
+          companyEmail={company?.email || branding.email}
+          companyWebsite={company?.website || branding.website}
+          logoUrl={resolvedLogoSrc}
+          documentTitle={title}
+          documentRef={documentRef}
+          issueDate={effectiveDate}
+          signatoryName={propSignatoryName}
+          signatoryDesignation={propSignatoryDesignation}
+          stampUrl={resolvedStampSrc}
+          signatureUrl={resolvedSignatureSrc}
+          showStamp={true}
+          showSignature={true}
+          showSignatoryBlock={true}
+          authorized={authorized}
+          printRef={printSheetRef}
+        >
+          {content}
+        </BrandedDocumentLayout>
       </Card>
     </div>
   );
 };
+
+export default LetterPreview;

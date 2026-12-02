@@ -105,10 +105,15 @@ apiInstance.interceptors.request.use(
       config.data instanceof FormData &&
       config.headers
     ) {
-      if (typeof (config.headers as { delete?: (name: string) => void }).delete === "function") {
-        (config.headers as { delete: (name: string) => void }).delete("Content-Type");
+      if (
+        typeof (config.headers as { setContentType?: (value: string, rewrite?: boolean) => void })
+          .setContentType === "function"
+      ) {
+        (
+          config.headers as { setContentType: (value: string, rewrite?: boolean) => void }
+        ).setContentType("multipart/form-data", true);
       } else {
-        delete config.headers["Content-Type"];
+        config.headers["Content-Type"] = "multipart/form-data";
       }
     }
     if (!config.timeout || config.timeout === API_TIMEOUTS.standard) {
