@@ -9,6 +9,9 @@ import {
   FileText,
   Download,
   MoreVertical,
+  Clock,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -27,6 +30,7 @@ interface MessageItemProps {
   onOpenThread?: (message: Message) => void;
   onDeleted?: (messageId: string) => void;
   onUpdated?: (message: Message) => void;
+  onRetry?: (message: Message) => void;
 }
 
 const COMMON_EMOJIS = ["👍", "❤️", "🎉", "🔥", "🚀", "👀"];
@@ -93,7 +97,12 @@ export function MessageItem({
   onOpenThread,
   onDeleted,
   onUpdated,
+  onRetry,
 }: MessageItemProps) {
+  const isTemp = message.id.startsWith("temp-");
+  const deliveryStatus = message.status ?? (isTemp ? "sending" : "sent");
+  const isSending = deliveryStatus === "sending";
+  const isFailed = deliveryStatus === "failed";
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const isOwn = currentUserId ? message.senderId === currentUserId : false;
@@ -236,7 +245,9 @@ export function MessageItem({
                   : `bg-muted/70 text-foreground border border-border/60 rounded-bl-sm ${
                       grouped ? "rounded-tl-md" : ""
                     }`
-              } ${message.isPinned ? "ring-1 ring-amber-500/50" : ""}`}
+              } ${message.isPinned ? "ring-1 ring-amber-500/50" : ""} ${
+                isSending ? "opacity-80" : ""
+              } ${isFailed ? "ring-2 ring-destructive bg-destructive/90 text-destructive-foreground" : ""}`}
             >
               {message.isPinned && (isOwn || grouped) ? (
                 <div
@@ -259,15 +270,40 @@ export function MessageItem({
 
               <div
                 className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] leading-none ${
-                  isOwn ? "text-primary-foreground/75" : "text-muted-foreground"
+                  isFailed
+                    ? "text-destructive-foreground/90"
+                    : isOwn
+                    ? "text-primary-foreground/75"
+                    : "text-muted-foreground"
                 }`}
               >
                 {message.isEdited ? <span>(edited)</span> : null}
                 <span>{timeLabel}</span>
+                {isOwn && isSending ? (
+                  <span
+                    data-testid="message-status-sending"
+                    className="inline-flex items-center gap-0.5"
+                    aria-label="Sending"
+                  >
+                    <Clock className="h-2.5 w-2.5 animate-pulse" />
+                    <span>Sending</span>
+                  </span>
+                ) : null}
+                {isOwn && isFailed ? (
+                  <span
+                    data-testid="message-status-failed"
+                    className="inline-flex items-center gap-0.5 font-medium"
+                    aria-label="Failed to send"
+                  >
+                    <AlertCircle className="h-2.5 w-2.5" />
+                    <span>Failed</span>
+                  </span>
+                ) : null}
               </div>
             </div>
 
-            {/* Compact Actions */}
+            {/* Compact Actions (only for confirmed server messages) */}
+            {!isTemp ? (
             <div className="flex items-center gap-0.5 rounded-lg border border-border/70 sm:border-border bg-card/95 shadow-xs p-0.5 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity shrink-0">
               <div ref={pickerRef} className="relative hidden sm:block">
                 <Button
@@ -370,7 +406,26 @@ export function MessageItem({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+            ) : null}
           </div>
+
+          {isOwn && isFailed && onRetry ? (
+            <div className="mt-1 flex items-center gap-2 px-1">
+              <span className="text-[11px] text-destructive">
+                {message.errorMessage || "Not delivered"}
+              </span>
+              <button
+                type="button"
+                data-testid="message-retry-button"
+                aria-label="Retry sending message"
+                onClick={() => onRetry(message)}
+                className="inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/20 cursor-pointer transition-colors"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>Retry</span>
+              </button>
+            </div>
+          ) : null}
 
           {message.reactions && message.reactions.length > 0 ? (
             <div className="mt-1 flex flex-wrap items-center gap-1 px-1">
@@ -457,16 +512,56 @@ export function MessageItem({
             {message.isEdited ? (
               <span className="text-[10px] text-muted-foreground">(edited)</span>
             ) : null}
+            {isOwn && isSending ? (
+              <span
+                data-testid="message-status-sending"
+                className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground"
+                aria-label="Sending"
+              >
+                <Clock className="h-2.5 w-2.5 animate-pulse" />
+                <span>Sending</span>
+              </span>
+            ) : null}
+            {isOwn && isFailed ? (
+              <span
+                data-testid="message-status-failed"
+                className="inline-flex items-center gap-0.5 text-[10px] font-medium text-destructive"
+                aria-label="Failed to send"
+              >
+                <AlertCircle className="h-2.5 w-2.5" />
+                <span>Failed</span>
+              </span>
+            ) : null}
           </div>
         ) : null}
 
         <div
-          className={`${grouped ? "" : "mt-1"} max-w-full sm:max-w-[85%] text-sm text-foreground/90 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed`}
+          className={`${grouped ? "" : "mt-1"} max-w-full sm:max-w-[85%] text-sm ${
+            isFailed ? "text-destructive" : "text-foreground/90"
+          } ${isSending ? "opacity-75" : ""} whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed`}
         >
           {message.content}
         </div>
 
         <AttachmentList attachments={message.attachments} />
+
+        {isOwn && isFailed && onRetry ? (
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className="text-[11px] text-destructive">
+              {message.errorMessage || "Not delivered"}
+            </span>
+            <button
+              type="button"
+              data-testid="message-retry-button"
+              aria-label="Retry sending message"
+              onClick={() => onRetry(message)}
+              className="inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/20 cursor-pointer transition-colors"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>Retry</span>
+            </button>
+          </div>
+        ) : null}
 
         {message.reactions && message.reactions.length > 0 ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -506,6 +601,7 @@ export function MessageItem({
       </div>
 
       {/* Floating Action Menu (always reachable via More on touch devices; full bar on hover/focus) */}
+      {!isTemp ? (
       <div className="absolute right-1.5 sm:right-4 top-1.5 flex items-center gap-0.5 rounded-lg border border-border/70 sm:border-border bg-card/95 shadow-xs p-0.5 opacity-85 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto transition-opacity">
         <div ref={pickerRef} className="relative hidden sm:block">
           <Button
@@ -615,6 +711,7 @@ export function MessageItem({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      ) : null}
     </div>
   );
 }

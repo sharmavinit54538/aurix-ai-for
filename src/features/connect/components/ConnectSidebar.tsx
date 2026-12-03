@@ -189,7 +189,7 @@ export function ConnectSidebar({
 
       {/* Scrollable Navigation List */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-3 space-y-5">
-        {error && !isLoading && channels.length === 0 && conversations.length === 0 ? (
+        {error && !isLoading && (channels.length === 0 || conversations.length === 0) ? (
           <div
             data-testid="connect-sidebar-error"
             className="mx-1 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-center space-y-2"

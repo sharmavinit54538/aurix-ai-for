@@ -100,10 +100,15 @@ export const MessageAttachmentSchema = z.object({
 });
 export type MessageAttachment = z.infer<typeof MessageAttachmentSchema>;
 
+export const MessageDeliveryStatusSchema = z.enum(["sending", "sent", "failed"]);
+export type MessageDeliveryStatus = z.infer<typeof MessageDeliveryStatusSchema>;
+
 export const MessageSchema = z.object({
   id: z.string(),
   channelId: z.string().nullable().optional(),
   conversationId: z.string().nullable().optional(),
+  conversationType: z.enum(["dm", "channel"]).nullable().optional(),
+  clientMessageId: z.string().nullable().optional(),
   parentMessageId: z.string().nullable().optional(),
   senderId: z.string(),
   senderName: z.string(),
@@ -116,13 +121,20 @@ export const MessageSchema = z.object({
   replyCount: z.number().default(0),
   createdAt: z.string(),
   updatedAt: z.string().optional(),
+  status: MessageDeliveryStatusSchema.optional(),
+  errorMessage: z.string().nullable().optional(),
 });
 export type Message = z.infer<typeof MessageSchema>;
 
 export interface MessageSendInput {
   content: string;
   attachments?: string[];
+  attachmentItems?: MessageAttachment[];
   mentions?: string[];
+  clientMessageId?: string;
+  voiceUrl?: string;
+  voiceDuration?: number;
+  replyToMessageId?: string;
 }
 
 // ─────────────────────────────────────────────────────────────

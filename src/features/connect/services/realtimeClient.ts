@@ -24,6 +24,8 @@ class RealtimeClient {
   private processedEventIds = new Set<string>();
   private readonly maxProcessedCacheSize = 500;
   private isConnected = false;
+  private hasEverConnected = false;
+  private activeRooms = new Set<string>();
   private onReconnectCallbacks = new Set<() => void>();
   private statusSubscribers = new Set<(status: "connecting" | "open" | "closed") => void>();
 
@@ -37,6 +39,20 @@ class RealtimeClient {
       });
       window.addEventListener("offline", () => {
         this.cleanupSocket();
+        this.notifyStatusChange();
+      });
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        if (
+          document.visibilityState === "visible" &&
+          !this.isConnected &&
+          !this.isExplicitlyClosed &&
+          getAccessToken()
+        ) {
+          this.reconnectAttempt = 0;
+          this.connect();
+        }
       });
     }
   }
@@ -73,11 +89,17 @@ class RealtimeClient {
         if (this.socket !== socket || this.isExplicitlyClosed) return;
         this.isConnected = true;
         this.notifyStatusChange();
-        const wasReconnecting = this.reconnectAttempt > 0;
+        const isReconnecting = this.hasEverConnected || this.reconnectAttempt > 0;
+        this.hasEverConnected = true;
         this.reconnectAttempt = 0;
         this.startHeartbeat();
 
-        if (wasReconnecting) {
+        // Re-join any subscribed rooms (channels/meetings/conversations)
+        this.activeRooms.forEach((roomId) => {
+          this.emit("join_room", { room_id: roomId });
+        });
+
+        if (isReconnecting) {
           this.onReconnectCallbacks.forEach((cb) => {
             try {
               cb();
@@ -210,8 +232,39 @@ class RealtimeClient {
     }
   }
 
+  public joinRoom(roomId: string): void {
+    const trimmed = roomId.trim();
+    if (!trimmed) return;
+    this.activeRooms.add(trimmed);
+    if (this.isOpen()) {
+      this.emit("join_room", { room_id: trimmed });
+    }
+  }
+
+  public leaveRoom(roomId: string): void {
+    const trimmed = roomId.trim();
+    if (!trimmed) return;
+    this.activeRooms.delete(trimmed);
+    if (this.isOpen()) {
+      this.emit("leave_room", { room_id: trimmed });
+    }
+  }
+
+  public reconnectNow(): void {
+    if (this.isExplicitlyClosed) return;
+    this.reconnectAttempt = 0;
+    this.connect();
+  }
+
   public sendTyping(target: { channelId?: string; conversationId?: string; isTyping: boolean }): void {
-    this.emit("typing", target);
+    this.emit("typing", {
+      ...(target.channelId ? { channel_id: target.channelId, channelId: target.channelId } : {}),
+      ...(target.conversationId
+        ? { conversation_id: target.conversationId, conversationId: target.conversationId }
+        : {}),
+      is_typing: target.isTyping,
+      isTyping: target.isTyping,
+    });
   }
 
   public sendSignal(callId: string, signalData: Record<string, unknown>): void {
@@ -224,11 +277,27 @@ class RealtimeClient {
 
   // ── Internal Helpers ──────────────────────────────────────
 
+  private normalizeIncomingEventName(eventName: string): string {
+    switch (eventName) {
+      case "new_message":
+        return "message.created";
+      case "message_reaction":
+        return "message.reaction";
+      case "message_deleted":
+        return "message.deleted";
+      case "typing":
+        return "typing.indicator";
+      default:
+        return eventName;
+    }
+  }
+
   private handleIncomingMessage(raw: string): void {
     try {
       const msg: RealtimeMessage = JSON.parse(raw);
-      const eventName = msg.event || msg.type || "";
-      if (!eventName) return;
+      const rawEventName = msg.event || msg.type || "";
+      if (!rawEventName) return;
+      const eventName = this.normalizeIncomingEventName(rawEventName);
 
       // DEV-only WS frame inspector (Requirement 9a)
       if (import.meta.env.DEV) {
@@ -240,28 +309,61 @@ class RealtimeClient {
         });
       }
 
-      // Duplicate-event suppression
-      const dataId = msg.data && typeof msg.data === "object" && "id" in msg.data ? String((msg.data as { id: unknown }).id) : "";
-      const eventId = `${eventName}:${msg.correlation_id || dataId || `${msg.timestamp}-${JSON.stringify(msg.data).slice(0, 50)}`}`;
-      if (this.processedEventIds.has(eventId)) {
-        return;
-      }
-      this.processedEventIds.add(eventId);
-      if (this.processedEventIds.size > this.maxProcessedCacheSize) {
-        const oldest = this.processedEventIds.values().next().value;
-        if (oldest) this.processedEventIds.delete(oldest);
+      const rawDataObj =
+        msg.data && typeof msg.data === "object" ? (msg.data as Record<string, unknown>) : null;
+      const nestedMsgObj =
+        rawDataObj?.message && typeof rawDataObj.message === "object"
+          ? (rawDataObj.message as Record<string, unknown>)
+          : msg.message && typeof msg.message === "object"
+          ? (msg.message as Record<string, unknown>)
+          : null;
+
+      // Duplicate-event suppression for immutable creation/lifecycle frames
+      const shouldDedupe =
+        eventName === "message.created" ||
+        eventName === "message.deleted" ||
+        eventName === "thread.reply_created" ||
+        Boolean(msg.correlation_id);
+      if (shouldDedupe) {
+        const dataId = String(
+          rawDataObj?.id ?? nestedMsgObj?.id ?? rawDataObj?.message_id ?? msg.id ?? ""
+        );
+        const replyId = String((rawDataObj?.reply as Record<string, unknown> | undefined)?.id ?? "");
+        const uniqueKey = msg.correlation_id || replyId || dataId;
+        if (uniqueKey) {
+          const eventId = `${eventName}:${uniqueKey}`;
+          if (this.processedEventIds.has(eventId)) {
+            return;
+          }
+          this.processedEventIds.add(eventId);
+          if (this.processedEventIds.size > this.maxProcessedCacheSize) {
+            const oldest = this.processedEventIds.values().next().value;
+            if (oldest) this.processedEventIds.delete(oldest);
+          }
+        }
       }
 
-      // Dispatch to specific event listeners
-      const specificHandlers = this.listeners.get(eventName);
-      if (specificHandlers) {
-        specificHandlers.forEach((h) => {
+      // Build normalized payload preserving top-level + data fields cleanly
+      const dispatchPayload =
+        rawDataObj !== null
+          ? rawDataObj
+          : msg;
+
+      const emitTo = (name: string) => {
+        const handlers = this.listeners.get(name);
+        if (!handlers) return;
+        handlers.forEach((h) => {
           try {
-            h((msg.data !== undefined ? msg.data : msg) as never);
+            h(dispatchPayload as never);
           } catch (err) {
-            console.error(`[Realtime] Handler error for ${eventName}:`, err);
+            console.error(`[Realtime] Handler error for ${name}:`, err);
           }
         });
+      };
+
+      emitTo(eventName);
+      if (rawEventName !== eventName) {
+        emitTo(rawEventName);
       }
 
       // Dispatch to wildcard listeners

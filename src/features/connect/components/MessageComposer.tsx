@@ -135,6 +135,7 @@ export function MessageComposer({
       await onSend({
         content: trimmed,
         attachments: attachmentIds,
+        attachmentItems: savedAttachments,
       });
     } catch {
       toast.error("Failed to deliver message. Please retry.");

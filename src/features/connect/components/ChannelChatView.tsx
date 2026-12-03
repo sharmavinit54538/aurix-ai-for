@@ -1,8 +1,12 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { connectApi, mapMessage, mergeMessages } from "../connectApi";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { connectApi } from "../connectApi";
+import { connectQueryKeys } from "../connectQueryKeys";
+import { useChatMessages, useConnectSidebarData } from "../hooks/useConnectChat";
 import { realtimeClient } from "../services/realtimeClient";
 import { soundService } from "../services/soundService";
 import type { Channel, Message, MessageSendInput } from "../types";
+import type { CachedMessagesData } from "../utils/connectCacheSync";
 import { MessageItem } from "./MessageItem";
 import { MessageComposer } from "./MessageComposer";
 import { ThreadSidebar } from "./ThreadSidebar";
@@ -42,18 +46,45 @@ interface ChannelChatViewProps {
 }
 
 export function ChannelChatView({ channelId }: ChannelChatViewProps) {
-  const [channel, setChannel] = useState<Channel | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { channels } = useConnectSidebarData();
+  const sidebarChannel = channels.find((c) => c.id === channelId) ?? null;
+
+  const channelQuery = useQuery<Channel>({
+    queryKey: connectQueryKeys.channelDetail(channelId),
+    queryFn: () => connectApi.getChannel(channelId),
+    enabled: Boolean(channelId),
+    staleTime: 30_000,
+  });
+  const channel = channelQuery.data ?? sidebarChannel;
+
+  const {
+    messages,
+    hasMore,
+    isLoading,
+    isError,
+    loadingOlder,
+    sendMessage,
+    retryMessage,
+    loadOlder,
+    refetch,
+  } = useChatMessages({ targetType: "channel", targetId: channelId });
+
   const [activeThreadMessage, setActiveThreadMessage] = useState<Message | null>(null);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [hasNewMessagesBadge, setHasNewMessagesBadge] = useState(false);
   const [showChannelInfo, setShowChannelInfo] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const initialScrollDoneRef = useRef(false);
   const isNearBottomRef = useRef(true);
+  const scrollRestoreRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
+  const prevLastMsgIdRef = useRef<string | null>(null);
+  const prevLastClientIdRef = useRef<string | null>(null);
+  const prevMsgCountRef = useRef(0);
+  const lastChimeMsgIdRef = useRef<string | null>(null);
+  const typingTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const { user: currentUser } = useAurix();
   const navigate = useNavigate();
 
@@ -65,91 +96,129 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
     } else {
       el.scrollTop = el.scrollHeight;
     }
+    setHasNewMessagesBadge(false);
+    setShowScrollBottom(false);
   }, []);
 
-  // Load channel & message history
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [channelData, messagesResult] = await Promise.all([
-        connectApi.getChannel(channelId),
-        connectApi.getChannelMessages(channelId, { limit: 50 }),
-      ]);
-      setChannel(channelData);
-      setMessages((prev) => mergeMessages(prev, messagesResult.items));
-    } catch {
-      setLoadError("Unable to load channel messages.");
-      toast.error("Failed to load channel messages");
-    } finally {
-      setLoading(false);
+  const handleLoadOlder = useCallback(async () => {
+    if (!hasMore || loadingOlder) return;
+    const el = scrollRef.current;
+    if (el) {
+      scrollRestoreRef.current = {
+        prevScrollHeight: el.scrollHeight,
+        prevScrollTop: el.scrollTop,
+      };
     }
-  }, [channelId]);
+    await loadOlder();
+  }, [hasMore, loadingOlder, loadOlder]);
 
   useEffect(() => {
     initialScrollDoneRef.current = false;
     isNearBottomRef.current = true;
+    scrollRestoreRef.current = null;
+    prevLastMsgIdRef.current = null;
+    prevLastClientIdRef.current = null;
+    prevMsgCountRef.current = 0;
     setActiveThreadMessage(null);
     setShowChannelInfo(false);
-    loadData();
-  }, [channelId, loadData]);
+    setHasNewMessagesBadge(false);
+    setTypingUsers([]);
+  }, [channelId]);
 
-  // Realtime listeners
+  // Typing indicator listener
   useEffect(() => {
-    const unbindMessage = realtimeClient.on("message.created", (newMsg: any) => {
-      if (newMsg && String(newMsg.channel_id || newMsg.channelId) === channelId) {
-        const mapped = mapMessage(newMsg);
-        if (currentUser && mapped.senderId === currentUser.id) {
-          isNearBottomRef.current = true;
-        }
-        setMessages((prev) => mergeMessages(prev, [mapped]));
-
-        if (currentUser && String(newMsg.sender_id || newMsg.senderId) !== currentUser.id) {
-          soundService.playMessageChime();
-        }
-      }
-    });
-
     const unbindTyping = realtimeClient.on("typing.indicator", (data: any) => {
-      if (data && String(data.channel_id || data.channelId) === channelId) {
-        const name = data.user_name || "Someone";
-        if (data.is_typing) {
-          setTypingUsers((prev) => (prev.includes(name) ? prev : [...prev, name]));
-        } else {
-          setTypingUsers((prev) => prev.filter((n) => n !== name));
-        }
-      }
-    });
+      if (!data) return;
+      const targetChanId = String(data.channel_id || data.channelId || "");
+      const senderId = String(data.user_id || data.userId || "");
+      if (targetChanId !== channelId) return;
+      if (currentUser?.id && senderId === String(currentUser.id)) return;
 
-    const unbindReconnect = realtimeClient.onReconnect(() => {
-      connectApi.getChannelMessages(channelId, { limit: 50 }).then((res) => {
-        setMessages((prev) => mergeMessages(prev, res.items));
-      }).catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn("[ChannelChatView] Reconnect history sync failed:", err);
-        }
-      });
+      const name = String(data.user_name || data.userName || "Someone");
+      const activeTyping = Boolean(data.is_typing ?? data.isTyping);
+      const existingTimer = typingTimeoutsRef.current.get(name);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        typingTimeoutsRef.current.delete(name);
+      }
+
+      if (activeTyping) {
+        setTypingUsers((prev) => (prev.includes(name) ? prev : [...prev, name]));
+        const timer = setTimeout(() => {
+          setTypingUsers((prev) => prev.filter((n) => n !== name));
+          typingTimeoutsRef.current.delete(name);
+        }, 4000);
+        typingTimeoutsRef.current.set(name, timer);
+      } else {
+        setTypingUsers((prev) => prev.filter((n) => n !== name));
+      }
     });
 
     return () => {
-      unbindMessage();
       unbindTyping();
-      unbindReconnect();
+      typingTimeoutsRef.current.forEach((t) => clearTimeout(t));
+      typingTimeoutsRef.current.clear();
     };
-  }, [channelId, currentUser]);
+  }, [channelId, currentUser?.id]);
 
-  // Scroll to bottom on initial load & near-bottom messages
+  // Smart scroll: initial bottom, prepend position preservation, auto-scroll/badge on incoming
   useEffect(() => {
-    if (loading) return;
+    if (isLoading && messages.length === 0) return;
+    const el = scrollRef.current;
+
     if (!initialScrollDoneRef.current) {
       scrollFeedToBottom("auto");
       initialScrollDoneRef.current = true;
+      const tail = messages[messages.length - 1];
+      prevLastMsgIdRef.current = tail?.id ?? null;
+      prevLastClientIdRef.current = tail?.clientMessageId ?? null;
+      prevMsgCountRef.current = messages.length;
       return;
     }
-    if (isNearBottomRef.current) {
+
+    if (scrollRestoreRef.current && messages.length > prevMsgCountRef.current && el) {
+      const delta = el.scrollHeight - scrollRestoreRef.current.prevScrollHeight;
+      el.scrollTop = scrollRestoreRef.current.prevScrollTop + Math.max(0, delta);
+      scrollRestoreRef.current = null;
+      prevMsgCountRef.current = messages.length;
+      return;
+    }
+
+    const tail = messages[messages.length - 1];
+    const tailChanged = Boolean(
+      tail &&
+        tail.id !== prevLastMsgIdRef.current &&
+        !(tail.clientMessageId && tail.clientMessageId === prevLastClientIdRef.current)
+    );
+
+    if (tailChanged && tail) {
+      const isOwn = Boolean(
+        (currentUser?.id && tail.senderId === String(currentUser.id)) ||
+          tail.id.startsWith("temp-")
+      );
+      if (isOwn) {
+        isNearBottomRef.current = true;
+        scrollFeedToBottom("auto");
+      } else {
+        if (lastChimeMsgIdRef.current !== tail.id && !tail.id.startsWith("temp-")) {
+          lastChimeMsgIdRef.current = tail.id;
+          soundService.playMessageChime();
+        }
+        if (isNearBottomRef.current) {
+          scrollFeedToBottom("auto");
+        } else {
+          setHasNewMessagesBadge(true);
+          setShowScrollBottom(true);
+        }
+      }
+    } else if (isNearBottomRef.current) {
       scrollFeedToBottom("auto");
     }
-  }, [messages, loading, typingUsers, scrollFeedToBottom]);
+
+    prevLastMsgIdRef.current = tail?.id ?? null;
+    prevLastClientIdRef.current = tail?.clientMessageId ?? null;
+    prevMsgCountRef.current = messages.length;
+  }, [messages, isLoading, typingUsers, currentUser?.id, scrollFeedToBottom]);
 
   // Keep recent messages visible when container height shrinks (e.g. mobile keyboard open)
   useEffect(() => {
@@ -169,15 +238,24 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     isNearBottomRef.current = distanceFromBottom < 160;
-    setShowScrollBottom(distanceFromBottom > 200);
+    const scrolledAway = distanceFromBottom > 200;
+    setShowScrollBottom(scrolledAway);
+    if (!scrolledAway) {
+      setHasNewMessagesBadge(false);
+    }
+    if (el.scrollTop < 48 && hasMore && !loadingOlder) {
+      void handleLoadOlder();
+    }
   };
 
   const handleSendMessage = async (input: MessageSendInput) => {
-    const sent = await connectApi.sendChannelMessage(channelId, input);
     isNearBottomRef.current = true;
-    setMessages((prev) => mergeMessages(prev, [sent]));
+    await sendMessage(input);
     scrollFeedToBottom("auto");
   };
+
+  const channelMsgKey = connectQueryKeys.channelMessages(channelId);
+  const loadError = isError ? "Unable to load channel messages." : null;
 
   const handleLeaveChannel = async () => {
     try {
@@ -199,7 +277,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
     }
   };
 
-  if (loading && !channel) {
+  if (channelQuery.isLoading && !channel && isLoading && messages.length === 0) {
     return (
       <div className="flex h-full min-h-0 flex-1 items-center justify-center p-8 gap-2 text-muted-foreground">
         <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -362,12 +440,17 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={loadData}
+                onClick={() => void refetch()}
                 className="gap-1.5 h-9 text-xs cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Retry</span>
               </Button>
+            </div>
+          ) : isLoading && messages.length === 0 ? (
+            <div className="flex h-full items-center justify-center p-8 gap-2 text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              <span className="text-xs">Loading messages...</span>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground">
@@ -383,6 +466,27 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
             </div>
           ) : (
             <div className="space-y-0.5 min-w-0">
+              {hasMore ? (
+                <div className="flex justify-center pb-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={loadingOlder}
+                    onClick={() => void handleLoadOlder()}
+                    className="h-7 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    {loadingOlder ? (
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin mr-1.5" />
+                        <span>Loading earlier...</span>
+                      </>
+                    ) : (
+                      <span>Load earlier messages</span>
+                    )}
+                  </Button>
+                </div>
+              ) : null}
               {messages.map((msg, index) => {
                 const prev = index > 0 ? messages[index - 1] : undefined;
                 const showDateSeparator =
@@ -393,7 +497,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
                 const isGrouped = shouldGroupWithPrevious(prev, msg);
 
                 return (
-                  <div key={msg.id} className="min-w-0">
+                  <div key={msg.clientMessageId || msg.id} className="min-w-0">
                     {showDateSeparator && dateLabel ? (
                       <div className="my-3.5 flex items-center gap-3 px-2">
                         <div className="h-px flex-1 bg-border/60" />
@@ -409,15 +513,28 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
                       currentUserId={currentUser?.id}
                       grouped={isGrouped}
                       variant="channel"
+                      onRetry={(failedMsg) => void retryMessage(failedMsg)}
                       onOpenThread={(parent) => setActiveThreadMessage(parent)}
                       onDeleted={(deletedId) =>
-                        setMessages((prevList) =>
-                          prevList.filter((m) => m.id !== deletedId)
+                        queryClient.setQueryData<CachedMessagesData>(channelMsgKey, (prevCache) =>
+                          prevCache
+                            ? {
+                                ...prevCache,
+                                items: prevCache.items.filter((m) => m.id !== deletedId),
+                              }
+                            : prevCache
                         )
                       }
                       onUpdated={(updated) =>
-                        setMessages((prevList) =>
-                          prevList.map((m) => (m.id === updated.id ? updated : m))
+                        queryClient.setQueryData<CachedMessagesData>(channelMsgKey, (prevCache) =>
+                          prevCache
+                            ? {
+                                ...prevCache,
+                                items: prevCache.items.map((m) =>
+                                  m.id === updated.id ? updated : m
+                                ),
+                              }
+                            : prevCache
                         )
                       }
                     />
@@ -438,14 +555,15 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
           ) : null}
 
           {/* Floating Scroll to Bottom Button */}
-          {showScrollBottom ? (
+          {showScrollBottom || hasNewMessagesBadge ? (
             <div className="sticky bottom-2 z-20 flex justify-center pointer-events-none">
               <button
                 type="button"
+                data-testid="channel-scroll-to-recent"
                 onClick={() => scrollFeedToBottom("smooth")}
                 className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
               >
-                <span>Scroll to recent</span>
+                <span>{hasNewMessagesBadge ? "New messages" : "Scroll to recent"}</span>
                 <ChevronDown className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -469,8 +587,15 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
           currentUserId={currentUser?.id}
           onClose={() => setActiveThreadMessage(null)}
           onReplyCountUpdated={(id, count) => {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === id ? { ...m, replyCount: count } : m))
+            queryClient.setQueryData<CachedMessagesData>(channelMsgKey, (prevCache) =>
+              prevCache
+                ? {
+                    ...prevCache,
+                    items: prevCache.items.map((m) =>
+                      m.id === id ? { ...m, replyCount: count } : m
+                    ),
+                  }
+                : prevCache
             );
           }}
         />

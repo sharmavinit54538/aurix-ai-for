@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
-import type { Message } from "../types";
-import { connectApi } from "../connectApi";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Message, MessageSendInput } from "../types";
+import { connectApi, generateClientMessageId, reconcileMessages } from "../connectApi";
+import { connectQueryKeys } from "../connectQueryKeys";
 import { MessageItem } from "./MessageItem";
 import { MessageComposer } from "./MessageComposer";
 import { X, MessageSquare, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
+import { aurix } from "@/lib/aurix-store";
 import { toast } from "sonner";
 
 interface ThreadSidebarProps {
@@ -21,36 +22,88 @@ export function ThreadSidebar({
   onClose,
   onReplyCountUpdated,
 }: ThreadSidebarProps) {
-  const [replies, setReplies] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(false);
+  const queryClient = useQueryClient();
+  const threadKey = connectQueryKeys.threadMessages(parentMessage.id);
 
-  useEffect(() => {
-    setLoading(true);
-    connectApi
-      .getMessageThread(parentMessage.id)
-      .then((items) => {
-        setReplies(items);
-        onReplyCountUpdated?.(parentMessage.id, items.length);
-      })
-      .catch(() => {
-        toast.error("Failed to load thread replies");
-        setReplies([]);
-      })
-      .finally(() => setLoading(false));
-  }, [parentMessage.id]);
+  const threadQuery = useQuery<Message[]>({
+    queryKey: threadKey,
+    queryFn: async () => {
+      const existing = queryClient.getQueryData<Message[]>(threadKey) || [];
+      const items = await connectApi.getMessageThread(parentMessage.id);
+      const merged = reconcileMessages(existing, items);
+      onReplyCountUpdated?.(parentMessage.id, merged.length);
+      return merged;
+    },
+    staleTime: 10_000,
+  });
 
-  const handleSendReply = async ({ content }: { content: string }) => {
-    if (!content.trim()) return;
+  const replies = threadQuery.data ?? [];
+
+  const sendReplyWithClientId = async (content: string, clientMessageId: string) => {
     try {
-      const newReply = await connectApi.postThreadReply(parentMessage.id, content);
-      setReplies((prev) => {
-        const next = [...prev, newReply];
+      const saved = await connectApi.postThreadReply(parentMessage.id, content, {
+        clientMessageId,
+      });
+      queryClient.setQueryData<Message[]>(threadKey, (prev = []) => {
+        const next = reconcileMessages(prev, [{ ...saved, status: "sent" }]);
         onReplyCountUpdated?.(parentMessage.id, next.length);
         return next;
       });
     } catch {
-      toast.error("Failed to post reply. Please retry.");
+      queryClient.setQueryData<Message[]>(threadKey, (prev = []) =>
+        prev.map((m) =>
+          m.clientMessageId === clientMessageId || m.id === `temp-${clientMessageId}`
+            ? { ...m, status: "failed", errorMessage: "Failed to post reply." }
+            : m
+        )
+      );
+      toast.error("Failed to post reply. Tap Retry to send again.");
     }
+  };
+
+  const handleSendReply = async ({ content }: MessageSendInput) => {
+    if (!content.trim()) return;
+    const clientMessageId = generateClientMessageId();
+    const user = aurix.get().user;
+    const optimistic: Message = {
+      id: `temp-${clientMessageId}`,
+      conversationId: parentMessage.conversationId ?? null,
+      channelId: parentMessage.channelId ?? null,
+      parentMessageId: parentMessage.id,
+      clientMessageId,
+      senderId: user?.id ? String(user.id) : currentUserId || "",
+      senderName: user?.fullName || "You",
+      senderAvatar: user?.avatar ?? null,
+      content,
+      isPinned: false,
+      isEdited: false,
+      attachments: [],
+      reactions: [],
+      replyCount: 0,
+      createdAt: new Date().toISOString(),
+      status: "sending",
+    };
+    queryClient.setQueryData<Message[]>(threadKey, (prev = []) => {
+      const next = reconcileMessages(prev, [optimistic]);
+      onReplyCountUpdated?.(parentMessage.id, next.length);
+      return next;
+    });
+    await sendReplyWithClientId(content, clientMessageId);
+  };
+
+  const handleRetryReply = async (failedMsg: Message) => {
+    const clientMessageId =
+      failedMsg.clientMessageId ||
+      (failedMsg.id.startsWith("temp-") ? failedMsg.id.slice(5) : "") ||
+      generateClientMessageId();
+    queryClient.setQueryData<Message[]>(threadKey, (prev = []) =>
+      prev.map((m) =>
+        m.clientMessageId === clientMessageId || m.id === failedMsg.id
+          ? { ...m, status: "sending", errorMessage: null }
+          : m
+      )
+    );
+    await sendReplyWithClientId(failedMsg.content, clientMessageId);
   };
 
   return (
@@ -88,7 +141,7 @@ export function ThreadSidebar({
           <div className="h-px flex-1 bg-border/60" />
         </div>
 
-        {loading ? (
+        {threadQuery.isLoading && replies.length === 0 ? (
           <div className="flex items-center justify-center p-8 gap-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span className="text-xs">Loading replies...</span>
@@ -103,8 +156,18 @@ export function ThreadSidebar({
               key={reply.id}
               message={reply}
               currentUserId={currentUserId}
+              onRetry={handleRetryReply}
               onDeleted={(id) => {
-                setReplies((prev) => prev.filter((r) => r.id !== id));
+                queryClient.setQueryData<Message[]>(threadKey, (prev = []) => {
+                  const next = prev.filter((r) => r.id !== id);
+                  onReplyCountUpdated?.(parentMessage.id, next.length);
+                  return next;
+                });
+              }}
+              onUpdated={(updated) => {
+                queryClient.setQueryData<Message[]>(threadKey, (prev = []) =>
+                  prev.map((r) => (r.id === updated.id ? updated : r))
+                );
               }}
             />
           ))

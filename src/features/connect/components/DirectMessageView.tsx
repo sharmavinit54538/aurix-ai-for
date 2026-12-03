@@ -1,11 +1,14 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { connectApi, mapMessage, mergeMessages } from "../connectApi";
+import { useQueryClient } from "@tanstack/react-query";
+import { connectQueryKeys } from "../connectQueryKeys";
+import { useChatMessages, useConnectSidebarData } from "../hooks/useConnectChat";
 import { realtimeClient, useIsRealtimeOpen } from "../services/realtimeClient";
 import { soundService } from "../services/soundService";
 import { callManager } from "../stores/callStore";
 import { usePresence } from "../stores/presenceStore";
-import type { DirectConversation, Message, MessageSendInput } from "../types";
+import type { Message, MessageSendInput } from "../types";
+import type { CachedMessagesData } from "../utils/connectCacheSync";
 import { MessageItem } from "./MessageItem";
 import { MessageComposer } from "./MessageComposer";
 import { ThreadSidebar } from "./ThreadSidebar";
@@ -39,19 +42,38 @@ interface DirectMessageViewProps {
 }
 
 export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
-  const [conversation, setConversation] = useState<DirectConversation | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { conversations, isLoading: conversationsLoading } = useConnectSidebarData();
+  const conversation = conversations.find((c) => c.id === conversationId) ?? null;
+
+  const {
+    messages,
+    hasMore,
+    isLoading,
+    isError,
+    loadingOlder,
+    sendMessage,
+    retryMessage,
+    loadOlder,
+    refetch,
+  } = useChatMessages({ targetType: "dm", targetId: conversationId });
+
   const [activeThreadMessage, setActiveThreadMessage] = useState<Message | null>(null);
   const isRealtimeOpen = useIsRealtimeOpen();
   const [isPeerTyping, setIsPeerTyping] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [hasNewMessagesBadge, setHasNewMessagesBadge] = useState(false);
   const [showParticipantInfo, setShowParticipantInfo] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const initialScrollDoneRef = useRef(false);
   const isNearBottomRef = useRef(true);
+  const scrollRestoreRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
+  const prevLastMsgIdRef = useRef<string | null>(null);
+  const prevLastClientIdRef = useRef<string | null>(null);
+  const prevMsgCountRef = useRef(0);
+  const lastChimeMsgIdRef = useRef<string | null>(null);
+  const typingClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navigate = useNavigate();
   const { user: currentUser } = useAurix();
   const livePresence = usePresence(conversation?.participant.id);
@@ -65,89 +87,122 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
     } else {
       el.scrollTop = el.scrollHeight;
     }
+    setHasNewMessagesBadge(false);
+    setShowScrollBottom(false);
   }, []);
 
-  // Load conversation and messages
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [allConvs, messagesResult] = await Promise.all([
-        connectApi.listConversations(),
-        connectApi.getConversationMessages(conversationId, { limit: 50 }),
-      ]);
-      const matched = allConvs.find((c) => c.id === conversationId);
-      if (matched) {
-        setConversation(matched);
-      }
-      setMessages((prev) => mergeMessages(prev, messagesResult.items));
-    } catch {
-      setLoadError("Unable to load direct message history.");
-      toast.error("Failed to load direct message history");
-    } finally {
-      setLoading(false);
+  const handleLoadOlder = useCallback(async () => {
+    if (!hasMore || loadingOlder) return;
+    const el = scrollRef.current;
+    if (el) {
+      scrollRestoreRef.current = {
+        prevScrollHeight: el.scrollHeight,
+        prevScrollTop: el.scrollTop,
+      };
     }
-  }, [conversationId]);
+    await loadOlder();
+  }, [hasMore, loadingOlder, loadOlder]);
 
   useEffect(() => {
     initialScrollDoneRef.current = false;
     isNearBottomRef.current = true;
+    scrollRestoreRef.current = null;
+    prevLastMsgIdRef.current = null;
+    prevLastClientIdRef.current = null;
+    prevMsgCountRef.current = 0;
     setActiveThreadMessage(null);
     setShowParticipantInfo(false);
-    loadData();
-  }, [conversationId, loadData]);
+    setHasNewMessagesBadge(false);
+    setIsPeerTyping(false);
+  }, [conversationId]);
 
-  // Realtime listeners
+  // Typing indicator listener
   useEffect(() => {
-    const unbindMessage = realtimeClient.on("message.created", (newMsg: any) => {
-      if (newMsg && String(newMsg.conversation_id || newMsg.conversationId) === conversationId) {
-        const mapped = mapMessage(newMsg);
-        if (currentUser && mapped.senderId === currentUser.id) {
-          isNearBottomRef.current = true;
-        }
-        setMessages((prev) => mergeMessages(prev, [mapped]));
-
-        if (currentUser && String(newMsg.sender_id || newMsg.senderId) !== currentUser.id) {
-          soundService.playMessageChime();
-        }
-      }
-    });
-
     const unbindTyping = realtimeClient.on("typing.indicator", (data: any) => {
-      if (data && String(data.conversation_id || data.conversationId) === conversationId) {
-        setIsPeerTyping(Boolean(data.is_typing));
-      }
-    });
+      if (!data) return;
+      const targetConvId = String(data.conversation_id || data.conversationId || "");
+      const senderId = String(data.user_id || data.userId || "");
+      if (targetConvId !== conversationId) return;
+      if (currentUser?.id && senderId === String(currentUser.id)) return;
 
-    const unbindReconnect = realtimeClient.onReconnect(() => {
-      connectApi.getConversationMessages(conversationId, { limit: 50 }).then((res) => {
-        setMessages((prev) => mergeMessages(prev, res.items));
-      }).catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn("[DirectMessageView] Reconnect history sync failed:", err);
-        }
-      });
+      const activeTyping = Boolean(data.is_typing ?? data.isTyping);
+      setIsPeerTyping(activeTyping);
+      if (typingClearTimerRef.current) {
+        clearTimeout(typingClearTimerRef.current);
+        typingClearTimerRef.current = null;
+      }
+      if (activeTyping) {
+        typingClearTimerRef.current = setTimeout(() => setIsPeerTyping(false), 4000);
+      }
     });
 
     return () => {
-      unbindMessage();
       unbindTyping();
-      unbindReconnect();
+      if (typingClearTimerRef.current) {
+        clearTimeout(typingClearTimerRef.current);
+        typingClearTimerRef.current = null;
+      }
     };
-  }, [conversationId, currentUser]);
+  }, [conversationId, currentUser?.id]);
 
-  // Auto-scroll on initial load and when near bottom on new messages
+  // Smart scroll behavior: initial load, preserve position on prepend, auto-scroll/badge on new bottom message
   useEffect(() => {
-    if (loading) return;
+    if (isLoading && messages.length === 0) return;
+    const el = scrollRef.current;
+
     if (!initialScrollDoneRef.current) {
       scrollFeedToBottom("auto");
       initialScrollDoneRef.current = true;
+      const tail = messages[messages.length - 1];
+      prevLastMsgIdRef.current = tail?.id ?? null;
+      prevLastClientIdRef.current = tail?.clientMessageId ?? null;
+      prevMsgCountRef.current = messages.length;
       return;
     }
-    if (isNearBottomRef.current) {
+
+    if (scrollRestoreRef.current && messages.length > prevMsgCountRef.current && el) {
+      const delta = el.scrollHeight - scrollRestoreRef.current.prevScrollHeight;
+      el.scrollTop = scrollRestoreRef.current.prevScrollTop + Math.max(0, delta);
+      scrollRestoreRef.current = null;
+      prevMsgCountRef.current = messages.length;
+      return;
+    }
+
+    const tail = messages[messages.length - 1];
+    const tailChanged = Boolean(
+      tail &&
+        tail.id !== prevLastMsgIdRef.current &&
+        !(tail.clientMessageId && tail.clientMessageId === prevLastClientIdRef.current)
+    );
+
+    if (tailChanged && tail) {
+      const isOwn = Boolean(
+        (currentUser?.id && tail.senderId === String(currentUser.id)) ||
+          tail.id.startsWith("temp-")
+      );
+      if (isOwn) {
+        isNearBottomRef.current = true;
+        scrollFeedToBottom("auto");
+      } else {
+        if (lastChimeMsgIdRef.current !== tail.id && !tail.id.startsWith("temp-")) {
+          lastChimeMsgIdRef.current = tail.id;
+          soundService.playMessageChime();
+        }
+        if (isNearBottomRef.current) {
+          scrollFeedToBottom("auto");
+        } else {
+          setHasNewMessagesBadge(true);
+          setShowScrollBottom(true);
+        }
+      }
+    } else if (isNearBottomRef.current) {
       scrollFeedToBottom("auto");
     }
-  }, [messages, loading, isPeerTyping, scrollFeedToBottom]);
+
+    prevLastMsgIdRef.current = tail?.id ?? null;
+    prevLastClientIdRef.current = tail?.clientMessageId ?? null;
+    prevMsgCountRef.current = messages.length;
+  }, [messages, isLoading, isPeerTyping, currentUser?.id, scrollFeedToBottom]);
 
   // Keep recent messages visible when container height shrinks (e.g. mobile keyboard open)
   useEffect(() => {
@@ -167,15 +222,24 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     isNearBottomRef.current = distanceFromBottom < 160;
-    setShowScrollBottom(distanceFromBottom > 200);
+    const scrolledAway = distanceFromBottom > 200;
+    setShowScrollBottom(scrolledAway);
+    if (!scrolledAway) {
+      setHasNewMessagesBadge(false);
+    }
+    if (el.scrollTop < 48 && hasMore && !loadingOlder) {
+      void handleLoadOlder();
+    }
   };
 
   const handleSendMessage = async (input: MessageSendInput) => {
-    const sent = await connectApi.sendConversationMessage(conversationId, input);
     isNearBottomRef.current = true;
-    setMessages((prev) => mergeMessages(prev, [sent]));
+    await sendMessage(input);
     scrollFeedToBottom("auto");
   };
+
+  const dmKey = connectQueryKeys.dmMessages(conversationId);
+  const loadError = isError ? "Unable to load direct message history." : null;
 
   const startCall = (type: "audio" | "video") => {
     if (!conversation || !isRealtimeOpen) return;
@@ -191,7 +255,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
   const presenceDotClass = getPresenceDotClass(currentPresence);
   const subtitleText = [roleText, presenceLabel].filter(Boolean).join(" · ");
 
-  if (loading && !conversation) {
+  if (conversationsLoading && !conversation && isLoading && messages.length === 0) {
     return (
       <div className="flex h-full min-h-0 flex-1 items-center justify-center p-8 gap-2 text-muted-foreground">
         <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -348,12 +412,17 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={loadData}
+                onClick={() => void refetch()}
                 className="gap-1.5 h-9 text-xs cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Retry</span>
               </Button>
+            </div>
+          ) : isLoading && messages.length === 0 ? (
+            <div className="flex h-full items-center justify-center p-8 gap-2 text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              <span className="text-xs">Loading messages...</span>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground">
@@ -369,6 +438,27 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
             </div>
           ) : (
             <div className="space-y-0.5 min-w-0">
+              {hasMore ? (
+                <div className="flex justify-center pb-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={loadingOlder}
+                    onClick={() => void handleLoadOlder()}
+                    className="h-7 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    {loadingOlder ? (
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin mr-1.5" />
+                        <span>Loading earlier...</span>
+                      </>
+                    ) : (
+                      <span>Load earlier messages</span>
+                    )}
+                  </Button>
+                </div>
+              ) : null}
               {messages.map((msg, index) => {
                 const prev = index > 0 ? messages[index - 1] : undefined;
                 const showDateSeparator =
@@ -379,7 +469,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
                 const isGrouped = shouldGroupWithPrevious(prev, msg);
 
                 return (
-                  <div key={msg.id} className="min-w-0">
+                  <div key={msg.clientMessageId || msg.id} className="min-w-0">
                     {showDateSeparator && dateLabel ? (
                       <div
                         data-testid="message-date-separator"
@@ -398,15 +488,28 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
                       currentUserId={currentUser?.id}
                       grouped={isGrouped}
                       variant="bubble"
+                      onRetry={(failedMsg) => void retryMessage(failedMsg)}
                       onOpenThread={(parent) => setActiveThreadMessage(parent)}
                       onDeleted={(deletedId) =>
-                        setMessages((prevList) =>
-                          prevList.filter((m) => m.id !== deletedId)
+                        queryClient.setQueryData<CachedMessagesData>(dmKey, (prevCache) =>
+                          prevCache
+                            ? {
+                                ...prevCache,
+                                items: prevCache.items.filter((m) => m.id !== deletedId),
+                              }
+                            : prevCache
                         )
                       }
                       onUpdated={(updated) =>
-                        setMessages((prevList) =>
-                          prevList.map((m) => (m.id === updated.id ? updated : m))
+                        queryClient.setQueryData<CachedMessagesData>(dmKey, (prevCache) =>
+                          prevCache
+                            ? {
+                                ...prevCache,
+                                items: prevCache.items.map((m) =>
+                                  m.id === updated.id ? updated : m
+                                ),
+                              }
+                            : prevCache
                         )
                       }
                     />
@@ -424,14 +527,15 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
             </div>
           ) : null}
 
-          {showScrollBottom ? (
+          {showScrollBottom || hasNewMessagesBadge ? (
             <div className="sticky bottom-2 z-20 flex justify-center pointer-events-none">
               <button
                 type="button"
+                data-testid="dm-scroll-to-recent"
                 onClick={() => scrollFeedToBottom("smooth")}
                 className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
               >
-                <span>Scroll to recent</span>
+                <span>{hasNewMessagesBadge ? "New messages" : "Scroll to recent"}</span>
                 <ChevronDown className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -455,8 +559,15 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
           currentUserId={currentUser?.id}
           onClose={() => setActiveThreadMessage(null)}
           onReplyCountUpdated={(id, count) => {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === id ? { ...m, replyCount: count } : m))
+            queryClient.setQueryData<CachedMessagesData>(dmKey, (prevCache) =>
+              prevCache
+                ? {
+                    ...prevCache,
+                    items: prevCache.items.map((m) =>
+                      m.id === id ? { ...m, replyCount: count } : m
+                    ),
+                  }
+                : prevCache
             );
           }}
         />

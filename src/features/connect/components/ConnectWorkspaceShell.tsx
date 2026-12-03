@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
-import { connectApi } from "../connectApi";
-import { realtimeClient } from "../services/realtimeClient";
-import type { Channel, DirectConversation } from "../types";
+import { useCallback, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { connectQueryKeys } from "../connectQueryKeys";
+import { useConnectGlobalRealtimeSync, useConnectSidebarData } from "../hooks/useConnectChat";
+import type { Channel } from "../types";
 import { ConnectSidebar } from "./ConnectSidebar";
 import { ColleagueSearchModal } from "./ColleagueSearchModal";
 import { ChannelCreateDialog } from "./ChannelCreateDialog";
@@ -26,50 +26,23 @@ export function ConnectWorkspaceShell({
   activeConversationId,
   children,
 }: ConnectWorkspaceShellProps) {
-  const [channels, setChannels] = useState<Channel[]>([]);
-  const [conversations, setConversations] = useState<DirectConversation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [sidebarError, setSidebarError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [createChannelOpen, setCreateChannelOpen] = useState(false);
   const [soundSettingsOpen, setSoundSettingsOpen] = useState(false);
 
-  const loadSidebarData = useCallback(async () => {
-    setSidebarError(null);
-    try {
-      const [chList, dmList] = await Promise.all([
-        connectApi.listChannels(),
-        connectApi.listConversations(),
-      ]);
-      setChannels(chList);
-      setConversations(dmList);
-    } catch {
-      setSidebarError("Unable to load channels and conversations.");
-      toast.error("Failed to load channels and direct messages");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const activeTarget = activeChannelId
+    ? { type: "channel" as const, id: activeChannelId }
+    : activeConversationId
+    ? { type: "dm" as const, id: activeConversationId }
+    : { type: null, id: null };
+
+  useConnectGlobalRealtimeSync(activeTarget);
+  const { channels, conversations, isLoading, isError, refetchAll } = useConnectSidebarData();
 
   const handleRetrySidebar = useCallback(() => {
-    setLoading(true);
-    void loadSidebarData();
-  }, [loadSidebarData]);
-
-  useEffect(() => {
-    realtimeClient.connect();
-    loadSidebarData();
-
-    const unbind = realtimeClient.onReconnect(() => {
-      loadSidebarData();
-    });
-    const unbindMessage = realtimeClient.on("message.created", loadSidebarData);
-
-    return () => {
-      unbind();
-      unbindMessage();
-    };
-  }, [loadSidebarData]);
+    void refetchAll();
+  }, [refetchAll]);
 
   const hasActiveChat = Boolean(activeChannelId || activeConversationId);
   const openNewChannel = useCallback(() => setCreateChannelOpen(true), []);
@@ -86,8 +59,8 @@ export function ConnectWorkspaceShell({
         conversations={conversations}
         activeChannelId={activeChannelId}
         activeConversationId={activeConversationId}
-        isLoading={loading}
-        error={sidebarError}
+        isLoading={isLoading}
+        error={isError ? "Unable to load channels and conversations." : null}
         onRetry={handleRetrySidebar}
         onOpenNewChannel={openNewChannel}
         onOpenNewDm={openNewDm}
@@ -105,7 +78,7 @@ export function ConnectWorkspaceShell({
         }`}
       >
         {typeof children === "function"
-          ? children({ openNewChannel, openNewDm, openSoundSettings, loading })
+          ? children({ openNewChannel, openNewDm, openSoundSettings, loading: isLoading })
           : children}
       </div>
 
@@ -116,7 +89,12 @@ export function ConnectWorkspaceShell({
       <ChannelCreateDialog
         open={createChannelOpen}
         onOpenChange={setCreateChannelOpen}
-        onCreated={(newCh) => setChannels((prev) => [...prev, newCh])}
+        onCreated={(newCh) => {
+          queryClient.setQueryData<Channel[]>(connectQueryKeys.channels(), (prev) => {
+            if (!prev) return [newCh];
+            return prev.some((c) => c.id === newCh.id) ? prev : [...prev, newCh];
+          });
+        }}
       />
       <SoundSettingsDialog
         open={soundSettingsOpen}

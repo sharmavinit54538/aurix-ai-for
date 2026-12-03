@@ -33,6 +33,71 @@ function unwrapData<T>(res: unknown): T {
   return res as T;
 }
 
+function buildConversationLastMessage(
+  c: Record<string, unknown>
+): DirectConversation["lastMessage"] {
+  const lastMsgRaw = (c.last_message || c.lastMessage) as Record<string, unknown> | undefined;
+  if (lastMsgRaw && typeof lastMsgRaw === "object") {
+    return {
+      content: String(lastMsgRaw.content || ""),
+      createdAt: String(lastMsgRaw.created_at || lastMsgRaw.createdAt || ""),
+      senderId: lastMsgRaw.sender_id
+        ? String(lastMsgRaw.sender_id)
+        : lastMsgRaw.senderId
+        ? String(lastMsgRaw.senderId)
+        : undefined,
+    };
+  }
+  const preview = c.last_message_preview ?? c.lastMessagePreview;
+  if (typeof preview === "string" && preview.trim().length > 0) {
+    return {
+      content: preview,
+      createdAt: String(c.last_message_at || c.lastMessageAt || c.updated_at || c.updatedAt || ""),
+    };
+  }
+  return null;
+}
+
+function serializeSendMessagePayload(input: MessageSendInput) {
+  const serializedAttachments =
+    input.attachmentItems && input.attachmentItems.length > 0
+      ? input.attachmentItems.map((att) => ({
+          fileId: att.fileId || undefined,
+          fileName: att.name,
+          fileUrl: att.url,
+          fileType: att.mimeType,
+          fileSize: att.size,
+        }))
+      : input.attachments || [];
+
+  return {
+    text: input.content,
+    content: input.content,
+    attachments: serializedAttachments,
+    mentions: input.mentions || [],
+    ...(input.clientMessageId
+      ? {
+          clientMessageId: input.clientMessageId,
+          client_message_id: input.clientMessageId,
+        }
+      : {}),
+    ...(input.voiceUrl ? { voiceUrl: input.voiceUrl } : {}),
+    ...(typeof input.voiceDuration === "number" ? { voiceDuration: input.voiceDuration } : {}),
+    ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
+  };
+}
+
+export function generateClientMessageId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 /**
  * Canonical list extractor helper for API responses.
  * Inspects: [...], { items }, { data }, { colleagues }, { users }, { results }.
@@ -429,7 +494,7 @@ export const connectApi = {
 
   async getChannelMessages(
     channelId: string,
-    params?: { limit?: number; before?: string; cursor?: string }
+    params?: { limit?: number; before?: string; after?: string; cursor?: string; q?: string; pinnedOnly?: boolean }
   ): Promise<{ items: Message[]; hasMore: boolean }> {
     const res = await apiInstance.get(`/api/v1/connect/channels/${channelId}/messages`, { params });
     const raw = unwrapData<unknown>(res);
@@ -449,12 +514,15 @@ export const connectApi = {
   },
 
   async sendChannelMessage(channelId: string, input: MessageSendInput): Promise<Message> {
-    const res = await apiInstance.post(`/api/v1/connect/channels/${channelId}/messages`, {
-      content: input.content,
-      attachments: input.attachments || [],
-      mentions: input.mentions || [],
-    });
+    const res = await apiInstance.post(
+      `/api/v1/connect/channels/${channelId}/messages`,
+      serializeSendMessagePayload(input)
+    );
     return mapMessage(unwrapData<Record<string, unknown>>(res));
+  },
+
+  async markChannelRead(channelId: string): Promise<void> {
+    await apiInstance.post(`/api/v1/connect/channels/${channelId}/read`);
   },
 
   // ── Direct Conversations ───────────────────────────────────
@@ -483,18 +551,7 @@ export const connectApi = {
         needsCacheLookup = true;
       }
 
-      const lastMsgRaw = (c.last_message || c.lastMessage) as Record<string, unknown> | undefined;
-      const lastMessage = lastMsgRaw
-        ? {
-            content: String(lastMsgRaw.content || ""),
-            createdAt: String(lastMsgRaw.created_at || lastMsgRaw.createdAt || ""),
-            senderId: lastMsgRaw.sender_id
-              ? String(lastMsgRaw.sender_id)
-              : lastMsgRaw.senderId
-              ? String(lastMsgRaw.senderId)
-              : undefined,
-          }
-        : null;
+      const lastMessage = buildConversationLastMessage(c);
 
       parsedConvs.push({
         id: String(c.id || ""),
@@ -576,15 +633,15 @@ export const connectApi = {
     return {
       id: String(c.id || ""),
       participant,
-      lastMessage: null,
-      unreadCount: 0,
+      lastMessage: buildConversationLastMessage(c),
+      unreadCount: Number(c.unread_count ?? c.unreadCount ?? 0),
       updatedAt: (c.updated_at || c.updatedAt) as string | undefined,
     };
   },
 
   async getConversationMessages(
     conversationId: string,
-    params?: { limit?: number; before?: string }
+    params?: { limit?: number; before?: string; after?: string; q?: string }
   ): Promise<{ items: Message[]; hasMore: boolean }> {
     const res = await apiInstance.get(`/api/v1/connect/conversations/${conversationId}/messages`, { params });
     const raw = unwrapData<unknown>(res);
@@ -604,12 +661,15 @@ export const connectApi = {
   },
 
   async sendConversationMessage(conversationId: string, input: MessageSendInput): Promise<Message> {
-    const res = await apiInstance.post(`/api/v1/connect/conversations/${conversationId}/messages`, {
-      content: input.content,
-      attachments: input.attachments || [],
-      mentions: input.mentions || [],
-    });
+    const res = await apiInstance.post(
+      `/api/v1/connect/conversations/${conversationId}/messages`,
+      serializeSendMessagePayload(input)
+    );
     return mapMessage(unwrapData<Record<string, unknown>>(res));
+  },
+
+  async markConversationRead(conversationId: string): Promise<void> {
+    await apiInstance.post(`/api/v1/connect/conversations/${conversationId}/read`);
   },
 
   // ── Message Operations ─────────────────────────────────────
@@ -637,9 +697,20 @@ export const connectApi = {
       .map(mapMessage);
   },
 
-  async postThreadReply(parentMessageId: string, content: string): Promise<Message> {
+  async postThreadReply(
+    parentMessageId: string,
+    content: string,
+    options?: { clientMessageId?: string }
+  ): Promise<Message> {
     const res = await apiInstance.post(`/api/v1/connect/messages/${parentMessageId}/thread`, {
+      text: content,
       content,
+      ...(options?.clientMessageId
+        ? {
+            clientMessageId: options.clientMessageId,
+            client_message_id: options.clientMessageId,
+          }
+        : {}),
     });
     return mapMessage(unwrapData<Record<string, unknown>>(res));
   },
@@ -698,11 +769,11 @@ export const connectApi = {
     return items
       .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
       .map((f) => ({
-        fileId: String(f.id || f.file_id),
-        url: (f.url as string) || "",
-        name: (f.name || f.filename || "file") as string,
-        size: Number(f.size || 0),
-        mimeType: (f.mime_type || f.mimeType || "application/octet-stream") as string,
+        fileId: String(f.id || f.file_id || ""),
+        url: String(f.file_url || f.url || ""),
+        name: String(f.file_name || f.name || f.filename || "file"),
+        size: Number(f.file_size ?? f.size ?? 0),
+        mimeType: String(f.file_type || f.mime_type || f.mimeType || "application/octet-stream"),
       }));
   },
 
@@ -713,12 +784,17 @@ export const connectApi = {
       headers: { "Content-Type": "multipart/form-data" },
     });
     const f = unwrapData<Record<string, unknown>>(res) || {};
+    const fileId = String(f.id || f.file_id || "");
     return {
-      fileId: String(f.id || f.file_id || ""),
-      url: (f.url as string) || "",
-      name: (f.name || f.filename || file.name) as string,
-      size: Number(f.size || file.size),
-      mimeType: (f.mime_type || f.mimeType || file.type) as string,
+      fileId,
+      url: String(
+        f.file_url || f.url || (fileId ? `/api/v1/connect/files/${fileId}/download` : "")
+      ),
+      name: String(f.file_name || f.name || f.filename || file.name),
+      size: Number(f.file_size ?? f.size ?? file.size),
+      mimeType: String(
+        f.file_type || f.mime_type || f.mimeType || file.type || "application/octet-stream"
+      ),
     };
   },
 
@@ -977,23 +1053,141 @@ export const connectApi = {
 // Message Mapper
 // ─────────────────────────────────────────────────────────────
 
-export function mergeMessages(current: Message[], incoming: Message[]): Message[] {
-  const byId = new Map(current.map((message) => [message.id, message]));
-  for (const message of incoming) {
-    if (!message.id) continue;
-    byId.set(message.id, { ...byId.get(message.id), ...message });
-  }
-  return [...byId.values()].sort((a, b) =>
-    Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
-  );
+export function isTempMessageId(id: string | null | undefined): boolean {
+  return typeof id === "string" && id.startsWith("temp-");
 }
 
-export function mapMessage(m: Record<string, unknown>): Message {
-  const sender = (m.sender && typeof m.sender === "object" ? m.sender : {}) as Record<string, unknown>;
+function mergeTwoMessages(existing: Message | undefined, incoming: Message): Message {
+  if (!existing) {
+    return {
+      ...incoming,
+      status: incoming.status ?? (!isTempMessageId(incoming.id) ? "sent" : "sending"),
+    };
+  }
+
+  const existingConfirmed = !isTempMessageId(existing.id);
+  const incomingConfirmed = !isTempMessageId(incoming.id);
+
+  // Never overwrite a confirmed canonical server message with an optimistic temp payload
+  if (existingConfirmed && !incomingConfirmed) {
+    return existing;
+  }
+
+  const mergedStatus = incomingConfirmed
+    ? "sent"
+    : incoming.status ?? existing.status ?? "sending";
+
   return {
-    id: String(m.id || ""),
-    channelId: (m.channel_id ?? m.channelId ?? null) as string | null,
-    conversationId: (m.conversation_id ?? m.conversationId ?? null) as string | null,
+    ...existing,
+    ...incoming,
+    id: incomingConfirmed ? incoming.id : existing.id,
+    clientMessageId: incoming.clientMessageId ?? existing.clientMessageId ?? null,
+    attachments:
+      incoming.attachments && incoming.attachments.length > 0
+        ? incoming.attachments
+        : existing.attachments || [],
+    reactions:
+      incoming.reactions !== undefined ? incoming.reactions : existing.reactions || [],
+    replyCount:
+      typeof incoming.replyCount === "number" && incoming.replyCount >= (existing.replyCount || 0)
+        ? incoming.replyCount
+        : existing.replyCount ?? incoming.replyCount ?? 0,
+    status: mergedStatus,
+    errorMessage: mergedStatus === "sent" ? null : (incoming.errorMessage ?? existing.errorMessage ?? null),
+  };
+}
+
+export function reconcileMessages(current: Message[], incoming: Message[]): Message[] {
+  const result: Message[] = [];
+  const idToIndex = new Map<string, number>();
+  const clientIdToIndex = new Map<string, number>();
+
+  const upsert = (msg: Message) => {
+    if (!msg.id) return;
+    const serverIdx = !isTempMessageId(msg.id) ? idToIndex.get(msg.id) : undefined;
+    const clientIdx =
+      msg.clientMessageId && msg.clientMessageId.trim()
+        ? clientIdToIndex.get(msg.clientMessageId)
+        : undefined;
+    const rawIdIdx = idToIndex.get(msg.id);
+
+    const existingIdx = serverIdx ?? clientIdx ?? rawIdIdx;
+    if (existingIdx !== undefined) {
+      const existing = result[existingIdx];
+      const merged = mergeTwoMessages(existing, msg);
+      // Clean up stale temp ID mapping if promoted to server ID
+      if (existing.id !== merged.id) {
+        idToIndex.delete(existing.id);
+      }
+      result[existingIdx] = merged;
+      idToIndex.set(merged.id, existingIdx);
+      if (merged.clientMessageId) {
+        clientIdToIndex.set(merged.clientMessageId, existingIdx);
+      }
+      return;
+    }
+
+    const idx = result.length;
+    const normalized = mergeTwoMessages(undefined, msg);
+    result.push(normalized);
+    idToIndex.set(normalized.id, idx);
+    if (normalized.clientMessageId) {
+      clientIdToIndex.set(normalized.clientMessageId, idx);
+    }
+  };
+
+  for (const m of current) {
+    upsert(m);
+  }
+  for (const m of incoming) {
+    upsert(m);
+  }
+
+  return result.sort((a, b) => {
+    const timeA = Date.parse(a.createdAt);
+    const timeB = Date.parse(b.createdAt);
+    const validA = Number.isFinite(timeA) ? timeA : 0;
+    const validB = Number.isFinite(timeB) ? timeB : 0;
+    if (validA !== validB) return validA - validB;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export function mergeMessages(current: Message[], incoming: Message[]): Message[] {
+  return reconcileMessages(current, incoming);
+}
+
+export function mapMessage(rawInput: Record<string, unknown>): Message {
+  const nested =
+    rawInput.message && typeof rawInput.message === "object"
+      ? (rawInput.message as Record<string, unknown>)
+      : null;
+  const m = nested ? { ...rawInput, ...nested } : rawInput;
+  const sender = (m.sender && typeof m.sender === "object" ? m.sender : {}) as Record<string, unknown>;
+  const channelId = (m.channel_id ?? m.channelId ?? null) as string | null;
+  const conversationId = (m.conversation_id ?? m.conversationId ?? null) as string | null;
+  const rawConvType = m.conversation_type ?? m.conversationType;
+  const conversationType: "dm" | "channel" | null =
+    rawConvType === "dm" || rawConvType === "channel"
+      ? rawConvType
+      : conversationId
+      ? "dm"
+      : channelId
+      ? "channel"
+      : null;
+  const id = String(m.id || "");
+  const rawClientMsgId = m.client_message_id ?? m.clientMessageId ?? null;
+  const clientMessageId =
+    typeof rawClientMsgId === "string" && rawClientMsgId.trim()
+      ? rawClientMsgId.trim()
+      : null;
+
+  return {
+    id,
+    channelId: channelId ? String(channelId) : null,
+    conversationId: conversationId ? String(conversationId) : null,
+    conversationType,
+    clientMessageId,
     parentMessageId: (m.parent_message_id ?? m.parentMessageId ?? null) as string | null,
     senderId: String(m.sender_id ?? m.senderId ?? sender.id ?? ""),
     senderName: String(m.sender_name || m.senderName || sender.full_name || sender.name || "Colleague"),
@@ -1006,10 +1200,10 @@ export function mapMessage(m: Record<string, unknown>): Message {
           .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === "object"))
           .map((a) => ({
             fileId: String(a.file_id ?? a.fileId ?? a.id ?? ""),
-            url: String(a.url || ""),
-            name: String(a.name || a.filename || "file"),
-            size: Number(a.size || 0),
-            mimeType: String(a.mime_type || a.mimeType || "application/octet-stream"),
+            url: String(a.file_url || a.url || ""),
+            name: String(a.file_name || a.name || a.filename || "file"),
+            size: Number(a.file_size ?? a.size ?? 0),
+            mimeType: String(a.file_type || a.mime_type || a.mimeType || "application/octet-stream"),
           }))
       : [],
     reactions: Array.isArray(m.reactions)
@@ -1018,13 +1212,15 @@ export function mapMessage(m: Record<string, unknown>): Message {
           .map((r) => ({
             emoji: String(r.emoji || ""),
             count: Number(r.count || 1),
-            userIds: Array.isArray(r.user_ids || r.userIds)
-              ? ((r.user_ids || r.userIds) as unknown[]).map(String)
+            userIds: Array.isArray(r.user_ids || r.userIds || r.users)
+              ? ((r.user_ids || r.userIds || r.users) as unknown[]).map(String)
               : [],
           }))
       : [],
-    replyCount: Number(m.reply_count ?? m.replyCount ?? 0),
+    replyCount: Number(m.thread_count ?? m.threadCount ?? m.reply_count ?? m.replyCount ?? 0),
     createdAt: (m.created_at ?? m.createdAt ?? new Date().toISOString()) as string,
     updatedAt: (m.updated_at ?? m.updatedAt) as string | undefined,
+    status: (m.status as Message["status"]) || (!isTempMessageId(id) && id ? "sent" : undefined),
+    errorMessage: (m.error_message ?? m.errorMessage ?? null) as string | null,
   };
 }

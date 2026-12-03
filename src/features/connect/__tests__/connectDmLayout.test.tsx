@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ConnectDmPage } from "../pages/ConnectDmPage";
 import { ConnectRootPage } from "../pages/ConnectRootPage";
 import { ConnectChannelPage } from "../pages/ConnectChannelPage";
@@ -56,11 +57,28 @@ vi.mock("../connectApi", async () => {
       getChannel: vi.fn(),
       getChannelMessages: vi.fn(),
       getMessageThread: vi.fn(),
+      markConversationRead: vi.fn().mockResolvedValue(undefined),
+      markChannelRead: vi.fn().mockResolvedValue(undefined),
     },
   };
 });
 
 const mockedApi = vi.mocked(connectApi);
+
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
+}
+
+function renderWithQuery(ui: React.ReactElement) {
+  const queryClient = createTestQueryClient();
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
 
 describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
   const now = new Date();
@@ -258,7 +276,7 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
   });
 
   it("renders mobile full-width conversation list on ConnectRootPage and hides sidebar on mobile when DM is active", async () => {
-    const { unmount } = render(<ConnectRootPage />);
+    const { unmount } = renderWithQuery(<ConnectRootPage />);
     await waitFor(() => expect(mockedApi.listConversations).toHaveBeenCalled());
 
     const rootSidebar = screen.getByTestId("connect-sidebar");
@@ -268,7 +286,7 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
 
     unmount();
 
-    render(<ConnectDmPage />);
+    renderWithQuery(<ConnectDmPage />);
     await waitFor(() => expect(screen.getByTestId("dm-chat-header")).toBeInTheDocument());
 
     const shell = screen.getByTestId("connect-workspace-shell");
@@ -287,7 +305,7 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
   });
 
   it("renders sticky DM header with mobile back button, truncated name, role subtitle, online dot, and non-wrapping actions", async () => {
-    render(<ConnectDmPage />);
+    renderWithQuery(<ConnectDmPage />);
 
     const header = await screen.findByTestId("dm-chat-header");
     expect(header.className).toContain("shrink-0");
@@ -323,7 +341,7 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
       createdAt: new Date().toISOString(),
     });
 
-    render(<ConnectDmPage />);
+    renderWithQuery(<ConnectDmPage />);
 
     const feed = await screen.findByTestId("dm-message-feed");
     expect(feed.className).toContain("flex-1");
@@ -357,10 +375,14 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
     fireEvent.click(sendBtn);
 
     await waitFor(() => {
-      expect(mockedApi.sendConversationMessage).toHaveBeenCalledWith("conv-1", {
-        content: "Sent from responsive composer",
-        attachments: [],
-      });
+      expect(mockedApi.sendConversationMessage).toHaveBeenCalledWith(
+        "conv-1",
+        expect.objectContaining({
+          content: "Sent from responsive composer",
+          attachments: [],
+          clientMessageId: expect.any(String),
+        })
+      );
       expect(feed).toHaveTextContent("Sent from responsive composer");
     });
 
@@ -403,7 +425,7 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
       hasMore: false,
     });
 
-    render(<ConnectChannelPage />);
+    renderWithQuery(<ConnectChannelPage />);
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "general" })).toBeInTheDocument();
@@ -426,7 +448,7 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
 
   it("exposes accessible sidebar actions, search filtering, and error retry recovery", async () => {
     mockedApi.listChannels.mockRejectedValueOnce(new Error("Network error"));
-    render(<ConnectRootPage />);
+    renderWithQuery(<ConnectRootPage />);
 
     const errorBox = await screen.findByTestId("connect-sidebar-error");
     expect(errorBox).toHaveTextContent("Unable to load channels and conversations.");
@@ -453,7 +475,7 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
 
   it("renders error state with retry and keeps mobile back button on DM API failure", async () => {
     mockedApi.getConversationMessages.mockRejectedValueOnce(new Error("DM fetch failed"));
-    render(<ConnectDmPage />);
+    renderWithQuery(<ConnectDmPage />);
 
     const errBanner = await screen.findByTestId("dm-feed-error");
     expect(errBanner).toHaveTextContent("Unable to load direct message history.");
