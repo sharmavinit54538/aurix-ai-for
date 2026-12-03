@@ -6,6 +6,7 @@ import { getDefaultDashboardPath } from "@/lib/role-paths";
 import { getSafeRedirectUrl } from "@/lib/role-routing";
 import { normalizeRole } from "@/lib/roles";
 import { isUserAuthenticated } from "@/lib/route-guards";
+import { isOnboardingFlowEnabled } from "@/lib/onboarding-feature";
 
 export async function guardGuestAuthRoute(
   route: "login" | "register" | "verify_email",
@@ -54,6 +55,12 @@ export async function guardOnboardingRoute(search?: Record<string, unknown>): Pr
     return;
   }
 
+  if (!isOnboardingFlowEnabled) {
+    await waitForAuth();
+    const user = aurix.get().user;
+    throw redirect({ to: (isUserAuthenticated() && user ? getDefaultDashboardPath(user) : "/login") as any });
+  }
+
   await waitForAuth();
   const ws = aurix.get();
   if (!isUserAuthenticated() || !ws.user) {
@@ -78,6 +85,11 @@ export async function guardOnboardingRoute(search?: Record<string, unknown>): Pr
 
 export async function guardEmployeeOnboardingRoute(search?: Record<string, unknown>): Promise<void> {
   if (typeof window === "undefined") return;
+  if (!isOnboardingFlowEnabled) {
+    await waitForAuth();
+    const user = aurix.get().user;
+    throw redirect({ to: (isUserAuthenticated() && user ? getDefaultDashboardPath(user) : "/login") as any });
+  }
   if (search?.token) {
     return;
   }
@@ -125,10 +137,10 @@ export async function guardDashboardRoute(locationHref?: string): Promise<void> 
   }
 
   const role = normalizeRole(ws.user.role);
-  if (role === "hr_admin" && !isUserOnboardingComplete(ws.user)) {
+  if (isOnboardingFlowEnabled && role === "hr_admin" && !isUserOnboardingComplete(ws.user)) {
     throw redirect({ to: "/onboarding" as any });
   }
-  if (role === "employee" && !isUserOnboardingComplete(ws.user)) {
+  if (isOnboardingFlowEnabled && role === "employee" && !isUserOnboardingComplete(ws.user)) {
     throw redirect({ to: "/employee-onboarding" as any });
   }
 }

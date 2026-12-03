@@ -9,6 +9,7 @@ import { aurix, useAurix } from "@/lib/aurix-store";
 import { authService, hasValidAccessToken } from "@/api";
 import { bootstrapAuth, persistAuthSession, useAuthReady } from "@/lib/auth-bootstrap";
 import { getDefaultDashboardPath, getSafeRedirectUrl } from "@/lib/role-routing";
+import { isOnboardingFlowEnabled } from "@/lib/onboarding-feature";
 import { normalizeRole } from "@/lib/roles";
 import { parseLoginResponse } from "@/features/auth/utils/parseLoginResponse";
 import {
@@ -60,7 +61,7 @@ export function VerifyEmailPage() {
           ws.user?.onboardingComplete,
       );
       const role = normalizeRole(user?.role);
-      if (!isOnboardingComplete) {
+      if (isOnboardingFlowEnabled && !isOnboardingComplete) {
         if (role === "employee" || role === "manager") {
           return "/employee-onboarding";
         }

@@ -1,6 +1,7 @@
 import { getDefaultDashboardPath } from "./role-paths";
 import { normalizeRole } from "./roles";
 import { safeStorage } from "./safe-storage";
+import { isOnboardingFlowEnabled } from "./onboarding-feature";
 
 export const ACTIVATED_TOKENS_STORAGE_KEY = "ofc360:activated_invite_tokens";
 
@@ -164,6 +165,10 @@ export function resolveRootEntryDestination({
       (user as any).email_verified);
   if (user && rawVerified === false) {
     return { to: "/verify-email" };
+  }
+
+  if (!isOnboardingFlowEnabled) {
+    return { to: user ? getDefaultDashboardPath(user as any) : "/login" };
   }
 
   const userOnboarded = isUserOnboardingComplete(user);

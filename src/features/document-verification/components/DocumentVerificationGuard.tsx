@@ -6,6 +6,7 @@ import { useAurix } from "@/lib/aurix-store";
 import { useAuthReady } from "@/lib/auth-bootstrap";
 import { useCurrentRole } from "@/lib/use-current-role";
 import { isDocumentVerificationDevBypassEnabled } from "../devBypass";
+import { isOnboardingFlowEnabled } from "@/lib/onboarding-feature";
 import {
   documentVerificationApi,
   isDigiLockerVerificationEnabled,
@@ -33,7 +34,7 @@ export function DocumentVerificationGuard({ children }: DocumentVerificationGuar
   const navigate = useNavigate();
   const location = useRouterState({ select: (s) => s.location });
 
-  const featureEnabled = isDigiLockerVerificationEnabled();
+  const featureEnabled = isOnboardingFlowEnabled && isDigiLockerVerificationEnabled();
   const developmentBypass = isDocumentVerificationDevBypassEnabled();
   const isEmployeeRole = currentRole === "employee" || ws.user?.role === "employee";
   const isAlreadyVerified =

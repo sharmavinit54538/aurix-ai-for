@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useAuthReady } from "@/lib/auth-bootstrap";
 import { useCurrentRole } from "@/lib/use-current-role";
+import { isPausedOnboardingDestination } from "@/lib/onboarding-feature";
 import type { LucideIcon } from "lucide-react";
 
 export interface ModuleItem {
@@ -41,7 +42,7 @@ export function ModuleHubView({
     return true;
   };
 
-  const visibleModules = modules.filter((m) => hasPermission(m.permission));
+  const visibleModules = modules.filter((m) => hasPermission(m.permission) && !isPausedOnboardingDestination(m.to));
 
   const hasHeader = Boolean(eyebrow || title || description || HeaderIcon);
 

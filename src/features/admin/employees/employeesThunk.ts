@@ -49,7 +49,7 @@ function mapEmployee(emp: Record<string, unknown>): Employee {
 
   return {
     id: String(emp.id ?? ""),
-    employeeId: String(emp.employee_id ?? emp.employee_code ?? emp.id ?? ""),
+    employeeId: String(emp.employee_code ?? emp.employee_id ?? ""),
     fullName,
     email: String(emp.company_email ?? emp.work_email ?? emp.email ?? emp.personal_email ?? ""),
     phone: String(emp.phone ?? emp.phone_number ?? ""),

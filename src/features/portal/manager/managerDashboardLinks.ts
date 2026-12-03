@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ModuleItem } from "@/components/aurix/ModuleHubView";
+import { isPausedOnboardingDestination } from "@/lib/onboarding-feature";
 
 export interface ManagerDashboardLink {
   label: string;
@@ -58,7 +59,7 @@ export interface ManagerCategoryConfig {
   modules: ModuleItem[];
 }
 
-export const MANAGER_CATEGORIES: ManagerCategoryConfig[] = [
+const ALL_MANAGER_CATEGORIES: ManagerCategoryConfig[] = [
   {
     id: "overview",
     label: "Overview",
@@ -358,6 +359,12 @@ export const MANAGER_CATEGORIES: ManagerCategoryConfig[] = [
     ],
   },
 ];
+
+export const MANAGER_CATEGORIES: ManagerCategoryConfig[] = ALL_MANAGER_CATEGORIES.map((category) => ({
+  ...category,
+  modules: category.modules.filter((module) => !isPausedOnboardingDestination(module.to)),
+  matchPrefixes: category.matchPrefixes?.filter((path) => !isPausedOnboardingDestination(path)),
+}));
 
 export const managerDashboardLinkGroups: ManagerDashboardLinkGroup[] = MANAGER_CATEGORIES
   .filter((cat) => cat.id !== "overview")

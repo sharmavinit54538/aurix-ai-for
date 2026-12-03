@@ -21,6 +21,7 @@ import {
 } from "@/services/documentVerificationApi";
 import { syncVerifiedStatusToStore } from "@/hooks/useDocumentVerification";
 import { isDocumentVerificationDevBypassEnabled } from "@/features/document-verification/devBypass";
+import { isOnboardingFlowEnabled } from "@/lib/onboarding-feature";
 import { toast } from "sonner";
 
 const schema = z.object({
@@ -102,6 +103,7 @@ export function LoginPage() {
         const destination = getSafeRedirectUrl(redirectParam, user);
 
         if (
+          isOnboardingFlowEnabled &&
           !isDocumentVerificationDevBypassEnabled() &&
           isDigiLockerVerificationEnabled() &&
           normalizeRole(user.role) === "employee"

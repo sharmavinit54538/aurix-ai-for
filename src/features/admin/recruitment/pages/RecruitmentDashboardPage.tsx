@@ -10,6 +10,7 @@ import {
 import { RecruitmentDashboardKpis } from "../components/RecruitmentDashboardKpis";
 import { RecruitmentRecentActivity } from "../components/RecruitmentRecentActivity";
 import { RECRUITMENT_MODULES_LIST } from "../constants/modules";
+import { isPausedOnboardingDestination } from "@/lib/onboarding-feature";
 import { useRecruitmentDashboard } from "../hooks/useRecruitmentDashboard";
 
 type ViewMode = "modules" | "analytics";
@@ -55,7 +56,7 @@ export function RecruitmentDashboardPage() {
       {viewMode === "modules" ? (
         <div className="space-y-6 animate-in fade-in duration-300">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {RECRUITMENT_MODULES_LIST.map((module) => {
+            {RECRUITMENT_MODULES_LIST.filter((module) => !isPausedOnboardingDestination(module.to)).map((module) => {
               const Icon = module.icon;
               return (
                 <Link

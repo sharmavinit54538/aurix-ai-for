@@ -1,6 +1,7 @@
 import type { AuthUserPayload } from "@/api/types";
 import { normalizeRole, type AppRole } from "./roles";
 import type { AurixUser } from "./aurix-store";
+import { isOnboardingFlowEnabled } from "./onboarding-feature";
 
 export type RoleOrUser =
   | AuthUserPayload
@@ -50,11 +51,11 @@ export function getDefaultDashboardPath(target?: RoleOrUser): string {
       (target as any).onboardingComplete;
     const onboardingCompleted = rawOnboarding !== undefined ? Boolean(rawOnboarding) : role !== "hr_admin";
 
-    if (role === "hr_admin" && !onboardingCompleted) {
+    if (isOnboardingFlowEnabled && role === "hr_admin" && !onboardingCompleted) {
       return "/onboarding";
     }
 
-    if (role === "employee" && !onboardingCompleted) {
+    if (isOnboardingFlowEnabled && role === "employee" && !onboardingCompleted) {
       return "/employee-onboarding";
     }
 

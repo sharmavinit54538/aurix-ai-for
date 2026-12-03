@@ -2,6 +2,7 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from "react";
 import { listenForCrossTabLogout, forceLocalLogout } from "@/lib/auth-bootstrap";
 import { PageSkeleton } from "@/components/common/PageSkeleton";
+import { isOnboardingFlowEnabled, isPausedOnboardingDestination } from "@/lib/onboarding-feature";
 import { BackButton } from "@/components/common/BackButton";
 // Executive Dashboards Navigation Enabled
 import {
@@ -645,7 +646,7 @@ export function DashboardShell() {
       }
     }
 
-    if ((currentRole === "hr_admin" || ws.user.role === "hr_admin") && ws.user.onboardingComplete === false) {
+    if (isOnboardingFlowEnabled && (currentRole === "hr_admin" || ws.user.role === "hr_admin") && ws.user.onboardingComplete === false) {
       if (pathname.startsWith("/dashboard")) {
         navigate({ to: "/onboarding", replace: true });
         return;
@@ -701,7 +702,20 @@ export function DashboardShell() {
     return computed && computed.length > 0 ? computed : NAV_SECTIONS;
   }, [currentRole, pathname, userPermissions]);
 
-  const navSections = visibleNav.length > 0 ? visibleNav : NAV_SECTIONS;
+  const navSections = useMemo(() => {
+    const sections = visibleNav.length > 0 ? visibleNav : NAV_SECTIONS;
+    if (isOnboardingFlowEnabled) return sections;
+    return sections.map((section) => ({
+      ...section,
+      items: section.items.flatMap((item) => {
+        if (isParent(item)) {
+          const children = item.children.filter((child) => !isPausedOnboardingDestination(child.to ?? child.href ?? ""));
+          return children.length ? [{ ...item, children }] : [];
+        }
+        return isPausedOnboardingDestination(item.to ?? item.href ?? "") ? [] : [item];
+      }),
+    })).filter((section) => section.items.length > 0);
+  }, [visibleNav]);
 
   const activeSectionLabel = useMemo(() => {
     for (const section of navSections) {

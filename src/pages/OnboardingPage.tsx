@@ -35,6 +35,7 @@ import { TimezoneSelect } from "@/components/common/TimezoneSelect";
 import { CountrySelect } from "@/components/common/CountrySelect";
 import { getDefaultTimezoneForCountry } from "@/lib/country-timezone-data";
 import { getDefaultDashboardPath } from "@/lib/role-paths";
+import { isOnboardingFlowEnabled } from "@/lib/onboarding-feature";
 import {
   isInviteTokenActivated,
   isUserOnboardingComplete,
@@ -623,9 +624,11 @@ export function OnboardingPage() {
                 refreshToken: res.data.refresh_token,
               });
             }
-            // Redirect based on role — default to /verify-documents for employees
+            // Existing invitations still activate accounts while onboarding is paused.
             const role = res.data?.user?.role;
-            if (role === "admin" || role === "hr" || role === "hr_admin") {
+            if (!isOnboardingFlowEnabled) {
+              navigate({ to: getDefaultDashboardPath(res.data?.user) as any, replace: true });
+            } else if (role === "admin" || role === "hr" || role === "hr_admin") {
               navigate({ to: "/dashboard", replace: true });
             } else if (role === "manager") {
               navigate({ to: "/dashboard/manager", replace: true });
@@ -673,7 +676,7 @@ export function OnboardingPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label className="text-xs">Employee ID</Label>
-                    <Input value={empData.employee_id} readOnly disabled className="bg-muted/50 cursor-not-allowed opacity-80" />
+                    <Input value={empData.employee_code || "Not assigned"} readOnly disabled className="bg-muted/50 cursor-not-allowed opacity-80" />
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs">Full Name</Label>
