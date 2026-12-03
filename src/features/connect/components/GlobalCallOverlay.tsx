@@ -254,7 +254,7 @@ export function GlobalCallOverlay() {
     const isReconnecting = session.status === "reconnecting";
 
     return (
-      <div className="fixed bottom-6 right-6 z-50 w-80 md:w-96 rounded-2xl border border-border bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-5 duration-300">
+      <div className="fixed left-3 right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:left-auto sm:right-6 sm:bottom-6 z-50 sm:w-96 rounded-2xl border border-border bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-5 duration-300">
         {/* Reconnecting Grace State Banner */}
         {isReconnecting && (
           <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-500 px-3 py-1.5 text-xs flex items-center justify-center gap-1.5 font-medium animate-pulse">
@@ -362,7 +362,7 @@ export function GlobalCallOverlay() {
   // ── 5. Ended / Rejected / Busy Flash State ───────────────
   if (session.status === "rejected" || session.status === "busy" || session.status === "ended") {
     return (
-      <div className="fixed bottom-6 right-6 z-50 rounded-xl border border-border bg-card px-4 py-2.5 shadow-lg flex items-center gap-2 text-xs text-muted-foreground animate-in fade-in duration-150">
+      <div className="fixed left-3 right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:left-auto sm:right-6 sm:bottom-6 z-50 rounded-xl border border-border bg-card px-4 py-2.5 shadow-lg flex items-center gap-2 text-xs text-muted-foreground animate-in fade-in duration-150">
         <PhoneOff className="h-4 w-4 text-destructive" />
         <span>Call {session.status}.</span>
       </div>

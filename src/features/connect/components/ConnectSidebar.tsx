@@ -12,6 +12,10 @@ import {
   Phone,
   Video,
   ChevronDown,
+  Users,
+  X,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +34,8 @@ interface ConnectSidebarProps {
   activeChannelId?: string;
   activeConversationId?: string;
   isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   className?: string;
 }
 
@@ -42,6 +48,8 @@ export function ConnectSidebar({
   activeChannelId,
   activeConversationId,
   isLoading = false,
+  error = null,
+  onRetry,
   className,
 }: ConnectSidebarProps) {
   const [filterQuery, setFilterQuery] = useState("");
@@ -73,13 +81,13 @@ export function ConnectSidebar({
       aria-label="Connect conversations"
       data-testid="connect-sidebar"
       className={cn(
-        "flex h-full min-h-0 w-full md:w-72 lg:w-80 flex-col border-r border-border bg-card/60 shrink-0 select-none",
+        "flex h-full min-h-0 w-full md:w-72 lg:w-80 flex-col md:border-r border-border bg-card/60 shrink-0 select-none overflow-hidden",
         className
       )}
     >
       {/* Top Header & Search Bar */}
       <div className="shrink-0 p-3 border-b border-border space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground text-xs font-bold shadow-xs">
               C
@@ -89,12 +97,12 @@ export function ConnectSidebar({
             </span>
           </div>
 
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-8 w-8 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+              className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 cursor-pointer text-muted-foreground hover:text-foreground"
               title="Sound Preferences"
               aria-label="Sound Preferences"
               onClick={onOpenSoundSettings}
@@ -102,31 +110,27 @@ export function ConnectSidebar({
               <Volume2 className="h-4 w-4" />
             </Button>
 
-            <Link to="/dashboard/calls" aria-label="Calls History">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-8 w-8 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
-                title="Calls History"
-                tabIndex={-1}
-              >
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+            >
+              <Link to="/dashboard/calls" aria-label="Calls History" title="Calls History">
                 <Phone className="h-4 w-4" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
 
-            <Link to="/dashboard/meetings" aria-label="Meetings">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-8 w-8 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
-                title="Meetings"
-                tabIndex={-1}
-              >
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+            >
+              <Link to="/dashboard/meetings" aria-label="Meetings" title="Meetings">
                 <Video className="h-4 w-4" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
 
@@ -139,8 +143,18 @@ export function ConnectSidebar({
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
             aria-label="Search channels or direct messages"
-            className="w-full rounded-lg border border-border bg-background px-8 py-2 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
+            className="w-full min-h-[38px] rounded-lg border border-border bg-background pl-8 pr-8 py-1.5 text-base md:text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
           />
+          {filterQuery ? (
+            <button
+              type="button"
+              onClick={() => setFilterQuery("")}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
         </div>
 
         {/* Mobile Quick Actions when browsing list */}
@@ -149,35 +163,64 @@ export function ConnectSidebar({
             type="button"
             variant="outline"
             size="sm"
-            onClick={onOpenNewDm}
-            className="h-9 text-xs gap-1.5 cursor-pointer"
+            onClick={onOpenNewChannel}
+            aria-label="Create Channel"
+            title="Create Channel"
+            className="h-9 min-h-[36px] min-w-0 px-2.5 text-xs gap-1.5 cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>New Message</span>
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Create Channel</span>
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={onOpenNewChannel}
-            className="h-9 text-xs gap-1.5 cursor-pointer"
+            onClick={onOpenNewDm}
+            aria-label="Colleague Directory"
+            title="Colleague Directory"
+            className="h-9 min-h-[36px] min-w-0 px-2.5 text-xs gap-1.5 cursor-pointer"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>New Channel</span>
+            <Users className="h-3.5 w-3.5 shrink-0" />
+            <span className="min-[390px]:hidden truncate">Directory</span>
+            <span className="hidden min-[390px]:inline truncate">Colleague Directory</span>
           </Button>
         </div>
       </div>
 
       {/* Scrollable Navigation List */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-3 space-y-5">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-3 space-y-5">
+        {error && !isLoading && channels.length === 0 && conversations.length === 0 ? (
+          <div
+            data-testid="connect-sidebar-error"
+            className="mx-1 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-center space-y-2"
+          >
+            <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <AlertCircle className="h-4 w-4" />
+            </div>
+            <p className="text-xs font-medium text-foreground">{error}</p>
+            {onRetry ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onRetry}
+                className="h-8 gap-1.5 text-xs cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Retry</span>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
         {/* CHANNELS SECTION */}
         <div className="space-y-0.5">
           <div className="flex items-center justify-between px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-            <span>Channels</span>
+            <span className="truncate">Channels</span>
             <button
               type="button"
               onClick={onOpenNewChannel}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+              className="inline-flex h-9 w-9 min-h-[36px] min-w-[36px] md:h-7 md:w-7 md:min-h-0 md:min-w-0 items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors shrink-0"
               title="Create Channel"
               aria-label="Create Channel"
             >
@@ -188,7 +231,7 @@ export function ConnectSidebar({
           {isLoading && channels.length === 0 ? (
             <div className="space-y-1.5 px-2 py-1">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-8 rounded-lg bg-muted/50 animate-pulse" />
+                <div key={i} className="h-9 rounded-lg bg-muted/50 animate-pulse" />
               ))}
             </div>
           ) : filteredChannels.length === 0 ? (
@@ -204,13 +247,13 @@ export function ConnectSidebar({
                   to="/dashboard/connect/channels/$channelId"
                   params={{ channelId: c.id }}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex min-h-[40px] items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors cursor-pointer ${
+                  className={`flex min-h-[44px] md:min-h-[40px] items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors cursor-pointer ${
                     isActive
                       ? "bg-primary/10 text-primary font-semibold"
                       : "font-medium text-muted-foreground hover:bg-accent/70 hover:text-foreground"
                   }`}
                 >
-                  <div className="flex items-center gap-2 truncate min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     {c.isPrivate ? (
                       <Lock className="h-3.5 w-3.5 shrink-0 opacity-80" />
                     ) : (
@@ -233,11 +276,11 @@ export function ConnectSidebar({
         {/* DIRECT MESSAGES SECTION */}
         <div className="space-y-0.5">
           <div className="flex items-center justify-between px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-            <span>Direct Messages</span>
+            <span className="truncate">Direct Messages</span>
             <button
               type="button"
               onClick={onOpenNewDm}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+              className="inline-flex h-9 w-9 min-h-[36px] min-w-[36px] md:h-7 md:w-7 md:min-h-0 md:min-w-0 items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors shrink-0"
               title="Start Direct Message"
               aria-label="Start Direct Message"
             >
@@ -270,7 +313,7 @@ export function ConnectSidebar({
                       : "font-medium text-muted-foreground hover:bg-accent/70 hover:text-foreground"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 truncate min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div className="relative h-7 w-7 shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[11px] font-semibold overflow-hidden">
                       {conv.participant.avatar ? (
                         <img
@@ -312,13 +355,13 @@ export function ConnectSidebar({
       </div>
 
       {/* User Presence Footer Bar */}
-      <div className="shrink-0 p-2.5 border-t border-border bg-card/50 flex items-center justify-between">
+      <div className="shrink-0 p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] md:pb-2.5 border-t border-border bg-card/50 flex items-center justify-between">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               aria-label="Set presence status"
-              className="flex min-h-[36px] items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent transition-colors text-xs text-left cursor-pointer w-full"
+              className="flex min-h-[40px] items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent transition-colors text-xs text-left cursor-pointer w-full"
             >
               <span
                 className={`h-2.5 w-2.5 rounded-full ring-1 ring-background shrink-0 ${getStatusColor(
@@ -331,7 +374,7 @@ export function ConnectSidebar({
               <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-36">
+          <DropdownMenuContent side="top" align="start" className="w-40 max-w-[calc(100vw-2rem)]">
             <DropdownMenuItem
               onClick={() => setMyStatus("online")}
               className="text-xs gap-2 cursor-pointer"

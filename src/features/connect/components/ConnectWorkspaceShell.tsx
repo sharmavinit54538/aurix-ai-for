@@ -29,11 +29,13 @@ export function ConnectWorkspaceShell({
   const [channels, setChannels] = useState<Channel[]>([]);
   const [conversations, setConversations] = useState<DirectConversation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sidebarError, setSidebarError] = useState<string | null>(null);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [createChannelOpen, setCreateChannelOpen] = useState(false);
   const [soundSettingsOpen, setSoundSettingsOpen] = useState(false);
 
   const loadSidebarData = useCallback(async () => {
+    setSidebarError(null);
     try {
       const [chList, dmList] = await Promise.all([
         connectApi.listChannels(),
@@ -42,11 +44,17 @@ export function ConnectWorkspaceShell({
       setChannels(chList);
       setConversations(dmList);
     } catch {
+      setSidebarError("Unable to load channels and conversations.");
       toast.error("Failed to load channels and direct messages");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleRetrySidebar = useCallback(() => {
+    setLoading(true);
+    void loadSidebarData();
+  }, [loadSidebarData]);
 
   useEffect(() => {
     realtimeClient.connect();
@@ -71,7 +79,7 @@ export function ConnectWorkspaceShell({
   return (
     <div
       data-testid="connect-workspace-shell"
-      className="flex h-[calc(100dvh-4rem)] md:h-[calc(100dvh-6rem)] w-full min-h-0 min-w-0 overflow-hidden bg-card md:rounded-xl md:border md:border-border md:shadow-xs"
+      className="flex flex-1 min-h-0 max-h-full h-[calc(var(--connect-viewport-height,100dvh)-var(--dashboard-navbar-height,4rem))] md:h-[calc(var(--connect-viewport-height,100dvh)-var(--dashboard-navbar-height,4rem)-2rem)] w-full min-w-0 overflow-hidden bg-card md:rounded-xl md:border md:border-border md:shadow-xs"
     >
       <ConnectSidebar
         channels={channels}
@@ -79,6 +87,8 @@ export function ConnectWorkspaceShell({
         activeChannelId={activeChannelId}
         activeConversationId={activeConversationId}
         isLoading={loading}
+        error={sidebarError}
+        onRetry={handleRetrySidebar}
         onOpenNewChannel={openNewChannel}
         onOpenNewDm={openNewDm}
         onOpenSoundSettings={openSoundSettings}
@@ -90,7 +100,7 @@ export function ConnectWorkspaceShell({
       />
 
       <div
-        className={`flex-1 min-w-0 min-h-0 flex-col ${
+        className={`flex-1 min-w-0 min-h-0 overflow-hidden flex-col ${
           hasActiveChat ? "flex w-full" : "hidden md:flex"
         }`}
       >

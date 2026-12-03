@@ -20,8 +20,19 @@ import {
   LogOut,
   Loader2,
   ChevronDown,
+  MoreVertical,
+  Info,
+  X,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
 import { useAurix } from "@/lib/aurix-store";
@@ -34,9 +45,11 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
   const [channel, setChannel] = useState<Channel | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeThreadMessage, setActiveThreadMessage] = useState<Message | null>(null);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [showChannelInfo, setShowChannelInfo] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const initialScrollDoneRef = useRef(false);
@@ -57,6 +70,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
   // Load channel & message history
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [channelData, messagesResult] = await Promise.all([
         connectApi.getChannel(channelId),
@@ -65,6 +79,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
       setChannel(channelData);
       setMessages((prev) => mergeMessages(prev, messagesResult.items));
     } catch {
+      setLoadError("Unable to load channel messages.");
       toast.error("Failed to load channel messages");
     } finally {
       setLoading(false);
@@ -75,6 +90,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
     initialScrollDoneRef.current = false;
     isNearBottomRef.current = true;
     setActiveThreadMessage(null);
+    setShowChannelInfo(false);
     loadData();
   }, [channelId, loadData]);
 
@@ -135,6 +151,19 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
     }
   }, [messages, loading, typingUsers, scrollFeedToBottom]);
 
+  // Keep recent messages visible when container height shrinks (e.g. mobile keyboard open)
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (isNearBottomRef.current) {
+        scrollFeedToBottom("auto");
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [scrollFeedToBottom]);
+
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -184,7 +213,10 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
       {/* Main Channel Area */}
       <div className="flex h-full min-h-0 flex-1 flex-col min-w-0">
         {/* Channel Top Header */}
-        <header className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/90 px-3 sm:px-4 backdrop-blur-sm">
+        <header
+          data-testid="channel-chat-header"
+          className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/90 px-2.5 sm:px-4 backdrop-blur-sm"
+        >
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <Button
               type="button"
@@ -192,7 +224,8 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
               variant="ghost"
               onClick={() => navigate({ to: "/dashboard/connect" })}
               aria-label="Back to conversations"
-              className="md:hidden h-10 w-10 min-h-[40px] min-w-[40px] p-0 -ml-1.5 shrink-0 rounded-xl text-muted-foreground hover:text-foreground cursor-pointer"
+              data-testid="mobile-channel-back-btn"
+              className="md:hidden h-10 w-10 min-h-[40px] min-w-[40px] p-0 -ml-1 shrink-0 rounded-xl text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>
@@ -224,36 +257,119 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
               type="button"
               size="sm"
               variant="ghost"
-              className="h-9 w-9 p-0 sm:w-auto sm:px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              className="hidden sm:inline-flex h-9 w-auto px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               title="Leave Channel"
               aria-label="Leave Channel"
               onClick={handleLeaveChannel}
             >
-              <LogOut className="h-4 w-4 sm:mr-1" />
-              <span className="hidden sm:inline">Leave</span>
+              <LogOut className="h-4 w-4 mr-1" />
+              <span>Leave</span>
             </Button>
 
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-9 w-9 p-0 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              className="hidden sm:inline-flex h-9 w-9 p-0 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               title="Archive Channel"
               aria-label="Archive Channel"
               onClick={handleArchiveChannel}
             >
               <Archive className="h-4 w-4" />
             </Button>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="sm:hidden h-9 w-9 min-h-[36px] min-w-[36px] p-0 text-muted-foreground hover:text-foreground cursor-pointer"
+                  aria-label="Channel options"
+                  title="Channel options"
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44 max-w-[calc(100vw-2rem)]">
+                <DropdownMenuItem
+                  onClick={() => setShowChannelInfo((v) => !v)}
+                  className="text-xs cursor-pointer"
+                >
+                  <Info className="h-3.5 w-3.5 mr-2" />
+                  {showChannelInfo ? "Hide channel info" : "Channel details"}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={handleLeaveChannel}
+                  className="text-xs cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5 mr-2" />
+                  Leave channel
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={handleArchiveChannel}
+                  className="text-xs text-destructive focus:text-destructive cursor-pointer"
+                >
+                  <Archive className="h-3.5 w-3.5 mr-2" />
+                  Archive channel
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
+
+        {showChannelInfo && channel ? (
+          <div className="shrink-0 flex items-center justify-between gap-3 border-b border-border bg-muted/35 px-4 py-2.5 text-xs">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-medium text-foreground truncate">#{channel.name}</p>
+              <p className="text-muted-foreground break-words">
+                {channel.topic || channel.description || `${channel.memberCount || 1} member(s)`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowChannelInfo(false)}
+              aria-label="Close channel info"
+              className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer shrink-0"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
 
         {/* Message Feed Container */}
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="relative flex-1 min-h-0 overflow-y-auto px-2 py-3 sm:px-4 sm:py-4"
+          data-testid="channel-message-feed"
+          className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-3 sm:px-4 sm:py-4"
         >
-          {messages.length === 0 ? (
+          {loadError && messages.length === 0 ? (
+            <div
+              data-testid="channel-feed-error"
+              className="flex h-full flex-col items-center justify-center p-6 text-center gap-3"
+            >
+              <div className="h-11 w-11 rounded-full bg-destructive/10 text-destructive flex items-center justify-center">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-semibold text-foreground text-sm">
+                  Failed to load channel
+                </h3>
+                <p className="text-xs text-muted-foreground max-w-xs">{loadError}</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={loadData}
+                className="gap-1.5 h-9 text-xs cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Retry</span>
+              </Button>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground">
               <div className="h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
                 <Hash className="h-6 w-6" />
@@ -323,19 +439,21 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
 
           {/* Floating Scroll to Bottom Button */}
           {showScrollBottom ? (
-            <button
-              type="button"
-              onClick={() => scrollFeedToBottom("smooth")}
-              className="sticky bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
-            >
-              <span>Scroll to recent</span>
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
+            <div className="sticky bottom-2 z-20 flex justify-center pointer-events-none">
+              <button
+                type="button"
+                onClick={() => scrollFeedToBottom("smooth")}
+                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
+              >
+                <span>Scroll to recent</span>
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </div>
           ) : null}
         </div>
 
         {/* Message Composer Area */}
-        <div className="shrink-0 border-t border-border bg-background/95 px-2.5 py-2 sm:px-4 sm:py-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <div className="shrink-0 border-t border-border bg-background/95 px-2.5 py-2 sm:px-4 sm:py-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:pb-3">
           <MessageComposer
             channelId={channelId}
             placeholder={`Message #${channel?.name || "channel"}...`}

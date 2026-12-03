@@ -27,6 +27,8 @@ import {
   Loader2,
   ChevronDown,
   X,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -40,6 +42,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
   const [conversation, setConversation] = useState<DirectConversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeThreadMessage, setActiveThreadMessage] = useState<Message | null>(null);
   const isRealtimeOpen = useIsRealtimeOpen();
   const [isPeerTyping, setIsPeerTyping] = useState(false);
@@ -67,6 +70,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
   // Load conversation and messages
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [allConvs, messagesResult] = await Promise.all([
         connectApi.listConversations(),
@@ -78,6 +82,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
       }
       setMessages((prev) => mergeMessages(prev, messagesResult.items));
     } catch {
+      setLoadError("Unable to load direct message history.");
       toast.error("Failed to load direct message history");
     } finally {
       setLoading(false);
@@ -144,6 +149,19 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
     }
   }, [messages, loading, isPeerTyping, scrollFeedToBottom]);
 
+  // Keep recent messages visible when container height shrinks (e.g. mobile keyboard open)
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (isNearBottomRef.current) {
+        scrollFeedToBottom("auto");
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [scrollFeedToBottom]);
+
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -192,7 +210,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
         {/* Clean Sticky Chat Header */}
         <header
           data-testid="dm-chat-header"
-          className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/90 px-3 sm:px-4 backdrop-blur-sm"
+          className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/90 px-2.5 sm:px-4 backdrop-blur-sm"
         >
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <Button
@@ -202,12 +220,12 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
               onClick={() => navigate({ to: "/dashboard/connect" })}
               aria-label="Back to conversations"
               data-testid="mobile-dm-back-btn"
-              className="md:hidden h-10 w-10 min-h-[40px] min-w-[40px] p-0 -ml-1.5 shrink-0 rounded-xl text-muted-foreground hover:text-foreground cursor-pointer"
+              className="md:hidden h-10 w-10 min-h-[40px] min-w-[40px] p-0 -ml-1 shrink-0 rounded-xl text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>
 
-            <div className="relative h-9 w-9 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-xs">
+            <div className="relative h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-xs">
               {participant?.avatar ? (
                 <img
                   src={participant.avatar}
@@ -239,12 +257,12 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
           </div>
 
           {/* Right Action Icons */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-9 w-9 p-0 sm:w-auto sm:px-2.5 gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 sm:w-auto sm:px-2.5 gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!isRealtimeOpen}
               onClick={() => startCall("audio")}
               title={isRealtimeOpen ? "Start Audio Call" : "Realtime connection not available"}
@@ -258,7 +276,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
               type="button"
               size="sm"
               variant="ghost"
-              className="h-9 w-9 p-0 sm:w-auto sm:px-2.5 gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 sm:w-auto sm:px-2.5 gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!isRealtimeOpen}
               onClick={() => startCall("video")}
               title={isRealtimeOpen ? "Start Video Call" : "Realtime connection not available"}
@@ -272,7 +290,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
               type="button"
               size="sm"
               variant={showParticipantInfo ? "secondary" : "ghost"}
-              className="h-9 w-9 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+              className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 cursor-pointer text-muted-foreground hover:text-foreground"
               onClick={() => setShowParticipantInfo((v) => !v)}
               title="Conversation details"
               aria-label="Conversation details"
@@ -310,9 +328,34 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
           ref={scrollRef}
           onScroll={handleScroll}
           data-testid="dm-message-feed"
-          className="relative flex-1 min-h-0 overflow-y-auto px-2 py-3 sm:px-4 sm:py-4"
+          className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-3 sm:px-4 sm:py-4"
         >
-          {messages.length === 0 ? (
+          {loadError && messages.length === 0 ? (
+            <div
+              data-testid="dm-feed-error"
+              className="flex h-full flex-col items-center justify-center p-6 text-center gap-3"
+            >
+              <div className="h-11 w-11 rounded-full bg-destructive/10 text-destructive flex items-center justify-center">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-semibold text-foreground text-sm">
+                  Failed to load conversation
+                </h3>
+                <p className="text-xs text-muted-foreground max-w-xs">{loadError}</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={loadData}
+                className="gap-1.5 h-9 text-xs cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Retry</span>
+              </Button>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground">
               <div className="h-12 w-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-3">
                 <User className="h-6 w-6" />
@@ -382,19 +425,21 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
           ) : null}
 
           {showScrollBottom ? (
-            <button
-              type="button"
-              onClick={() => scrollFeedToBottom("smooth")}
-              className="sticky bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
-            >
-              <span>Scroll to recent</span>
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
+            <div className="sticky bottom-2 z-20 flex justify-center pointer-events-none">
+              <button
+                type="button"
+                onClick={() => scrollFeedToBottom("smooth")}
+                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
+              >
+                <span>Scroll to recent</span>
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </div>
           ) : null}
         </div>
 
         {/* Sticky Bottom Message Composer */}
-        <div className="shrink-0 border-t border-border bg-background/95 px-2.5 py-2 sm:px-4 sm:py-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <div className="shrink-0 border-t border-border bg-background/95 px-2.5 py-2 sm:px-4 sm:py-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:pb-3">
           <MessageComposer
             conversationId={conversationId}
             placeholder={`Message ${displayName}...`}

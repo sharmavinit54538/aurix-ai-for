@@ -101,7 +101,7 @@ export function MeetingRoomView({ meetingId }: MeetingRoomViewProps) {
   const remoteUserIds = Array.from(remoteStreams.keys());
 
   return (
-    <div className="relative flex h-[calc(100vh-4rem)] w-full overflow-hidden bg-neutral-950 text-white rounded-xl">
+    <div className="relative flex h-[calc(100dvh-4rem)] w-full min-w-0 overflow-hidden bg-neutral-950 text-white rounded-xl">
       {/* Main Video Arena */}
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Top Meeting Title Bar */}
@@ -213,7 +213,7 @@ export function MeetingRoomView({ meetingId }: MeetingRoomViewProps) {
 
       {/* Slide-over Meeting Chat Drawer */}
       {showChat ? (
-        <div className="w-80 border-l border-white/10 bg-neutral-900 flex flex-col h-full animate-in slide-in-from-right duration-200">
+        <div className="absolute inset-y-0 right-0 z-20 w-full sm:w-80 md:static md:w-80 border-l border-white/10 bg-neutral-900 flex flex-col h-full shrink-0 animate-in slide-in-from-right duration-200">
           <div className="flex h-12 items-center justify-between border-b border-white/10 px-4">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
               In-Meeting Chat

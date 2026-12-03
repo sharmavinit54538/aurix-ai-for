@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, memo, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { listenForCrossTabLogout, forceLocalLogout } from "@/lib/auth-bootstrap";
 import { PageSkeleton } from "@/components/common/PageSkeleton";
 import { isOnboardingFlowEnabled, isPausedOnboardingDestination } from "@/lib/onboarding-feature";
@@ -604,6 +604,62 @@ export function DashboardShell() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const topbarRef = useRef<HTMLElement | null>(null);
+  const [navbarHeight, setNavbarHeight] = useState<number>(64);
+  const [keyboardViewport, setKeyboardViewport] = useState<{
+    height: number;
+    offsetTop: number;
+  } | null>(null);
+  const isConnectWorkspace =
+    pathname === "/dashboard/connect" || pathname.startsWith("/dashboard/connect/");
+  const isShellMounted = authReady && !ws.isRestoring && Boolean(ws.user);
+
+  useEffect(() => {
+    if (!isConnectWorkspace || !isShellMounted) {
+      setKeyboardViewport(null);
+      return;
+    }
+
+    const headerEl = topbarRef.current;
+    let observer: ResizeObserver | null = null;
+    if (headerEl) {
+      const updateHeaderHeight = () => {
+        const measured = Math.round(headerEl.getBoundingClientRect().height);
+        if (measured > 0) setNavbarHeight(measured);
+      };
+      updateHeaderHeight();
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(updateHeaderHeight);
+        observer.observe(headerEl);
+      }
+    }
+
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    const syncViewport = () => {
+      if (!vv) return;
+      // When software keyboard opens on browsers that don't shrink layout viewport (e.g. iOS Safari)
+      const isKeyboardLikelyOpen = window.innerHeight - vv.height > 60;
+      setKeyboardViewport(
+        isKeyboardLikelyOpen
+          ? { height: Math.round(vv.height), offsetTop: Math.round(vv.offsetTop) }
+          : null,
+      );
+    };
+
+    if (vv) {
+      syncViewport();
+      vv.addEventListener("resize", syncViewport);
+      vv.addEventListener("scroll", syncViewport);
+    }
+
+    return () => {
+      observer?.disconnect();
+      if (vv) {
+        vv.removeEventListener("resize", syncViewport);
+        vv.removeEventListener("scroll", syncViewport);
+      }
+    };
+  }, [isConnectWorkspace, isShellMounted]);
 
   const userId = ws.user?.id;
   useEffect(() => {
@@ -718,6 +774,9 @@ export function DashboardShell() {
   }, [visibleNav]);
 
   const activeSectionLabel = useMemo(() => {
+    if (pathname === "/dashboard/connect" || pathname.startsWith("/dashboard/connect/")) {
+      return "Connect";
+    }
     for (const section of navSections) {
       for (const item of section.items) {
         if (isParent(item)) {
@@ -761,13 +820,28 @@ export function DashboardShell() {
   }
 
   const homeLink = getDefaultDashboardPath(ws.user);
-  const isConnectWorkspace =
-    pathname === "/dashboard/connect" || pathname.startsWith("/dashboard/connect/");
+  const connectShellStyle: CSSProperties | undefined = isConnectWorkspace
+    ? ({
+        "--dashboard-navbar-height": `${navbarHeight}px`,
+        "--connect-viewport-height": keyboardViewport
+          ? `${keyboardViewport.height}px`
+          : "100dvh",
+        ...(keyboardViewport
+          ? {
+              height: `${keyboardViewport.height}px`,
+              ...(keyboardViewport.offsetTop > 0
+                ? { transform: `translateY(${keyboardViewport.offsetTop}px)` }
+                : {}),
+            }
+          : {}),
+      } as CSSProperties)
+    : undefined;
 
   return (
     <DocumentVerificationGuard>
       <RealtimeCallProvider>
         <div
+          style={connectShellStyle}
           className={`flex w-full flex-col overflow-x-clip bg-background text-foreground ${
             isConnectWorkspace ? "h-dvh overflow-hidden" : "min-h-screen"
           }`}
@@ -887,17 +961,25 @@ export function DashboardShell() {
         {mobileOpen ? <div onClick={() => setMobileOpen(false)} className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm lg:hidden" /> : null}
 
         <div
+          style={
+            isConnectWorkspace && keyboardViewport
+              ? { height: `${keyboardViewport.height}px` }
+              : undefined
+          }
           className={`flex min-w-0 flex-1 flex-col overflow-x-clip transition-[margin] duration-200 ${
             isConnectWorkspace ? "h-dvh min-h-0 overflow-hidden" : "min-h-screen"
           } ${collapsed ? "lg:ml-[64px]" : "lg:ml-[228px]"}`}
         >
           {/* Topbar */}
-          <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-sm sm:px-6">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <header
+            ref={topbarRef}
+            className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-border bg-background/95 px-3 backdrop-blur-sm sm:px-6"
+          >
+            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Open menu"
               >
                 <Menu className="h-5 w-5" />
@@ -907,11 +989,11 @@ export function DashboardShell() {
               </span>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center gap-2 rounded-lg border border-border bg-card px-2 sm:px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 title="Search (Ctrl+K)"
                 aria-label="Open quick search"
               >
@@ -924,7 +1006,7 @@ export function DashboardShell() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Toggle theme"
               >
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

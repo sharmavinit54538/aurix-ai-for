@@ -45,6 +45,7 @@ export function MessageComposer({
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const emojiContainerRef = useRef<HTMLDivElement | null>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const adjustTextareaHeight = () => {
@@ -65,6 +66,24 @@ export function MessageComposer({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!showEmojiPicker) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (emojiContainerRef.current && !emojiContainerRef.current.contains(e.target as Node)) {
+        setShowEmojiPicker(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowEmojiPicker(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showEmojiPicker]);
 
   const handleContentChange = (val: string) => {
     setContent(val);
@@ -221,7 +240,7 @@ export function MessageComposer({
           )}
         </Button>
 
-        <div className="relative shrink-0">
+        <div ref={emojiContainerRef} className="relative shrink-0">
           <Button
             type="button"
             size="sm"
@@ -229,6 +248,7 @@ export function MessageComposer({
             className="h-10 w-10 min-h-[40px] min-w-[40px] p-0 shrink-0 rounded-xl cursor-pointer text-muted-foreground hover:text-foreground"
             title="Insert emoji"
             aria-label="Insert emoji"
+            aria-expanded={showEmojiPicker}
             onClick={() => setShowEmojiPicker((v) => !v)}
           >
             <Smile className="h-4 w-4" />
@@ -261,7 +281,7 @@ export function MessageComposer({
           disabled={disabled || uploading}
           rows={1}
           aria-label="Message input"
-          className="flex-1 min-w-0 min-h-[40px] max-h-36 resize-none overflow-y-auto border-0 py-2 px-1.5 text-sm leading-5 shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/60 bg-transparent"
+          className="flex-1 min-w-0 min-h-[40px] max-h-36 resize-none overflow-y-auto border-0 py-2 px-1.5 text-base md:text-sm leading-5 shadow-none focus-visible:ring-0 placeholder:text-muted-foreground/60 bg-transparent"
         />
 
         {content.trim() ? (

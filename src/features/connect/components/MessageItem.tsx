@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { Message } from "../types";
+import { useEffect, useRef, useState } from "react";
+import type { Message, MessageAttachment } from "../types";
 import { connectApi } from "../connectApi";
 import {
   Smile,
@@ -31,6 +31,60 @@ interface MessageItemProps {
 
 const COMMON_EMOJIS = ["👍", "❤️", "🎉", "🔥", "🚀", "👀"];
 
+function AttachmentList({
+  attachments,
+  isOwn = false,
+}: {
+  attachments: MessageAttachment[];
+  isOwn?: boolean;
+}) {
+  if (!attachments || attachments.length === 0) return null;
+
+  return (
+    <div className="mt-2 flex flex-col gap-1.5 max-w-full min-w-0">
+      {attachments.map((att) => {
+        const isImage = Boolean(att.mimeType?.startsWith("image/") && att.url);
+        return (
+          <div key={att.fileId} className="flex flex-col gap-1 max-w-full min-w-0">
+            {isImage ? (
+              <a
+                href={att.url}
+                target="_blank"
+                rel="noreferrer"
+                className="block max-w-full overflow-hidden rounded-xl border border-border/60 bg-background/40"
+              >
+                <img
+                  src={att.url}
+                  alt={att.name}
+                  loading="lazy"
+                  className="max-h-60 w-auto max-w-full object-contain"
+                />
+              </a>
+            ) : null}
+            <a
+              href={att.url}
+              target="_blank"
+              rel="noreferrer"
+              className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs min-w-0 max-w-full transition-colors ${
+                isOwn
+                  ? "border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/15"
+                  : "border-border bg-card/80 text-foreground hover:bg-accent"
+              }`}
+            >
+              <FileText className="h-4 w-4 shrink-0" />
+              <span className="truncate font-medium min-w-0 flex-1">{att.name}</span>
+              <span className="text-[10px] opacity-75 shrink-0">
+                ({Math.round(att.size / 1024)} KB)
+              </span>
+              <Download className="h-3.5 w-3.5 shrink-0 opacity-80" />
+            </a>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function MessageItem({
   message,
   currentUserId,
@@ -41,7 +95,26 @@ export function MessageItem({
   onUpdated,
 }: MessageItemProps) {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
   const isOwn = currentUserId ? message.senderId === currentUserId : false;
+
+  useEffect(() => {
+    if (!showEmojiPicker) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setShowEmojiPicker(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowEmojiPicker(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showEmojiPicker]);
 
   const handleToggleReaction = async (emoji: string) => {
     try {
@@ -182,30 +255,7 @@ export function MessageItem({
                 </div>
               ) : null}
 
-              {message.attachments && message.attachments.length > 0 ? (
-                <div className="mt-2 flex flex-col gap-1.5 max-w-full min-w-0">
-                  {message.attachments.map((att) => (
-                    <a
-                      key={att.fileId}
-                      href={att.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs min-w-0 max-w-full transition-colors ${
-                        isOwn
-                          ? "border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/15"
-                          : "border-border bg-card/80 text-foreground hover:bg-accent"
-                      }`}
-                    >
-                      <FileText className="h-4 w-4 shrink-0" />
-                      <span className="truncate font-medium min-w-0 flex-1">{att.name}</span>
-                      <span className="text-[10px] opacity-75 shrink-0">
-                        ({Math.round(att.size / 1024)} KB)
-                      </span>
-                      <Download className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                    </a>
-                  ))}
-                </div>
-              ) : null}
+              <AttachmentList attachments={message.attachments} isOwn={isOwn} />
 
               <div
                 className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] leading-none ${
@@ -219,7 +269,7 @@ export function MessageItem({
 
             {/* Compact Actions */}
             <div className="flex items-center gap-0.5 rounded-lg border border-border/70 sm:border-border bg-card/95 shadow-xs p-0.5 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity shrink-0">
-              <div className="relative hidden sm:block">
+              <div ref={pickerRef} className="relative hidden sm:block">
                 <Button
                   type="button"
                   size="sm"
@@ -234,7 +284,7 @@ export function MessageItem({
 
                 {showEmojiPicker ? (
                   <div
-                    className={`absolute bottom-8 z-30 flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-lg ${
+                    className={`absolute bottom-8 z-30 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-lg max-w-[calc(100vw-2rem)] ${
                       isOwn ? "right-0" : "left-0"
                     }`}
                   >
@@ -273,12 +323,28 @@ export function MessageItem({
                     size="sm"
                     variant="ghost"
                     aria-label="Message actions"
-                    className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                    className="h-8 w-8 sm:h-7 sm:w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
                   >
                     <MoreVertical className="h-3.5 w-3.5" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align={isOwn ? "end" : "start"} className="w-40">
+                <DropdownMenuContent
+                  align={isOwn ? "end" : "start"}
+                  className="w-48 max-w-[calc(100vw-2rem)]"
+                >
+                  <div className="flex items-center justify-between gap-1 px-2 py-1.5 border-b border-border/60 sm:hidden">
+                    {COMMON_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => handleToggleReaction(emoji)}
+                        className="rounded p-1 text-sm hover:bg-muted cursor-pointer transition-colors"
+                        aria-label={`React with ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
                   {onOpenThread ? (
                     <DropdownMenuItem
                       onClick={() => onOpenThread(message)}
@@ -349,7 +415,7 @@ export function MessageItem({
   return (
     <div
       data-grouped={grouped ? "true" : "false"}
-      className={`group relative flex gap-3 px-2.5 sm:px-4 hover:bg-muted/40 transition-colors rounded-lg min-w-0 ${
+      className={`group relative flex gap-2.5 sm:gap-3 pl-2.5 pr-11 sm:px-4 hover:bg-muted/40 transition-colors rounded-lg min-w-0 ${
         grouped ? "py-1" : "py-2"
       } ${message.isPinned ? "bg-amber-500/5 border-l-2 border-amber-500" : ""}`}
     >
@@ -395,31 +461,12 @@ export function MessageItem({
         ) : null}
 
         <div
-          className={`${grouped ? "" : "mt-1"} max-w-[92%] sm:max-w-[80%] text-sm text-foreground/90 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed`}
+          className={`${grouped ? "" : "mt-1"} max-w-full sm:max-w-[85%] text-sm text-foreground/90 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed`}
         >
           {message.content}
         </div>
 
-        {message.attachments && message.attachments.length > 0 ? (
-          <div className="mt-2 flex flex-wrap gap-2 max-w-full min-w-0">
-            {message.attachments.map((att) => (
-              <a
-                key={att.fileId}
-                href={att.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-2 rounded-lg border border-border bg-card/60 px-3 py-1.5 text-xs text-foreground hover:bg-accent transition-colors shadow-xs max-w-full min-w-0"
-              >
-                <FileText className="h-4 w-4 text-primary shrink-0" />
-                <span className="truncate max-w-[180px] font-medium">{att.name}</span>
-                <span className="text-[10px] text-muted-foreground shrink-0">
-                  ({Math.round(att.size / 1024)} KB)
-                </span>
-                <Download className="h-3 w-3 text-muted-foreground ml-1 shrink-0" />
-              </a>
-            ))}
-          </div>
-        ) : null}
+        <AttachmentList attachments={message.attachments} />
 
         {message.reactions && message.reactions.length > 0 ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -458,9 +505,9 @@ export function MessageItem({
         ) : null}
       </div>
 
-      {/* Floating Action Menu on Hover */}
-      <div className="absolute right-2 sm:right-4 top-1.5 hidden group-hover:flex group-focus-within:flex items-center gap-0.5 rounded-lg border border-border bg-card shadow-sm p-0.5">
-        <div className="relative">
+      {/* Floating Action Menu (always reachable via More on touch devices; full bar on hover/focus) */}
+      <div className="absolute right-1.5 sm:right-4 top-1.5 flex items-center gap-0.5 rounded-lg border border-border/70 sm:border-border bg-card/95 shadow-xs p-0.5 opacity-85 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto transition-opacity">
+        <div ref={pickerRef} className="relative hidden sm:block">
           <Button
             type="button"
             size="sm"
@@ -474,7 +521,7 @@ export function MessageItem({
           </Button>
 
           {showEmojiPicker ? (
-            <div className="absolute right-0 top-8 z-30 flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-lg animate-in fade-in duration-150">
+            <div className="absolute right-0 top-8 z-30 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-lg max-w-[calc(100vw-2rem)] animate-in fade-in duration-150">
               {COMMON_EMOJIS.map((emoji) => (
                 <button
                   key={emoji}
@@ -489,23 +536,25 @@ export function MessageItem({
           ) : null}
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
-          title="Reply in thread"
-          aria-label="Reply in thread"
-          onClick={() => onOpenThread?.(message)}
-        >
-          <MessageSquare className="h-3.5 w-3.5" />
-        </Button>
+        {onOpenThread ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="hidden sm:inline-flex h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+            title="Reply in thread"
+            aria-label="Reply in thread"
+            onClick={() => onOpenThread(message)}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+          </Button>
+        ) : null}
 
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          className={`h-7 w-7 p-0 cursor-pointer hover:text-foreground ${
+          className={`hidden sm:inline-flex h-7 w-7 p-0 cursor-pointer hover:text-foreground ${
             message.isPinned ? "text-amber-500" : "text-muted-foreground"
           }`}
           title={message.isPinned ? "Unpin message" : "Pin message"}
@@ -522,12 +571,34 @@ export function MessageItem({
               size="sm"
               variant="ghost"
               aria-label="More message options"
-              className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 sm:h-7 sm:w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
             >
               <MoreVertical className="h-3.5 w-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-36">
+          <DropdownMenuContent align="end" className="w-48 max-w-[calc(100vw-2rem)]">
+            <div className="flex items-center justify-between gap-1 px-2 py-1.5 border-b border-border/60 sm:hidden">
+              {COMMON_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => handleToggleReaction(emoji)}
+                  className="rounded p-1 text-sm hover:bg-muted cursor-pointer transition-colors"
+                  aria-label={`React with ${emoji}`}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            {onOpenThread ? (
+              <DropdownMenuItem
+                onClick={() => onOpenThread(message)}
+                className="text-xs cursor-pointer sm:hidden"
+              >
+                <MessageSquare className="h-3.5 w-3.5 mr-2" />
+                Reply in thread
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onClick={handleTogglePin} className="text-xs cursor-pointer">
               <Pin className="h-3.5 w-3.5 mr-2" />
               {message.isPinned ? "Unpin message" : "Pin to channel"}

@@ -69,7 +69,7 @@ export function CallsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -136,10 +136,10 @@ export function CallsPage() {
               return (
                 <div
                   key={item.id || idx}
-                  className="flex items-center justify-between p-4 hover:bg-muted/30 transition-colors"
+                  className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-4 hover:bg-muted/30 transition-colors"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="h-10 w-10 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm">
                       {otherParty.avatar ? (
                         <img
                           src={otherParty.avatar}
@@ -151,11 +151,11 @@ export function CallsPage() {
                       )}
                     </div>
 
-                    <div>
-                      <p className="text-sm font-medium text-foreground">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-foreground truncate">
                         {otherParty.name}
                       </p>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
                         {getStatusIcon(item.status, isCaller)}
                         <span className="capitalize">{item.status}</span>
                         <span>•</span>
@@ -166,7 +166,7 @@ export function CallsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0 ml-auto">
                     <Calendar className="h-3.5 w-3.5" />
                     <span>
                       {item.started_at

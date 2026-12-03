@@ -119,9 +119,9 @@ export function ColleagueSearchModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md p-0 overflow-hidden">
-        <DialogHeader className="p-4 pb-2 border-b border-border">
-          <DialogTitle className="text-base font-semibold">
+      <DialogContent className="flex flex-col max-w-md max-h-[min(85dvh,560px)] p-0 overflow-hidden gap-0">
+        <DialogHeader className="shrink-0 p-4 pb-3 border-b border-border text-left">
+          <DialogTitle className="text-base font-semibold text-left pr-8">
             Directory & New Message
           </DialogTitle>
           <div className="relative mt-2">
@@ -130,13 +130,13 @@ export function ColleagueSearchModal({
               placeholder="Search by name, email, department..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="pl-9 text-sm"
+              className="pl-9 text-base md:text-sm"
               autoFocus
             />
           </div>
         </DialogHeader>
 
-        <div className="max-h-80 overflow-y-auto p-2 divide-y divide-border/40">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-2 divide-y divide-border/40">
           {loading ? (
             <div className="flex items-center justify-center p-8 text-muted-foreground gap-2">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -173,10 +173,10 @@ export function ColleagueSearchModal({
             filtered.map((colleague) => (
               <div
                 key={colleague.id}
-                className="flex items-center justify-between p-2.5 rounded-lg hover:bg-muted/50 transition-colors"
+                className="flex items-center justify-between gap-2 p-2 sm:p-2.5 rounded-lg hover:bg-muted/50 transition-colors min-w-0"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium shrink-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                  <div className="relative h-8 w-8 sm:h-9 sm:w-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium shrink-0">
                     {colleague.avatar ? (
                       <img
                         src={colleague.avatar}
@@ -200,7 +200,7 @@ export function ColleagueSearchModal({
                     ) : null}
                   </div>
 
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-foreground truncate">
                       {colleague.name}
                     </p>
@@ -210,12 +210,13 @@ export function ColleagueSearchModal({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-8 w-8 p-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                     disabled={!isRealtimeOpen}
+                    aria-label={`Audio call ${colleague.name}`}
                     title={isRealtimeOpen ? "Audio Call" : "Realtime connection not available"}
                     onClick={() => {
                       if (!isRealtimeOpen) return;
@@ -229,8 +230,9 @@ export function ColleagueSearchModal({
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-8 w-8 p-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                     disabled={!isRealtimeOpen}
+                    aria-label={`Video call ${colleague.name}`}
                     title={isRealtimeOpen ? "Video Call" : "Realtime connection not available"}
                     onClick={() => {
                       if (!isRealtimeOpen) return;
@@ -244,11 +246,12 @@ export function ColleagueSearchModal({
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="h-8 px-2.5 text-xs cursor-pointer ml-1"
+                    className="h-9 min-h-[36px] px-2 sm:px-2.5 text-xs cursor-pointer ml-0.5 sm:ml-1"
                     onClick={() => handleStartDm(colleague)}
                   >
-                    <MessageSquare className="h-3.5 w-3.5 mr-1" />
-                    Chat
+                    <MessageSquare className="h-3.5 w-3.5 sm:mr-1" />
+                    <span className="hidden min-[360px]:inline">Chat</span>
+                    <span className="sr-only min-[360px]:hidden">Chat</span>
                   </Button>
                 </div>
               </div>

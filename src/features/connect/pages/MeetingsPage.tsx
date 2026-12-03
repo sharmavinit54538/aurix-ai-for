@@ -93,7 +93,7 @@ export function MeetingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -129,7 +129,7 @@ export function MeetingsPage() {
           <p className="mt-1 text-xs max-w-sm mx-auto">
             There are no meetings currently active or scheduled. Click below to start an instant huddle or schedule one.
           </p>
-          <div className="mt-5 flex justify-center gap-3">
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Button size="sm" onClick={handleStartInstant} className="cursor-pointer">
               Start Instant Huddle
             </Button>

@@ -72,11 +72,11 @@ export function SoundSettingsDialog({ open, onOpenChange }: SoundSettingsDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-lg font-semibold flex items-center gap-2">
-            <Volume2 className="h-5 w-5 text-brand" />
-            Sound Preferences
+      <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto">
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-lg font-semibold flex items-center gap-2 pr-8 text-left">
+            <Volume2 className="h-5 w-5 text-brand shrink-0" />
+            <span>Sound Preferences</span>
           </DialogTitle>
         </DialogHeader>
 
@@ -86,7 +86,7 @@ export function SoundSettingsDialog({ open, onOpenChange }: SoundSettingsDialogP
             <span className="text-xs">Loading sound preferences...</span>
           </div>
         ) : (
-          <div className="space-y-5 py-2">
+          <div className="space-y-4 py-2">
             {/* Volume slider */}
             <div className="space-y-2">
               <div className="flex justify-between text-sm font-medium">
@@ -108,22 +108,23 @@ export function SoundSettingsDialog({ open, onOpenChange }: SoundSettingsDialogP
             </div>
 
             {/* Message chime toggle */}
-            <div className="flex items-center justify-between rounded-lg border border-border p-3">
-              <div className="flex items-center gap-3">
-                <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                <div className="space-y-0.5">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <MessageSquare className="h-4 w-4 text-muted-foreground shrink-0" />
+                <div className="space-y-0.5 min-w-0">
                   <div className="text-sm font-medium">Message Alerts</div>
                   <div className="text-xs text-muted-foreground">
                     Play a soft chime when a new message arrives
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-8 w-8 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                  className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 cursor-pointer text-muted-foreground hover:text-foreground"
                   title="Test Chime"
+                  aria-label="Test Chime"
                   onClick={testMessageChime}
                 >
                   <Play className="h-3.5 w-3.5" />
@@ -138,22 +139,23 @@ export function SoundSettingsDialog({ open, onOpenChange }: SoundSettingsDialogP
             </div>
 
             {/* Incoming call toggle */}
-            <div className="flex items-center justify-between rounded-lg border border-border p-3">
-              <div className="flex items-center gap-3">
-                <Phone className="h-4 w-4 text-muted-foreground" />
-                <div className="space-y-0.5">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
+                <div className="space-y-0.5 min-w-0">
                   <div className="text-sm font-medium">Incoming Call Ring</div>
                   <div className="text-xs text-muted-foreground">
                     Ring continuously during 1:1 incoming calls
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-8 w-8 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                  className="h-9 w-9 min-h-[36px] min-w-[36px] p-0 cursor-pointer text-muted-foreground hover:text-foreground"
                   title="Test Ring"
+                  aria-label="Test Ring"
                   onClick={testCallRing}
                 >
                   <Play className="h-3.5 w-3.5" />
@@ -168,10 +170,10 @@ export function SoundSettingsDialog({ open, onOpenChange }: SoundSettingsDialogP
             </div>
 
             {/* Notification chime toggle */}
-            <div className="flex items-center justify-between rounded-lg border border-border p-3">
-              <div className="flex items-center gap-3">
-                <Bell className="h-4 w-4 text-muted-foreground" />
-                <div className="space-y-0.5">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <Bell className="h-4 w-4 text-muted-foreground shrink-0" />
+                <div className="space-y-0.5 min-w-0">
                   <div className="text-sm font-medium">Notifications</div>
                   <div className="text-xs text-muted-foreground">
                     Play sound for mentions and meeting alerts
@@ -179,6 +181,7 @@ export function SoundSettingsDialog({ open, onOpenChange }: SoundSettingsDialogP
                 </div>
               </div>
               <Switch
+                className="shrink-0"
                 checked={settings.notificationChime}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({ ...prev, notificationChime: checked }))

@@ -272,8 +272,10 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
     await waitFor(() => expect(screen.getByTestId("dm-chat-header")).toBeInTheDocument());
 
     const shell = screen.getByTestId("connect-workspace-shell");
-    expect(shell.className).toContain("h-[calc(100dvh-4rem)]");
-    expect(shell.className).toContain("md:h-[calc(100dvh-6rem)]");
+    expect(shell.className).toContain("flex-1");
+    expect(shell.className).toContain("max-h-full");
+    expect(shell.className).toContain("--dashboard-navbar-height");
+    expect(shell.className).toContain("--connect-viewport-height");
     expect(shell.className).toContain("overflow-hidden");
     expect(shell.className).toContain("min-h-0");
 
@@ -362,14 +364,45 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
       expect(feed).toHaveTextContent("Sent from responsive composer");
     });
 
-    // Open thread sidebar and verify mobile full-width overlay classes
+    // Open thread sidebar and verify responsive overlay on mobile/tablet (xl:static)
     const replyBtns = screen.getAllByRole("button", { name: "Reply in thread" });
     fireEvent.click(replyBtns[0]);
-    expect(await screen.findByRole("heading", { name: "Thread" })).toBeInTheDocument();
+    const threadHeading = await screen.findByRole("heading", { name: "Thread" });
+    expect(threadHeading).toBeInTheDocument();
+    const threadPanel = threadHeading.closest("div.border-l");
+    expect(threadPanel?.className).toContain("xl:static");
+    expect(threadPanel?.className).toContain("w-full");
   });
 
   it("applies mobile single-pane and desktop split-pane layout on ConnectChannelPage too", async () => {
     mockParams = { channelId: "ch-1" };
+    mockedApi.getChannelMessages.mockResolvedValueOnce({
+      items: [
+        {
+          id: "ch-m-1",
+          channelId: "ch-1",
+          senderId: "peer-1",
+          senderName: "Priya Nair",
+          content: "Architecture diagram attached",
+          isPinned: false,
+          isEdited: false,
+          attachments: [
+            {
+              fileId: "img-1",
+              url: "https://example.com/diagram.png",
+              name: "diagram.png",
+              size: 4096,
+              mimeType: "image/png",
+            },
+          ],
+          reactions: [],
+          replyCount: 0,
+          createdAt: now.toISOString(),
+        },
+      ],
+      hasMore: false,
+    });
+
     render(<ConnectChannelPage />);
 
     await waitFor(() => {
@@ -380,7 +413,55 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
     expect(sidebar.className).toContain("hidden");
     expect(sidebar.className).toContain("md:flex");
 
-    const backBtn = screen.getByRole("button", { name: "Back to conversations" });
+    const backBtn = screen.getByTestId("mobile-channel-back-btn");
     expect(backBtn.className).toContain("md:hidden");
+    fireEvent.click(backBtn);
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/dashboard/connect" });
+
+    // Image attachment renders constrained within available width & actions remain reachable on touch
+    const img = screen.getByAltText("diagram.png");
+    expect(img.className).toContain("max-w-full");
+    expect(screen.getByRole("button", { name: "More message options" })).toBeInTheDocument();
+  });
+
+  it("exposes accessible sidebar actions, search filtering, and error retry recovery", async () => {
+    mockedApi.listChannels.mockRejectedValueOnce(new Error("Network error"));
+    render(<ConnectRootPage />);
+
+    const errorBox = await screen.findByTestId("connect-sidebar-error");
+    expect(errorBox).toHaveTextContent("Unable to load channels and conversations.");
+
+    fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("general")).toBeInTheDocument();
+    });
+
+    // Mobile quick actions + section actions
+    expect(screen.getAllByRole("button", { name: "Create Channel" }).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByRole("button", { name: "Colleague Directory" }).length).toBeGreaterThanOrEqual(2);
+
+    // Search filters DMs & clears cleanly
+    const searchInput = screen.getByLabelText("Search channels or direct messages");
+    fireEvent.change(searchInput, { target: { value: "Rohan" } });
+    expect(screen.getByText("Rohan Mehta")).toBeInTheDocument();
+    expect(screen.queryByText(/Priya Nair/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByText(/Priya Nair/)).toBeInTheDocument();
+  });
+
+  it("renders error state with retry and keeps mobile back button on DM API failure", async () => {
+    mockedApi.getConversationMessages.mockRejectedValueOnce(new Error("DM fetch failed"));
+    render(<ConnectDmPage />);
+
+    const errBanner = await screen.findByTestId("dm-feed-error");
+    expect(errBanner).toHaveTextContent("Unable to load direct message history.");
+    expect(screen.getByTestId("mobile-dm-back-btn")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Got it, reviewing now!")).toBeInTheDocument();
+    });
   });
 });

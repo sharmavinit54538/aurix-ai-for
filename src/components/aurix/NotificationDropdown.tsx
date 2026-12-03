@@ -169,7 +169,7 @@ export function NotificationDropdown() {
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="w-[360px] sm:w-[400px] p-0 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden z-50 text-left"
+        className="w-[min(360px,calc(100vw-1rem))] sm:w-[400px] p-0 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden z-50 text-left"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/30">
