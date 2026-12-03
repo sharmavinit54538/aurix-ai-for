@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { statusBadgeClass } from "@/lib/status-styles";
+import { isOnboardingFlowEnabled } from "@/lib/onboarding-feature";
 import type {
   ApprovalCategory,
   DomainState,
@@ -67,7 +68,9 @@ export function ManagerLifecycleAndCalendarRow({
   onRetry,
   isRetrying,
 }: ManagerLifecycleAndCalendarRowProps) {
-  const [lifecycleTab, setLifecycleTab] = useState<"onboarding" | "offboarding">("onboarding");
+  const [lifecycleTab, setLifecycleTab] = useState<"onboarding" | "offboarding">(
+    isOnboardingFlowEnabled ? "onboarding" : "offboarding",
+  );
   const lifecycle = lifecycleDomain.data;
 
   const combinedEvents = useMemo(() => {
@@ -92,10 +95,10 @@ export function ManagerLifecycleAndCalendarRow({
       <DashboardCard className="lg:col-span-6">
         <DashboardSectionHeader
           title="Employee Lifecycle"
-          subtitle="Team onboarding progress and offboarding KT sign-offs"
+          subtitle={isOnboardingFlowEnabled ? "Team onboarding progress and offboarding KT sign-offs" : "Team offboarding KT sign-offs"}
           action={
             <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
-              <button
+              {isOnboardingFlowEnabled && <button
                 type="button"
                 onClick={() => setLifecycleTab("onboarding")}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
@@ -105,7 +108,7 @@ export function ManagerLifecycleAndCalendarRow({
                 }`}
               >
                 Onboarding ({lifecycle?.newJoiners.length ?? 0})
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={() => setLifecycleTab("offboarding")}
@@ -134,7 +137,7 @@ export function ManagerLifecycleAndCalendarRow({
             onRetry={onRetry}
             isRetrying={isRetrying}
           />
-        ) : lifecycleTab === "onboarding" ? (
+        ) : isOnboardingFlowEnabled && lifecycleTab === "onboarding" ? (
           <div className="space-y-3">
             {!lifecycle || lifecycle.newJoiners.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-8 text-center text-xs text-muted-foreground">

@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
   isUserOnboardingComplete,
@@ -42,8 +42,8 @@ test("isUserOnboardingComplete checks all supported completion flags", () => {
   assert.equal(isUserOnboardingComplete({ is_onboarded: true }), true);
 });
 
-test("HR Admin without a completion flag enters onboarding once", () => {
-  assert.equal(getDefaultDashboardPath({ id: "hr-existing", role: "hr_admin", emailVerified: true } as any), "/onboarding");
+test("HR Admin bypasses onboarding while the flow is disabled", () => {
+  assert.equal(getDefaultDashboardPath({ id: "hr-existing", role: "hr_admin", emailVerified: true } as any), "/dashboard");
   assert.equal(getDefaultDashboardPath({ id: "hr-existing", role: "hr_admin", emailVerified: true, onboardingComplete: true } as any), "/dashboard");
 });
 
@@ -133,13 +133,13 @@ test("resolveRootEntryDestination uses each HR Admin's completion state", () => 
     { to: "/dashboard" },
   );
 
-  // Pending HR Admin with incomplete onboarding goes to /onboarding
+  // Pending HR Admin goes to the dashboard while onboarding is paused.
   assert.deepEqual(
     resolveRootEntryDestination({
       user: { id: "hr-2", role: "hr_admin", emailVerified: true, onboardingComplete: false },
       demoInviteActivated: false,
     }),
-    { to: "/onboarding" },
+    { to: "/dashboard" },
   );
 
   assert.equal(

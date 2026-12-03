@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+vi.mock("@/lib/onboarding-feature", () => ({ isOnboardingFlowEnabled: true }));
 import { getDefaultDashboardPath, getSafeRedirectUrl } from "../role-routing";
 import { checkRouteAccess } from "../route-guards";
 import { normalizeRole } from "../roles";

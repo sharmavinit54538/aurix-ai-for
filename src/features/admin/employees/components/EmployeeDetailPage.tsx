@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { triggerAuthenticatedFileAction } from "@/api/authenticatedFile";
+import { isOnboardingFlowEnabled } from "@/lib/onboarding-feature";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -563,7 +564,7 @@ export function EmployeeDetailPage({
     { id: "history", label: "Change history", icon: History },
     { id: "account", label: "Account", icon: Shield },
     { id: "notifications", label: "Notifications", icon: Bell },
-    { id: "onboarding", label: "Onboarding", icon: ClipboardList },
+    ...(isOnboardingFlowEnabled ? [{ id: "onboarding", label: "Onboarding", icon: ClipboardList }] : []),
   ];
 
   const getStatusBadgeClass = (status: string) => {

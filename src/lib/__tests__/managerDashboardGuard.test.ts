@@ -12,6 +12,7 @@ vi.mock("@/lib/auth-bootstrap", () => ({
   }),
 }));
 vi.mock("@/lib/route-guards", () => ({ isUserAuthenticated: () => true }));
+vi.mock("@/lib/onboarding-feature", () => ({ isOnboardingFlowEnabled: true }));
 
 import { guardDashboardRoute, guardEmployeeOnboardingRoute, guardTenantAiRoute } from "../auth-route-guards";
 
