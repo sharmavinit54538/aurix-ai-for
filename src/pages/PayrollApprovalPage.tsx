@@ -187,14 +187,12 @@ export function PayrollApprovalPage() {
 
   const canViewPayroll =
     isPayrollAdmin ||
-    userPermissions.includes("payroll.view") ||
-    userPermissions.includes("*");
+    userPermissions.includes("payroll.view");
 
   const canApprovePayroll =
     isPayrollAdmin ||
     userPermissions.includes("payroll.approve") ||
-    userPermissions.includes("payroll.admin") ||
-    userPermissions.includes("*");
+    userPermissions.includes("payroll.admin");
 
   // State: Review Data & API status
   const [reviewData, setReviewData] = useState<PayrollReviewData | null>(null);

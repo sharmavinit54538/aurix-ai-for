@@ -221,7 +221,7 @@ export function ColleagueSearchModal({
                     onClick={() => {
                       if (!isRealtimeOpen) return;
                       onOpenChange(false);
-                      callManager.startCall(colleague, "audio");
+                      callManager.startCall(colleague, "audio").catch(() => {});
                     }}
                   >
                     <Phone className="h-3.5 w-3.5 text-muted-foreground hover:text-foreground" />
@@ -237,7 +237,7 @@ export function ColleagueSearchModal({
                     onClick={() => {
                       if (!isRealtimeOpen) return;
                       onOpenChange(false);
-                      callManager.startCall(colleague, "video");
+                      callManager.startCall(colleague, "video").catch(() => {});
                     }}
                   >
                     <Video className="h-3.5 w-3.5 text-muted-foreground hover:text-foreground" />

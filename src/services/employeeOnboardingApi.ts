@@ -59,6 +59,12 @@ export interface OnboardingDetails {
   bank_details?: Record<string, any>;
   employment_details?: Record<string, any>;
   documents?: OnboardingDocumentItem[];
+  name?: string;
+  verification_status?: string;
+  education?: Array<Record<string, any>>;
+  experience?: Array<Record<string, any>>;
+  tax_payroll?: Record<string, any>;
+  policy_acceptances?: Array<Record<string, any>>;
 }
 
 export const employeeOnboardingApi = {

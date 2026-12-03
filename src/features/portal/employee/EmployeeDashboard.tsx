@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api";
+import { essApi } from "@/features/payroll/api/essApi";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertTriangle,
@@ -587,16 +588,10 @@ function MyPerformance() {
 function MyPayslips() {
   const { data: slipData, isLoading } = useQuery({
     queryKey: ["employee-dashboard-payslips"],
-    queryFn: () => api.get<any>("/payroll/my-payslips"),
+    queryFn: () => essApi.getMyPayslips({ limit: 5 }),
   });
 
-  const payslips: any[] = Array.isArray(slipData?.data?.items)
-    ? slipData.data.items
-    : Array.isArray(slipData?.items)
-      ? slipData.items
-      : Array.isArray(slipData)
-        ? slipData
-        : MY_PAYSLIPS;
+  const payslips = slipData?.items || [];
 
   return (
     <motion.div {...fadeUp}>
@@ -619,7 +614,7 @@ function MyPayslips() {
             <div className="divide-y divide-border rounded-lg border border-border">
               {payslips.map((p, idx) => (
                 <div
-                  key={p.id || p.month || idx}
+                  key={p.id || idx}
                   className="flex items-center gap-3 px-3.5 py-3"
                 >
                   <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
@@ -627,19 +622,19 @@ function MyPayslips() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-foreground">
-                      {p.month || p.period_name}
+                      {p.periodName}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      Gross: {p.gross ?? p.gross_pay ?? "—"}
-                      {p.date ? ` · Paid on ${p.date}` : ""}
+                      Gross: {p.grossAmountFormatted}
+                      {p.payDate ? ` · Paid on ${p.payDate}` : ""}
                     </div>
                   </div>
                   <div className="text-right">
                     <div className="font-semibold tabular-nums text-foreground">
-                      {p.net ?? p.net_pay ?? "—"}
+                      {p.netPayFormatted}
                     </div>
                     <Badge variant="outline" className={`mt-0.5 text-xs ${statusBadgeClass("approved")}`}>
-                      Paid
+                      {p.status || "Paid"}
                     </Badge>
                   </div>
                 </div>

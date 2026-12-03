@@ -287,6 +287,24 @@ class RealtimeClient {
         return "message.deleted";
       case "typing":
         return "typing.indicator";
+      case "call:incoming":
+      case "incoming_call":
+      case "call.invite":
+        return "call.incoming";
+      case "call:accepted":
+      case "call:rejected":
+      case "call:cancelled":
+      case "call:ended":
+      case "call.accepted":
+      case "call.rejected":
+      case "call.cancelled":
+      case "call.ended":
+      case "call_status_changed":
+        return "call.status";
+      case "webrtc:signal":
+      case "call_signal":
+      case "call.signal":
+        return "call.signaling";
       default:
         return eventName;
     }
@@ -309,6 +327,7 @@ class RealtimeClient {
         });
       }
 
+      const msgRecord = msg as Record<string, unknown>;
       const rawDataObj =
         msg.data && typeof msg.data === "object" ? (msg.data as Record<string, unknown>) : null;
       const nestedMsgObj =
@@ -318,36 +337,112 @@ class RealtimeClient {
           ? (msg.message as Record<string, unknown>)
           : null;
 
-      // Duplicate-event suppression for immutable creation/lifecycle frames
-      const shouldDedupe =
+      let inferredCallStatus: string | undefined;
+      let uniqueKey = "";
+
+      if (eventName === "call.incoming") {
+        uniqueKey = String(
+          rawDataObj?.call_id ?? rawDataObj?.callId ?? rawDataObj?.id ?? msg.id ?? ""
+        );
+      } else if (eventName === "call.status") {
+        const statusCallId = String(
+          rawDataObj?.call_id ?? rawDataObj?.callId ?? rawDataObj?.id ?? msg.id ?? ""
+        );
+        const rawStatus = String(rawDataObj?.status ?? msgRecord.status ?? "")
+          .toLowerCase()
+          .trim();
+        inferredCallStatus =
+          rawStatus ||
+          (rawEventName === "call:accepted" || rawEventName === "call.accepted"
+            ? "connected"
+            : rawEventName === "call:rejected" || rawEventName === "call.rejected"
+            ? "rejected"
+            : rawEventName === "call:cancelled" || rawEventName === "call.cancelled"
+            ? "cancelled"
+            : rawEventName === "call:ended" || rawEventName === "call.ended"
+            ? "ended"
+            : undefined);
+        if (statusCallId && inferredCallStatus) {
+          uniqueKey = `${statusCallId}:${inferredCallStatus}`;
+        }
+      } else if (eventName === "call.signaling") {
+        const sigCallId = String(
+          rawDataObj?.call_id ?? rawDataObj?.callId ?? msgRecord.call_id ?? ""
+        );
+        const nestedSignal =
+          rawDataObj?.signal && typeof rawDataObj.signal === "object"
+            ? (rawDataObj.signal as Record<string, unknown>)
+            : null;
+        const nestedPayload =
+          rawDataObj?.payload && typeof rawDataObj.payload === "object"
+            ? (rawDataObj.payload as Record<string, unknown>)
+            : null;
+        const sigType = String(
+          rawDataObj?.signal_type ??
+            rawDataObj?.signalType ??
+            rawDataObj?.type ??
+            nestedSignal?.type ??
+            nestedPayload?.type ??
+            ""
+        )
+          .toLowerCase()
+          .trim();
+        const candVal =
+          rawDataObj?.candidate ?? nestedPayload?.candidate ?? nestedSignal?.candidate;
+        const candKey =
+          typeof candVal === "string"
+            ? candVal
+            : candVal && typeof candVal === "object"
+            ? `${String((candVal as Record<string, unknown>).candidate ?? "")}:${String(
+                (candVal as Record<string, unknown>).sdpMid ?? ""
+              )}:${String((candVal as Record<string, unknown>).sdpMLineIndex ?? "")}`
+            : "";
+        const sdpVal = rawDataObj?.sdp ?? nestedPayload?.sdp ?? nestedSignal?.sdp;
+        const sdpKey =
+          typeof sdpVal === "string"
+            ? sdpVal.slice(0, 96)
+            : sdpVal && typeof sdpVal === "object"
+            ? String((sdpVal as Record<string, unknown>).sdp ?? "").slice(0, 96)
+            : "";
+        if (sigCallId && (candKey || sdpKey)) {
+          uniqueKey = `${sigCallId}:${sigType}:${candKey || sdpKey}`;
+        }
+      } else if (
         eventName === "message.created" ||
         eventName === "message.deleted" ||
         eventName === "thread.reply_created" ||
-        Boolean(msg.correlation_id);
-      if (shouldDedupe) {
+        Boolean(msg.correlation_id)
+      ) {
         const dataId = String(
           rawDataObj?.id ?? nestedMsgObj?.id ?? rawDataObj?.message_id ?? msg.id ?? ""
         );
-        const replyId = String((rawDataObj?.reply as Record<string, unknown> | undefined)?.id ?? "");
-        const uniqueKey = msg.correlation_id || replyId || dataId;
-        if (uniqueKey) {
-          const eventId = `${eventName}:${uniqueKey}`;
-          if (this.processedEventIds.has(eventId)) {
-            return;
-          }
-          this.processedEventIds.add(eventId);
-          if (this.processedEventIds.size > this.maxProcessedCacheSize) {
-            const oldest = this.processedEventIds.values().next().value;
-            if (oldest) this.processedEventIds.delete(oldest);
-          }
+        const replyId = String(
+          (rawDataObj?.reply as Record<string, unknown> | undefined)?.id ?? ""
+        );
+        uniqueKey = String(msg.correlation_id || replyId || dataId || "");
+      }
+
+      if (uniqueKey) {
+        const eventId = `${eventName}:${uniqueKey}`;
+        if (this.processedEventIds.has(eventId)) {
+          return;
+        }
+        this.processedEventIds.add(eventId);
+        if (this.processedEventIds.size > this.maxProcessedCacheSize) {
+          const oldest = this.processedEventIds.values().next().value;
+          if (oldest) this.processedEventIds.delete(oldest);
         }
       }
 
       // Build normalized payload preserving top-level + data fields cleanly
-      const dispatchPayload =
+      const basePayload =
         rawDataObj !== null
           ? rawDataObj
-          : msg;
+          : msgRecord;
+      const dispatchPayload =
+        eventName === "call.status" && inferredCallStatus && !basePayload.status
+          ? { ...basePayload, status: inferredCallStatus }
+          : basePayload;
 
       const emitTo = (name: string) => {
         const handlers = this.listeners.get(name);

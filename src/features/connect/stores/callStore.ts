@@ -128,6 +128,7 @@ export function extractIceSchemes(servers: IceServerConfig[]): string[] {
 
 interface IncomingCallPayload {
   call_id?: string;
+  callId?: string;
   id?: string;
   caller_id?: string;
   callerId?: string;
@@ -135,8 +136,18 @@ interface IncomingCallPayload {
   callerName?: string;
   caller_avatar?: string | null;
   callerAvatar?: string | null;
+  caller?: {
+    id?: string;
+    name?: string;
+    avatar?: string | null;
+    profile_photo?: string | null;
+  };
   recipient_id?: string;
   recipientId?: string;
+  callee_id?: string;
+  calleeId?: string;
+  receiver_id?: string;
+  receiverId?: string;
   call_type?: CallType;
   callType?: CallType;
   offer?: unknown;
@@ -146,17 +157,24 @@ interface IncomingCallPayload {
 }
 
 interface CallSignalPayload {
+  call_id?: string;
+  callId?: string;
   type?: string;
+  signal_type?: string;
+  signalType?: string;
   candidate?: {
     candidate?: string;
     sdpMid?: string | null;
     sdpMLineIndex?: number | null;
   } | string;
-  sdp?: string;
+  sdp?: string | { type?: string; sdp?: string };
+  payload?: Record<string, unknown>;
+  signal?: Record<string, unknown>;
 }
 
 interface CallStatusPayload {
   call_id?: string;
+  callId?: string;
   id?: string;
   status?: string;
   reason?: string;
@@ -193,8 +211,13 @@ class CallManager {
 
     // Listen for incoming calls (supports both call.incoming and call.invite)
     const handleIncoming = (data: IncomingCallPayload) => {
-      const callId = String(data?.call_id || data?.id || "");
+      const callId = String(data?.call_id || data?.callId || data?.id || "");
       if (!callId) return;
+
+      // Ignore idempotent duplicate incoming notifications for the exact same call session
+      if (this.activeSession?.callId === callId) {
+        return;
+      }
 
       const isOngoing =
         this.activeSession &&
@@ -212,6 +235,22 @@ class CallManager {
         return;
       }
 
+      const callerObj = data.caller;
+      const callerId = String(callerObj?.id || data.caller_id || data.callerId || "");
+      const callerName = callerObj?.name || data.caller_name || data.callerName || "Colleague";
+      const callerAvatar =
+        callerObj?.avatar || callerObj?.profile_photo || data.caller_avatar || data.callerAvatar || null;
+      const recipientId = String(
+        data.callee_id ||
+          data.calleeId ||
+          data.receiver_id ||
+          data.receiverId ||
+          data.recipient_id ||
+          data.recipientId ||
+          ""
+      );
+      const callType = ((data.call_type || data.callType) as CallType) || "audio";
+
       const rawOffer = data.offer || data.sdp_offer || data.sdpOffer || data.signal;
       const normalizedOffer = normalizeSdpOffer(rawOffer);
 
@@ -225,11 +264,12 @@ class CallManager {
 
         this.activeSession = {
           callId,
-          callerId: String(data.caller_id || data.callerId || ""),
-          callerName: data.caller_name || data.callerName || "Colleague",
-          callerAvatar: data.caller_avatar || data.callerAvatar || null,
-          recipientId: String(data.recipient_id || data.recipientId || ""),
-          callType: (data.call_type || data.callType as CallType) || "audio",
+          callerId,
+          callerName,
+          callerAvatar,
+          recipientId,
+          callType,
+          isInitiator: false,
           status: "failed",
           failureReason,
           startedAt: new Date().toISOString(),
@@ -241,11 +281,12 @@ class CallManager {
 
       this.activeSession = {
         callId,
-        callerId: String(data.caller_id || data.callerId || ""),
-        callerName: data.caller_name || data.callerName || "Colleague",
-        callerAvatar: data.caller_avatar || data.callerAvatar || null,
-        recipientId: String(data.recipient_id || data.recipientId || ""),
-        callType: (data.call_type || data.callType as CallType) || "audio",
+        callerId,
+        callerName,
+        callerAvatar,
+        recipientId,
+        callType,
+        isInitiator: false,
         status: "ringing",
         sdpOffer: normalizedOffer,
         startedAt: new Date().toISOString(),
@@ -268,9 +309,29 @@ class CallManager {
 
     // Listen for remote call status changes
     realtimeClient.on("call.status", (data: CallStatusPayload) => {
-      const callId = data?.call_id || data?.id;
+      const callId = data?.call_id || data?.callId || data?.id;
       if (callId && this.activeSession?.callId === String(callId)) {
-        const nextStatus = data.status as CallStatus;
+        const nextStatus = String(data.status || "").toLowerCase();
+        if (nextStatus === "connected" || nextStatus === "accepted") {
+          this.clearRingingTimer();
+          if (
+            this.activeSession.status === "initiating" ||
+            this.activeSession.status === "ringing"
+          ) {
+            this.activeSession = { ...this.activeSession, status: "accepted" };
+            soundService.playCallConnectedTone();
+            this.notify();
+          }
+          return;
+        }
+        if (nextStatus === "cancelled" || nextStatus === "canceled") {
+          this.terminateCallLocally("ended", data.reason);
+          return;
+        }
+        if (nextStatus === "declined") {
+          this.terminateCallLocally("rejected", data.reason);
+          return;
+        }
         if (
           nextStatus === "rejected" ||
           nextStatus === "busy" ||
@@ -278,7 +339,7 @@ class CallManager {
           nextStatus === "missed" ||
           nextStatus === "failed"
         ) {
-          this.terminateCallLocally(nextStatus, data.reason);
+          this.terminateCallLocally(nextStatus as CallStatus, data.reason);
         }
       }
     });
@@ -362,7 +423,7 @@ class CallManager {
       // 2. Acquire local media
       this.localStream = await this.acquireUserMedia(callType);
       this.isMuted = false;
-      this.isCameraOff = false;
+      this.isCameraOff = callType !== "video";
 
       // 3. Set up peer connection
       this.peerConnection = this.createPeerConnection(iceServers);
@@ -396,6 +457,7 @@ class CallManager {
         recipientName: recipient.name,
         recipientAvatar: recipient.avatar,
         callType,
+        isInitiator: true,
         status: "initiating",
         startedAt: new Date().toISOString(),
       };
@@ -435,7 +497,7 @@ class CallManager {
       // 2. Acquire local media
       this.localStream = await this.acquireUserMedia(this.activeSession.callType);
       this.isMuted = false;
-      this.isCameraOff = false;
+      this.isCameraOff = this.activeSession.callType !== "video";
 
       // 3. Set up peer connection
       this.peerConnection = this.createPeerConnection(iceServers);
@@ -465,7 +527,7 @@ class CallManager {
       // 9. Update status to accepted
       await connectApi.updateCallStatus(this.activeSession.callId, "accepted");
 
-      this.activeSession.status = "accepted";
+      this.activeSession = { ...this.activeSession, status: "accepted" };
       soundService.playCallConnectedTone();
       this.notify();
     } catch (err: unknown) {
@@ -499,12 +561,27 @@ class CallManager {
     this.clearIceDisconnectTimer();
     if (!this.activeSession) return;
 
+    if (this.activeSession.status === "failed") {
+      this.cleanupMedia();
+      this.activeSession = null;
+      this.notify();
+      return;
+    }
+
     const callId = this.activeSession.callId;
-    connectApi.updateCallStatus(callId, "ended").catch((err) => {
-      if (import.meta.env.DEV) {
-        console.warn("[callStore] Update call status to ended failed:", err);
-      }
-    });
+    const isCancellingBeforeConnect =
+      this.activeSession.status === "initiating" ||
+      (this.activeSession.status === "ringing" && Boolean(this.activeSession.isInitiator));
+
+    if (callId) {
+      connectApi
+        .updateCallStatus(callId, isCancellingBeforeConnect ? "cancelled" : "ended")
+        .catch((err) => {
+          if (import.meta.env.DEV) {
+            console.warn("[callStore] Update call status on end failed:", err);
+          }
+        });
+    }
     this.terminateCallLocally("ended");
   }
 
@@ -571,13 +648,18 @@ class CallManager {
       if (!event.candidate) return;
       this.localCandidateCount++;
 
+      const serializedCandidate =
+        typeof event.candidate.toJSON === "function"
+          ? event.candidate.toJSON()
+          : {
+              candidate: event.candidate.candidate,
+              sdpMid: event.candidate.sdpMid,
+              sdpMLineIndex: event.candidate.sdpMLineIndex,
+            };
+
       const payload: SignalPayload = {
         type: "candidate",
-        candidate: {
-          candidate: event.candidate.candidate,
-          sdpMid: event.candidate.sdpMid,
-          sdpMLineIndex: event.candidate.sdpMLineIndex,
-        },
+        candidate: serializedCandidate,
       };
 
       const callId = this.activeSession?.callId;
@@ -596,8 +678,19 @@ class CallManager {
     pc.ontrack = (event) => {
       if (event.streams && event.streams[0]) {
         this.remoteStream = event.streams[0];
-        if (this.activeSession) {
-          this.activeSession.status = "accepted";
+      } else if (event.track) {
+        if (this.remoteStream) {
+          const hasTrack = this.remoteStream.getTracks().some((t) => t.id === event.track.id);
+          if (!hasTrack && typeof this.remoteStream.addTrack === "function") {
+            this.remoteStream.addTrack(event.track);
+          }
+        } else if (typeof MediaStream !== "undefined") {
+          this.remoteStream = new MediaStream([event.track]);
+        }
+      }
+      if (this.activeSession && (this.remoteStream || event.track)) {
+        if (this.activeSession.status === "initiating" || this.activeSession.status === "ringing") {
+          this.activeSession = { ...this.activeSession, status: "accepted" };
         }
         this.notify();
       }
@@ -659,20 +752,74 @@ class CallManager {
   }
 
   private async acquireUserMedia(callType: CallType): Promise<MediaStream> {
+    if (typeof window !== "undefined" && window.isSecureContext === false) {
+      throw new Error("WebRTC calls require HTTPS or a secure context.");
+    }
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== "function"
+    ) {
+      throw new Error("Media capture is not supported in this browser environment.");
+    }
     const constraints: MediaStreamConstraints = {
       audio: true,
       video: callType === "video" ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
     };
-    return navigator.mediaDevices.getUserMedia(constraints);
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (err: unknown) {
+      const name = err && typeof err === "object" ? (err as { name?: string }).name : "";
+      if (callType === "video" && (name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError")) {
+        return navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      }
+      throw err;
+    }
   }
 
   private async handleIncomingSignal(data: CallSignalPayload): Promise<void> {
     if (!data) return;
 
+    const signalCallId =
+      data.call_id ||
+      data.callId ||
+      (data.payload?.call_id as string | undefined) ||
+      (data.payload?.callId as string | undefined);
+    if (signalCallId && this.activeSession?.callId && String(signalCallId) !== this.activeSession.callId) {
+      return;
+    }
+
+    const nestedPayload = data.payload && typeof data.payload === "object" ? data.payload : null;
+    const nestedSignal = data.signal && typeof data.signal === "object" ? data.signal : null;
+    const rawType = String(
+      data.signal_type ||
+        data.signalType ||
+        data.type ||
+        nestedSignal?.type ||
+        nestedPayload?.type ||
+        ""
+    )
+      .toLowerCase()
+      .trim();
+
     try {
-      if (data.type === "candidate" && data.candidate) {
-        const candObj = typeof data.candidate === "object" && data.candidate !== null ? data.candidate : null;
-        const candStr = typeof data.candidate === "string" ? data.candidate : (candObj?.candidate || "");
+      const rawCandidate =
+        data.candidate ||
+        nestedPayload?.candidate ||
+        nestedSignal?.candidate;
+      if (
+        (rawType === "candidate" ||
+          rawType === "ice-candidate" ||
+          rawType === "ice_candidate" ||
+          (!rawType && Boolean(rawCandidate))) &&
+        rawCandidate
+      ) {
+        const candObj =
+          typeof rawCandidate === "object" && rawCandidate !== null
+            ? (rawCandidate as { candidate?: string; sdpMid?: string | null; sdpMLineIndex?: number | null })
+            : null;
+        const candStr = typeof rawCandidate === "string" ? rawCandidate : (candObj?.candidate || "");
+        if (!candStr) return;
         const candidateInit: RTCIceCandidateInit = {
           candidate: candStr,
           sdpMid: candObj?.sdpMid ?? null,
@@ -689,13 +836,35 @@ class CallManager {
 
       if (!this.peerConnection) return;
 
-      if (data.type === "answer" && data.sdp) {
-        await this.peerConnection.setRemoteDescription({ type: "answer", sdp: data.sdp });
+      const rawSdp = data.sdp ?? nestedPayload?.sdp ?? nestedSignal?.sdp;
+      const sdpStr =
+        typeof rawSdp === "string"
+          ? rawSdp
+          : rawSdp && typeof rawSdp === "object"
+          ? String((rawSdp as { sdp?: string }).sdp || "")
+          : "";
+
+      if (rawType === "answer" && sdpStr) {
+        const currentRemote = this.peerConnection.remoteDescription;
+        if (!currentRemote || currentRemote.type !== "answer" || currentRemote.sdp !== sdpStr) {
+          await this.peerConnection.setRemoteDescription({ type: "answer", sdp: sdpStr });
+        }
         this.clearRingingTimer();
         await this.drainPendingRemoteCandidates();
         if (this.activeSession) {
-          this.activeSession.status = "accepted";
+          this.activeSession = { ...this.activeSession, status: "accepted" };
           this.notify();
+        }
+      } else if (rawType === "offer" && sdpStr) {
+        await this.peerConnection.setRemoteDescription({ type: "offer", sdp: sdpStr });
+        await this.drainPendingRemoteCandidates();
+        const answer = await this.peerConnection.createAnswer();
+        await this.peerConnection.setLocalDescription(answer);
+        if (this.activeSession?.callId) {
+          await connectApi.sendCallSignal(this.activeSession.callId, {
+            type: "answer",
+            sdp: answer.sdp,
+          });
         }
       }
     } catch (err) {
@@ -734,7 +903,7 @@ class CallManager {
 
   private handleIceDisconnected(): void {
     if (this.activeSession?.status !== "accepted") return;
-    this.activeSession.status = "reconnecting";
+    this.activeSession = { ...this.activeSession, status: "reconnecting" };
     this.notify();
 
     if (this.iceDisconnectTimer) return;
@@ -754,7 +923,7 @@ class CallManager {
       this.iceDisconnectTimer = null;
     }
     if (this.activeSession?.status === "reconnecting") {
-      this.activeSession.status = "accepted";
+      this.activeSession = { ...this.activeSession, status: "accepted" };
       this.notify();
     }
   }
@@ -763,8 +932,7 @@ class CallManager {
     soundService.stopIncomingCallRing();
     this.cleanupMedia();
     if (this.activeSession) {
-      this.activeSession.status = status;
-      this.activeSession.failureReason = reason;
+      this.activeSession = { ...this.activeSession, status, failureReason: reason };
       this.notify();
     } else {
       this.activeSession = {
@@ -795,8 +963,11 @@ class CallManager {
     }
     this.cleanupMedia();
     if (this.activeSession) {
-      this.activeSession.status = status;
-      if (reason) this.activeSession.failureReason = reason;
+      this.activeSession = {
+        ...this.activeSession,
+        status,
+        ...(reason ? { failureReason: reason } : {}),
+      };
       this.notify();
       setTimeout(() => {
         if (this.activeSession?.status === status) {

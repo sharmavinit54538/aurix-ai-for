@@ -17,9 +17,11 @@ import {
   User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAurix } from "@/lib/aurix-store";
 import { toast } from "sonner";
 
 export function CallsPage() {
+  const { user: currentUser } = useAurix();
   const isRealtimeOpen = useIsRealtimeOpen();
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -130,8 +132,32 @@ export function CallsPage() {
         ) : (
           <div className="divide-y divide-border/50">
             {history.map((item, idx) => {
-              const otherParty = item.recipient || item.caller || { name: "Colleague" };
-              const isCaller = item.caller_id === "me";
+              const currentUserId = String(currentUser?.id || "");
+              const isCaller = Boolean(
+                currentUserId && String(item.caller_id || item.caller?.id || "") === currentUserId
+              );
+              const calleeObj = item.callee || item.recipient;
+              const peerObj = isCaller ? calleeObj : (item.caller || calleeObj);
+              const peerId = String(
+                peerObj?.id ||
+                  (isCaller
+                    ? item.callee_id || item.receiver_id || item.recipient_id
+                    : item.caller_id) ||
+                  ""
+              );
+              const otherParty = {
+                id: peerId,
+                name: String(
+                  peerObj?.name ||
+                    (isCaller ? item.callee_name : item.caller_name) ||
+                    "Colleague"
+                ),
+                avatar:
+                  peerObj?.avatar ||
+                  peerObj?.profile_photo ||
+                  (isCaller ? item.callee_avatar : item.caller_avatar) ||
+                  null,
+              };
 
               return (
                 <div
@@ -183,10 +209,11 @@ export function CallsPage() {
                       size="sm"
                       variant="ghost"
                       className="h-8 w-8 p-0 cursor-pointer ml-2 disabled:cursor-not-allowed disabled:opacity-40"
-                      disabled={!isRealtimeOpen}
+                      disabled={!isRealtimeOpen || !otherParty.id}
                       title={isRealtimeOpen ? "Call Again" : "Realtime connection not available"}
+                      aria-label={`Call ${otherParty.name} again`}
                       onClick={() => {
-                        if (!isRealtimeOpen) return;
+                        if (!isRealtimeOpen || !otherParty.id) return;
                         callManager.startCall(otherParty, item.call_type || "audio").catch((err) => {
                           toast.error(err?.message || `Could not initiate ${item.call_type || "audio"} call`);
                         });

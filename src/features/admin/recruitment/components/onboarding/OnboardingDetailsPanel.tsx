@@ -25,7 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import type {
   OnboardingDetails,
-  OnboardingDocument,
+  OnboardingDocumentItem,
   OnboardingProgressItem,
 } from "@/services/employeeOnboardingApi";
 import {
@@ -231,7 +231,7 @@ function DocumentRow({
   onVerify,
   onReject,
 }: {
-  document: OnboardingDocument;
+  document: OnboardingDocumentItem;
   busy: boolean;
   onVerify: () => void;
   onReject: () => void;

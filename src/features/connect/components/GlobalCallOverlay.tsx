@@ -1,5 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { callManager } from "../stores/callStore";
+import { realtimeClient } from "../services/realtimeClient";
+import { soundService } from "../services/soundService";
 import type { CallSession } from "../types";
 import { Button } from "@/components/ui/button";
 import {
@@ -69,35 +71,56 @@ function DevCallDiagnostics() {
 
 export function GlobalCallOverlay() {
   const [session, setSession] = useState<CallSession | null>(null);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [duration, setDuration] = useState(0);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
+    realtimeClient.connect();
+    soundService.init();
     callManager.init();
-    const unsubscribe = callManager.subscribe(() => {
-      setSession(callManager.getSession());
+    const syncFromManager = () => {
+      const current = callManager.getSession();
+      setSession(current ? { ...current } : null);
+      setLocalStream(callManager.getLocalStream());
+      setRemoteStream(callManager.getRemoteStream());
       setIsMuted(callManager.getIsMuted());
       setIsCameraOff(callManager.getIsCameraOff());
-    });
+    };
+    syncFromManager();
+    const unsubscribe = callManager.subscribe(syncFromManager);
     return unsubscribe;
   }, []);
 
-  // Attach local and remote media streams to video elements
+  // Attach local and remote media streams to video and audio elements
   useEffect(() => {
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = callManager.getLocalStream();
+    const videoEl = localVideoRef.current;
+    if (videoEl) {
+      videoEl.srcObject = localStream;
     }
-  }, [session?.status, isCameraOff]);
+  }, [session?.status, isCameraOff, localStream]);
 
   useEffect(() => {
+    const isVideoCall = session?.callType === "video";
     if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = callManager.getRemoteStream();
+      remoteVideoRef.current.srcObject = remoteStream;
+      if (remoteStream && typeof remoteVideoRef.current.play === "function") {
+        Promise.resolve(remoteVideoRef.current.play()).catch(() => {});
+      }
     }
-  }, [session?.status]);
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = isVideoCall ? null : remoteStream;
+      if (!isVideoCall && remoteStream && typeof remoteAudioRef.current.play === "function") {
+        Promise.resolve(remoteAudioRef.current.play()).catch(() => {});
+      }
+    }
+  }, [session?.status, session?.callType, remoteStream]);
 
   // Duration counter when call is accepted
   useEffect(() => {
@@ -192,6 +215,7 @@ export function GlobalCallOverlay() {
               className="h-14 w-14 rounded-full p-0 shadow-lg cursor-pointer hover:scale-105 transition-transform"
               onClick={() => callManager.rejectIncomingCall()}
               title="Decline"
+              aria-label="Decline"
             >
               <PhoneOff className="h-6 w-6" />
             </Button>
@@ -201,6 +225,7 @@ export function GlobalCallOverlay() {
               className="h-14 w-14 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white p-0 shadow-lg cursor-pointer hover:scale-105 transition-transform"
               onClick={() => callManager.acceptIncomingCall()}
               title="Accept"
+              aria-label="Accept"
             >
               <Phone className="h-6 w-6" />
             </Button>
@@ -239,6 +264,7 @@ export function GlobalCallOverlay() {
               className="h-14 w-14 rounded-full p-0 shadow-lg cursor-pointer hover:scale-105 transition-transform"
               onClick={() => callManager.endCall()}
               title="Cancel"
+              aria-label="Cancel Call"
             >
               <PhoneOff className="h-6 w-6" />
             </Button>
@@ -308,6 +334,12 @@ export function GlobalCallOverlay() {
             </>
           ) : (
             <div className="flex flex-col items-center gap-2 text-center p-4">
+              <audio
+                ref={remoteAudioRef}
+                autoPlay
+                playsInline
+                className="hidden"
+              />
               <div className="h-16 w-16 rounded-full bg-neutral-800 flex items-center justify-center text-primary shadow-glow">
                 <User className="h-8 w-8" />
               </div>
@@ -326,6 +358,7 @@ export function GlobalCallOverlay() {
             className="rounded-full p-2.5 h-10 w-10 cursor-pointer"
             onClick={() => callManager.toggleMute()}
             title={isMuted ? "Unmute Mic" : "Mute Mic"}
+            aria-label={isMuted ? "Unmute Mic" : "Mute Mic"}
           >
             {isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
           </Button>
@@ -337,6 +370,7 @@ export function GlobalCallOverlay() {
               className="rounded-full p-2.5 h-10 w-10 cursor-pointer"
               onClick={() => callManager.toggleCamera()}
               title={isCameraOff ? "Turn Video On" : "Turn Video Off"}
+              aria-label={isCameraOff ? "Turn Video On" : "Turn Video Off"}
             >
               {isCameraOff ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />}
             </Button>
@@ -348,6 +382,7 @@ export function GlobalCallOverlay() {
             className="rounded-full p-2.5 h-10 w-10 cursor-pointer bg-red-600 hover:bg-red-700"
             onClick={() => callManager.endCall()}
             title="End Call"
+            aria-label="End Call"
           >
             <PhoneOff className="h-4 w-4" />
           </Button>

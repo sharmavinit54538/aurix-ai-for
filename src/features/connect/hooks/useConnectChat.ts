@@ -458,9 +458,10 @@ export function useChatMessages(options: {
         ? await connectApi.sendConversationMessage(targetId, payload)
         : await connectApi.sendChannelMessage(targetId, payload);
     },
-    onSuccess: (savedMsg) => {
+    onSuccess: (savedMsg, vars) => {
       const normalizedSaved: Message = {
         ...savedMsg,
+        clientMessageId: savedMsg.clientMessageId || vars.clientMessageId,
         conversationId: targetType === "dm" ? savedMsg.conversationId || targetId : savedMsg.conversationId,
         channelId: targetType === "channel" ? savedMsg.channelId || targetId : savedMsg.channelId,
         status: "sent",

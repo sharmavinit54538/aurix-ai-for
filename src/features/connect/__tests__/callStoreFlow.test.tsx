@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import React from "react";
+import { GlobalCallOverlay } from "../components/GlobalCallOverlay";
 import {
   callManager,
   normalizeSdpOffer,
@@ -553,6 +554,143 @@ describe("WebRTC Call Store Flow & Reliability", () => {
       const btn = screen.getByRole("button", { name: /call/i });
       expect(btn).not.toBeDisabled();
       expect(btn).toHaveAttribute("title", "Start Call");
+    });
+  });
+
+  // ── 8. Backend Signaling Compatibility, Audio Element & Lifecycle ───
+  describe("Backend Signaling Protocol & Audio/Video UI Fixes", () => {
+    beforeEach(() => {
+      (realtimeClient as any).processedEventIds?.clear();
+    });
+
+    it("handles colon-prefixed events (call:incoming, webrtc:signal ice-candidate) and preserves multiple ICE candidates", async () => {
+      callManager.init();
+      const callId = "call-backend-colon-1";
+      const sdpOffer = { type: "offer", sdp: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n" };
+
+      // Simulate backend triple-emit for same call (call:incoming, incoming_call, call.incoming)
+      for (const ev of ["call:incoming", "incoming_call", "call.incoming"]) {
+        (realtimeClient as any).handleIncomingMessage(
+          JSON.stringify({
+            type: ev,
+            event: ev,
+            data: {
+              id: callId,
+              call_id: callId,
+              caller_id: "user-alice",
+              caller_name: "Alice",
+              callee_id: "user-bob",
+              call_type: "audio",
+              sdp_offer: sdpOffer,
+            },
+          })
+        );
+      }
+
+      expect(callManager.getSession()?.callId).toBe(callId);
+      expect(callManager.getSession()?.status).toBe("ringing");
+      expect(callManager.getSession()?.isInitiator).toBe(false);
+      // Must deduplicate idempotently instead of sending "busy"
+      expect(connectApi.updateCallStatus).not.toHaveBeenCalledWith(callId, "busy");
+
+      await callManager.acceptIncomingCall();
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({
+        audio: true,
+        video: false,
+      });
+      expect(connectApi.sendCallSignal).toHaveBeenCalledWith(callId, {
+        type: "answer",
+        sdp: expect.stringContaining("v=0"),
+      });
+      expect(connectApi.updateCallStatus).toHaveBeenCalledWith(callId, "accepted");
+
+      // Backend sets data.id === callId AND data.type === "ice-candidate" on every signal
+      for (const suffix of ["192.0.2.1 50001", "192.0.2.2 50002"]) {
+        (realtimeClient as any).handleIncomingMessage(
+          JSON.stringify({
+            type: "webrtc:signal",
+            event: "webrtc:signal",
+            data: {
+              id: callId,
+              call_id: callId,
+              signal_type: "ice-candidate",
+              type: "ice-candidate",
+              candidate: {
+                candidate: `candidate:1 1 UDP 2122252543 ${suffix} typ host`,
+                sdpMid: "0",
+                sdpMLineIndex: 0,
+              },
+            },
+          })
+        );
+      }
+
+      const calleePc = createdPeerConnections[0];
+      expect(calleePc.addedCandidates).toHaveLength(2);
+    });
+
+    it("transitions initiator on call:accepted, renders <audio> for voice calls, and cleans up on End Call", async () => {
+      callManager.init();
+      const colleague: Colleague = { id: "user-bob", name: "Dr. Bob", email: "bob@example.com" };
+
+      await callManager.startCall(colleague, "audio");
+      const session = callManager.getSession();
+      expect(session?.isInitiator).toBe(true);
+      expect(session?.recipientName).toBe("Dr. Bob");
+      expect(session?.status).toBe("initiating");
+
+      const { container } = render(<GlobalCallOverlay />);
+      expect(screen.getByText("Dr. Bob")).toBeInTheDocument();
+      expect(screen.getByText(/Calling \(audio\)/i)).toBeInTheDocument();
+
+      // Simulate peer accepting call via backend event
+      act(() => {
+        (realtimeClient as any).handleIncomingMessage(
+          JSON.stringify({
+            type: "call:accepted",
+            event: "call:accepted",
+            data: { id: "call-101", call_id: "call-101", status: "connected" },
+          })
+        );
+      });
+
+      expect(callManager.getSession()?.status).toBe("accepted");
+      const audioEl = container.querySelector("audio");
+      expect(audioEl).not.toBeNull();
+
+      const fakeRemoteAudio = new FakeMediaStream([new FakeMediaStreamTrack("audio")]);
+      const callerPc = createdPeerConnections[0];
+      act(() => {
+        callerPc.ontrack?.({ streams: [fakeRemoteAudio as unknown as MediaStream] } as unknown as RTCTrackEvent);
+      });
+      expect(container.querySelector("audio")?.srcObject).toBe(fakeRemoteAudio);
+
+      const endBtn = screen.getByRole("button", { name: "End Call" });
+      await act(async () => {
+        fireEvent.click(endBtn);
+      });
+      expect(connectApi.updateCallStatus).toHaveBeenCalledWith("call-101", "ended");
+      expect(callerPc.close).toHaveBeenCalled();
+    });
+
+    it("cancels an unaccepted call cleanly and shows permission denied error if getUserMedia fails", async () => {
+      callManager.init();
+      const colleague: Colleague = { id: "user-bob", name: "Dr. Bob", email: "bob@example.com" };
+
+      await callManager.startCall(colleague, "audio");
+      await callManager.endCall();
+      expect(connectApi.updateCallStatus).toHaveBeenCalledWith("call-101", "cancelled");
+
+      // Clear active session immediately to test permission error
+      (callManager as any).activeSession = null;
+      const permErr = Object.assign(new Error("Permission denied"), { name: "NotAllowedError" });
+      navigator.mediaDevices.getUserMedia = vi.fn().mockRejectedValue(permErr);
+
+      await expect(callManager.startCall(colleague, "video")).rejects.toThrow("Permission denied");
+      expect(toast.error).toHaveBeenCalledWith(
+        "Microphone / camera access was denied. Please check browser permissions."
+      );
+      expect(callManager.getSession()?.status).toBe("failed");
     });
   });
 });

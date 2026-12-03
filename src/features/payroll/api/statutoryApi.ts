@@ -11,6 +11,11 @@ import type {
   StatutoryComponent,
 } from "../types/statutory";
 
+export interface StatutoryReportJob {
+  jobId: string;
+  status: "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
+}
+
 export const statutoryApi = {
   /**
    * Fetch government statutory configuration rules from backend.
@@ -44,15 +49,45 @@ export const statutoryApi = {
 
   /**
    * Request backend generation of official statutory filing reports (e.g. PF ECR text file, ESI return).
+   * Returns a job ID for polling. The actual file is downloaded via GET /download endpoint.
    */
   async requestStatutoryReport(
     component: StatutoryComponent,
     periodId: string,
     format: "csv" | "txt" | "xlsx"
-  ): Promise<Blob> {
-    const res = await apiInstance.post(
+  ): Promise<StatutoryReportJob> {
+    const res = await apiInstance.post<{
+      success: boolean;
+      data: StatutoryReportJob;
+    }>(
       `/api/v2/payroll/statutory/reports/${component}`,
       { periodId, format },
+      {
+        headers: { "Cache-Control": "no-store" },
+      }
+    );
+    return res.data.data;
+  },
+
+  /**
+   * Poll for statutory report job status.
+   */
+  async getStatutoryReportStatus(component: StatutoryComponent, jobId: string): Promise<StatutoryReportJob> {
+    const res = await apiInstance.get<{
+      success: boolean;
+      data: StatutoryReportJob;
+    }>(`/api/v2/payroll/statutory/reports/${component}/status/${jobId}`, {
+      headers: { "Cache-Control": "no-store" },
+    });
+    return res.data.data;
+  },
+
+  /**
+   * Download the generated statutory report file.
+   */
+  async downloadStatutoryReport(component: StatutoryComponent, jobId: string): Promise<Blob> {
+    const res = await apiInstance.get(
+      `/api/v2/payroll/statutory/reports/${component}/download/${jobId}`,
       {
         responseType: "blob",
         headers: { "Cache-Control": "no-store" },

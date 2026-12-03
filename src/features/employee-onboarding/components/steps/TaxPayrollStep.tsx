@@ -33,7 +33,7 @@ export function TaxPayrollStep({ initialData, onNext, onPrev }: TaxPayrollStepPr
 
   const onSubmit = async (data: any) => {
     try {
-      const response = await employeeOnboardingApi.saveStep7(data);
+      const response = await employeeOnboardingApi.saveStep(7, data);
       if (response.success) {
         toast.success("Tax & Payroll details saved.");
         onNext();

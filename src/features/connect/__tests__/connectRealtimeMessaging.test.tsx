@@ -187,7 +187,7 @@ describe("Connect Real-Time Messaging, Optimistic UI & Cache Sync", () => {
         },
         lastMessage: {
           content: "Previous DM preview",
-          createdAt: "2026-12-03T09:00:00.000Z",
+          createdAt: new Date(Date.now() - 60_000).toISOString(),
         },
         unreadCount: 0,
       },
@@ -201,7 +201,7 @@ describe("Connect Real-Time Messaging, Optimistic UI & Cache Sync", () => {
         },
         lastMessage: {
           content: "Older thread",
-          createdAt: "2026-12-03T08:00:00.000Z",
+          createdAt: new Date(Date.now() - 120_000).toISOString(),
         },
         unreadCount: 0,
       },
@@ -220,7 +220,7 @@ describe("Connect Real-Time Messaging, Optimistic UI & Cache Sync", () => {
           attachments: [],
           reactions: [],
           replyCount: 0,
-          createdAt: "2026-12-03T09:00:00.000Z",
+          createdAt: new Date(Date.now() - 60_000).toISOString(),
         },
       ],
       hasMore: false,
@@ -409,10 +409,10 @@ describe("Connect Real-Time Messaging, Optimistic UI & Cache Sync", () => {
     await within(feed).findByText("Initial ping");
 
     mockedApi.sendConversationMessage
-      .mockResolvedValueOnce({
+      .mockImplementationOnce(async (_convId, payload) => ({
         id: "srv-dup-1",
         conversationId: "conv-1",
-        clientMessageId: "c-id-1",
+        clientMessageId: payload.clientMessageId,
         senderId: "user-me",
         senderName: "Aarav Sharma",
         content: "Ping",
@@ -422,11 +422,11 @@ describe("Connect Real-Time Messaging, Optimistic UI & Cache Sync", () => {
         reactions: [],
         replyCount: 0,
         createdAt: new Date(Date.now() + 10).toISOString(),
-      })
-      .mockResolvedValueOnce({
+      }))
+      .mockImplementationOnce(async (_convId, payload) => ({
         id: "srv-dup-2",
         conversationId: "conv-1",
-        clientMessageId: "c-id-2",
+        clientMessageId: payload.clientMessageId,
         senderId: "user-me",
         senderName: "Aarav Sharma",
         content: "Ping",
@@ -436,7 +436,7 @@ describe("Connect Real-Time Messaging, Optimistic UI & Cache Sync", () => {
         reactions: [],
         replyCount: 0,
         createdAt: new Date(Date.now() + 20).toISOString(),
-      });
+      }));
 
     const input = screen.getByLabelText("Message input");
     fireEvent.change(input, { target: { value: "Ping" } });
@@ -503,9 +503,10 @@ describe("Connect Real-Time Messaging, Optimistic UI & Cache Sync", () => {
   });
 
   it("polls incrementally while disconnected and stops polling once WS reconnects", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     renderWithQuery(<ConnectDmPage />);
-    await screen.findByText("Initial ping");
+    const feed = await screen.findByTestId("dm-message-feed");
+    await within(feed).findByText("Initial ping");
 
     // Clear initial calls
     mockedApi.getConversationMessages.mockClear();
@@ -539,7 +540,7 @@ describe("Connect Real-Time Messaging, Optimistic UI & Cache Sync", () => {
         limit: 50,
         after: "m-1",
       });
-      expect(screen.getByText("Delivered via polling fallback")).toBeInTheDocument();
+      expect(within(feed).getByText("Delivered via polling fallback")).toBeInTheDocument();
     });
 
     // Reconnect WS -> triggers catch-up & clears polling interval

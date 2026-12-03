@@ -32,6 +32,7 @@ import { payrollApi, type PayslipHistoryItem } from "@/services/payrollApi";
 import {
   myDocumentsApi,
   type DocumentCategory,
+  type DocumentCategoryItem,
   type EmployeeDocument,
   type ProvisionSlip,
 } from "@/services/myDocumentsApi";
@@ -131,7 +132,7 @@ function categoryMatches(categoryName: string, requested: DocumentCategoryLabel)
   return mappings[requested].some((term) => category.includes(term));
 }
 
-function documentCategory(document: EmployeeDocument, categories: DocumentCategory[]) {
+function documentCategory(document: EmployeeDocument, categories: DocumentCategoryItem[]) {
   return categories.find((category) => category.id === document.categoryId)?.name || document.category || "Uncategorised";
 }
 
@@ -161,7 +162,7 @@ export function EmployeeMyDocumentsPage() {
   // Authentication is the only source for the employee scope; this never comes from the URL or UI selection.
   const employeeId = String((workspace.user as { employeeId?: string } | null)?.employeeId || workspace.user?.id || "");
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
-  const [categories, setCategories] = useState<DocumentCategory[]>([]);
+  const [categories, setCategories] = useState<DocumentCategoryItem[]>([]);
   const [payslips, setPayslips] = useState<PayslipHistoryItem[]>([]);
   const [provisionSlips, setProvisionSlips] = useState<ProvisionSlip[]>([]);
   const [activeTab, setActiveTab] = useState<DocumentTab>("all");
@@ -660,10 +661,10 @@ function DocumentsTable({
               </TableCell>
               <TableCell>{documentCategory(document, categories)}</TableCell>
               <TableCell>{document.type || "—"}</TableCell>
-              <TableCell>{formatDate(document.uploadedAt)}</TableCell>
+              <TableCell>{formatDate(document.uploaded_at)}</TableCell>
               <TableCell>
                 <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${statusClass(document.status)}`}>{statusLabel(document.status)}</span>
-                {isRejected && document.rejectionReason ? <p className="mt-1 max-w-56 text-xs text-rose-700 dark:text-rose-300">Reason: {document.rejectionReason}</p> : null}
+                {isRejected && document.rejection_reason ? <p className="mt-1 max-w-56 text-xs text-rose-700 dark:text-rose-300">Reason: {document.rejection_reason}</p> : null}
               </TableCell>
               <TableCell>
                 <div className="flex justify-end gap-1">
@@ -714,7 +715,7 @@ function ProvisionSlipsTable({ items, isLoading, error, busyId, onRetry, onFile 
 type UploadValues = { name: string; category: DocumentCategoryLabel; type: string; description: string; expiryDate: string; file: File | null };
 
 function UploadDocumentDialog({ open, onOpenChange, categories, reuploadTarget, saving, onSubmit }: {
-  open: boolean; onOpenChange: (open: boolean) => void; categories: DocumentCategory[]; reuploadTarget: EmployeeDocument | null; saving: boolean;
+  open: boolean; onOpenChange: (open: boolean) => void; categories: DocumentCategoryItem[]; reuploadTarget: EmployeeDocument | null; saving: boolean;
   onSubmit: (values: UploadValues, isReupload: boolean) => void;
 }) {
   const [values, setValues] = useState<UploadValues>({ name: "", category: "Identity", type: "", description: "", expiryDate: "", file: null });

@@ -81,7 +81,6 @@ export function PayrollPayslipPage() {
     isHr ||
     userPermissions.includes("payroll.view") ||
     userPermissions.includes("payroll.admin") ||
-    userPermissions.includes("*") ||
     isSelf;
 
   // Component State

@@ -11,8 +11,8 @@ export const fetchSidebarPermissions = createAsyncThunk(
 );
 
 const initialState: SidebarState = {
-  userPermissions: ["*"],
-  userRole: "super_admin",
+  userPermissions: [],
+  userRole: null,
   sidebarOpen: true,
   expandedSections: {},
   loading: false,

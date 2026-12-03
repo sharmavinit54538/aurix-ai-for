@@ -47,7 +47,7 @@ export function PayrollPayslipsHubPage() {
   // RBAC Permission Check
   const currentRole = useCurrentRole();
   const permissions = useAppSelector(selectUserPermissions);
-  const isHr = currentRole === "hr_admin" || permissions.includes("payroll.admin") || permissions.includes("payroll.view") || permissions.includes("*");
+  const isHr = currentRole === "hr_admin" || currentRole === "super_admin" || permissions.includes("payroll.admin") || permissions.includes("payroll.view");
 
   // State
   const [payslips, setPayslips] = useState<PayslipHistoryItem[]>([]);

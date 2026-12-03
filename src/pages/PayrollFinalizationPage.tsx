@@ -145,14 +145,12 @@ export function PayrollFinalizationPage() {
 
   const canViewPayroll =
     isPayrollAdmin ||
-    userPermissions.includes("payroll.view") ||
-    userPermissions.includes("*");
+    userPermissions.includes("payroll.view");
 
   const canFinalizePayroll =
     isPayrollAdmin ||
     userPermissions.includes("payroll.finalize") ||
-    userPermissions.includes("payroll.admin") ||
-    userPermissions.includes("*");
+    userPermissions.includes("payroll.admin");
 
   // State: Finalization Data & API status
   const [finalizationData, setFinalizationData] = useState<PayrollFinalizationData | null>(null);
