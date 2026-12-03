@@ -11,8 +11,11 @@ import type {
   ChatCardType,
   ChatChart,
   ChatConversation,
+  ChatDataStatus,
   ChatFeedbackPayload,
   ChatMessage,
+  ChatPaginationMeta,
+  ChatResponseType,
   ChatSourceCitation,
   ChatSuggestionItem,
   ChatTable,
@@ -196,7 +199,7 @@ function mapHttpStatusToFriendlyError(
         message: "Too many requests right now. Please wait a moment before retrying.",
         code: "rate_limited",
         status: 429,
-        retryable: false,
+        retryable: true,
         retryAfterMs,
       };
     case 502:
@@ -308,6 +311,78 @@ function extractData<T>(res: { data?: unknown }, fallback?: T): T {
   return fallback as T;
 }
 
+export function formatMarkdownForRender(content: string): string {
+  if (!content || !content.includes("|")) return content;
+  const hasDelimiter = /\|[\s:-]*-{2,}[\s:-]*\|/.test(content);
+  if (!hasDelimiter) return content;
+
+  const outputLines: string[] = [];
+  let inTableBlock = false;
+
+  for (const rawLine of content.split("\n")) {
+    const lineHasDelimiter = /\|[\s:-]*-{2,}[\s:-]*\|/.test(rawLine);
+    const hasAdjacentRowPipes = /\|[ \t]+\|/.test(rawLine);
+    const trimmed = rawLine.trim();
+
+    if (hasAdjacentRowPipes && (lineHasDelimiter || (inTableBlock && trimmed.startsWith("|")))) {
+      let line = rawLine;
+      const firstPipeIdx = line.indexOf("|");
+      if (firstPipeIdx > 0 && line.slice(0, firstPipeIdx).trim().length > 0) {
+        outputLines.push(line.slice(0, firstPipeIdx).trimEnd(), "");
+        line = line.slice(firstPipeIdx);
+      }
+      const splitRows = line.replace(/\|[ \t]+\|/g, "|\n|").split("\n");
+      for (const row of splitRows) {
+        const cleanRow = row.trim();
+        if (cleanRow) outputLines.push(cleanRow);
+      }
+      inTableBlock = true;
+      continue;
+    }
+
+    inTableBlock = trimmed.startsWith("|") && trimmed.endsWith("|");
+    outputLines.push(rawLine);
+  }
+
+  return outputLines.join("\n");
+}
+
+export function normalizeChatTables(rawTables: unknown): ChatTable[] | undefined {
+  if (!Array.isArray(rawTables)) return undefined;
+  return rawTables.map((rawTable) => {
+    const tbl = (rawTable && typeof rawTable === "object" ? rawTable : {}) as Record<string, unknown>;
+    const rawHeaders = Array.isArray(tbl.headers) ? tbl.headers.map(String) : undefined;
+    const rawColumns = Array.isArray(tbl.columns) ? tbl.columns.map(String) : undefined;
+    const headers = rawHeaders ?? rawColumns ?? [];
+    const normalized: ChatTable = {
+      title: typeof tbl.title === "string" ? tbl.title : "",
+      headers,
+      rows: Array.isArray(tbl.rows) ? (tbl.rows as unknown[][]) : [],
+    };
+    if (rawColumns) {
+      normalized.columns = rawColumns;
+    }
+    if (typeof tbl.total === "number") {
+      normalized.total = tbl.total;
+    }
+    return normalized;
+  });
+}
+
+export function normalizePaginationMeta(rawPagination: unknown): ChatPaginationMeta | undefined {
+  if (!rawPagination || typeof rawPagination !== "object") return undefined;
+  const p = rawPagination as Record<string, unknown>;
+  const totalPages = p.total_pages ?? p.totalPages;
+  const hasMore = p.has_more ?? p.hasMore;
+  return {
+    page: Number(p.page ?? 1),
+    limit: Number(p.limit ?? 10),
+    total: Number(p.total ?? 0),
+    ...(totalPages !== undefined ? { totalPages: Number(totalPages) } : {}),
+    ...(hasMore !== undefined ? { hasMore: Boolean(hasMore) } : {}),
+  };
+}
+
 export function mapToChatMessage(raw: unknown, fallbackConversationId?: string): ChatMessage {
   const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   let content = String(d.answer ?? d.content ?? d.reply ?? d.message ?? "");
@@ -358,7 +433,24 @@ export function mapToChatMessage(raw: unknown, fallbackConversationId?: string):
 
   const sources = Array.isArray(d.sources) ? (d.sources as ChatSourceCitation[]) : undefined;
   const charts = Array.isArray(d.charts) ? (d.charts as ChatChart[]) : undefined;
-  const tables = Array.isArray(d.tables) ? (d.tables as ChatTable[]) : undefined;
+  const tables = normalizeChatTables(d.tables);
+
+  const responseTypeRaw = d.response_type ?? d.responseType;
+  const responseType =
+    typeof responseTypeRaw === "string" ? (responseTypeRaw as ChatResponseType) : undefined;
+  const dataStatusRaw = d.data_status ?? d.dataStatus;
+  const dataStatus =
+    typeof dataStatusRaw === "string" ? (dataStatusRaw as ChatDataStatus) : undefined;
+  const asOfRaw = d.as_of ?? d.asOf;
+  const asOf = typeof asOfRaw === "string" ? asOfRaw : undefined;
+  const source = typeof d.source === "string" ? d.source : undefined;
+  const toolUsedRaw = d.tool_used ?? d.toolUsed;
+  const toolUsed = typeof toolUsedRaw === "string" ? toolUsedRaw : undefined;
+  const warnings = Array.isArray(d.warnings)
+    ? d.warnings.filter((w): w is string => typeof w === "string" && w.trim().length > 0)
+    : undefined;
+  const pagination = normalizePaginationMeta(d.pagination);
+  const toolCall = d.toolCall ?? d.tool_call;
 
   const statusRaw = d.status as MessageDeliveryStatus | undefined;
   const failed = Boolean(d.failed) || statusRaw === "failed";
@@ -400,6 +492,14 @@ export function mapToChatMessage(raw: unknown, fallbackConversationId?: string):
     sources,
     charts,
     tables,
+    responseType,
+    dataStatus,
+    asOf,
+    source,
+    toolUsed,
+    pagination,
+    warnings,
+    ...(toolCall !== undefined ? { toolCall } : {}),
     metadata: (d.metadata && typeof d.metadata === "object"
       ? (d.metadata as Record<string, unknown>)
       : undefined),
@@ -546,16 +646,20 @@ export const aiHubApi = {
     const conversationId = payload.conversationId;
 
     const sendOnce = async () => {
+      const requestBody: Record<string, unknown> = {
+        conversationId,
+        content: text,
+        message: text,
+        agentId: payload.agentId,
+        clientMessageId,
+        requestId: payload.requestId,
+      };
+      if (payload.page !== undefined) requestBody.page = payload.page;
+      if (payload.limit !== undefined) requestBody.limit = payload.limit;
+
       const res = await apiInstance.post(
         "/api/v1/ai-hub/chat-assistant/message",
-        {
-          conversationId,
-          content: text,
-          message: text,
-          agentId: payload.agentId,
-          clientMessageId,
-          requestId: payload.requestId,
-        },
+        requestBody,
         {
           signal: options?.signal,
           timeout: options?.timeoutMs ?? API_TIMEOUTS.aiMessage,
@@ -639,7 +743,7 @@ export const aiHubApi = {
 
     try {
       const streamUrl = buildApiUrl("/api/v1/ai-hub/chat-assistant/stream");
-      const reqBody = JSON.stringify({
+      const reqPayload: Record<string, unknown> = {
         conversationId: payload.conversationId || undefined,
         content: text,
         message: text,
@@ -647,7 +751,10 @@ export const aiHubApi = {
         clientMessageId,
         requestId: payload.requestId,
         stream: true,
-      });
+      };
+      if (payload.page !== undefined) reqPayload.page = payload.page;
+      if (payload.limit !== undefined) reqPayload.limit = payload.limit;
+      const reqBody = JSON.stringify(reqPayload);
 
       const doFetch = async (bearerToken: string | null) =>
         fetch(streamUrl, {
@@ -678,6 +785,19 @@ export const aiHubApi = {
       }
 
       if (!res.ok) {
+        if (res.status === 404 || res.status === 405 || res.status === 501) {
+          clearTimeout(overallTimer);
+          if (idleTimer) {
+            clearTimeout(idleTimer);
+            idleTimer = null;
+          }
+          const fallbackMsg = await aiHubApi.sendChatMessage(
+            { ...payload, clientMessageId },
+            { signal: options?.signal, timeoutMs: overallTimeoutMs },
+          );
+          handlers.onComplete?.(fallbackMsg);
+          return fallbackMsg;
+        }
         let backendDetail = "";
         try {
           const errJson = (await res.json()) as { message?: string; detail?: string };

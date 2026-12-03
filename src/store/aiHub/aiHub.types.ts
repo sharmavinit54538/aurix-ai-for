@@ -96,10 +96,39 @@ export interface ChatChart {
   data: Array<Record<string, unknown>>;
 }
 
+export interface ChatPaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages?: number;
+  total_pages?: number;
+  hasMore?: boolean;
+  has_more?: boolean;
+}
+
+export type ChatResponseType =
+  | "text"
+  | "table"
+  | "summary"
+  | "chart"
+  | "denial"
+  | "clarification"
+  | "error";
+
+export type ChatDataStatus =
+  | "complete"
+  | "empty"
+  | "denied"
+  | "ambiguous"
+  | "partial"
+  | "error";
+
 export interface ChatTable {
   title: string;
   headers: string[];
+  columns?: string[];
   rows: unknown[][];
+  total?: number;
 }
 
 export interface ChatMessage {
@@ -134,6 +163,14 @@ export interface ChatMessage {
   sources?: ChatSourceCitation[];
   charts?: ChatChart[];
   tables?: ChatTable[];
+  responseType?: ChatResponseType;
+  dataStatus?: ChatDataStatus;
+  asOf?: string;
+  source?: string;
+  toolUsed?: string;
+  pagination?: ChatPaginationMeta;
+  warnings?: string[];
+  toolCall?: unknown;
   metadata?: Record<string, unknown>;
 }
 
@@ -165,6 +202,8 @@ export interface SendChatMessagePayload {
   clientMessageId?: string;
   requestId?: string;
   stream?: boolean;
+  page?: number;
+  limit?: number;
 }
 
 export interface ChatAssistantResponse {
@@ -192,6 +231,14 @@ export interface ChatAssistantResponse {
   provider?: string;
   ai_available?: boolean;
   degraded?: boolean;
+  responseType?: ChatResponseType;
+  dataStatus?: ChatDataStatus;
+  asOf?: string;
+  source?: string;
+  toolUsed?: string;
+  pagination?: ChatPaginationMeta;
+  warnings?: string[];
+  toolCall?: unknown;
 }
 
 export interface MessageDeliveryStatusResponse {

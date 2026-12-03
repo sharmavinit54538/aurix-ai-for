@@ -156,7 +156,9 @@ const aiHubSlice = createSlice({
       const list = state.messages[conversationId];
       if (!list) return;
       const msg = list.find(
-        (m) => m.id === assistantMessageId || (m.sender === "ai" && m.clientMessageId === clientMessageId),
+        (m) =>
+          m.id === assistantMessageId ||
+          ((m.sender === "ai" || m.sender === "assistant") && m.clientMessageId === clientMessageId),
       );
       if (msg) {
         msg.content = content;
@@ -178,7 +180,9 @@ const aiHubSlice = createSlice({
       const { conversationId, assistantMessageId, clientMessageId, completed } = action.payload;
       const list = state.messages[conversationId] ?? [];
       const idx = list.findIndex(
-        (m) => m.id === assistantMessageId || (m.sender === "ai" && m.clientMessageId === clientMessageId),
+        (m) =>
+          m.id === assistantMessageId ||
+          ((m.sender === "ai" || m.sender === "assistant") && m.clientMessageId === clientMessageId),
       );
       const finalMsg: ChatMessage = {
         ...completed,
@@ -232,7 +236,9 @@ const aiHubSlice = createSlice({
       const list = state.messages[conversationId];
       if (!list) return;
       const aiIdx = list.findIndex(
-        (m) => m.id === assistantMessageId || (m.sender === "ai" && m.clientMessageId === clientMessageId),
+        (m) =>
+          m.id === assistantMessageId ||
+          ((m.sender === "ai" || m.sender === "assistant") && m.clientMessageId === clientMessageId),
       );
       if (aiIdx !== -1) {
         const current = list[aiIdx];

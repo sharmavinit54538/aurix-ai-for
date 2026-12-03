@@ -14,6 +14,12 @@ import type {
   AutopilotOverview,
   AutopilotWorkflowId,
   AutonomySettings,
+  ChatChart,
+  ChatDataStatus,
+  ChatPaginationMeta,
+  ChatResponseType,
+  ChatSourceCitation,
+  ChatTable,
   ExceptionDecisionPayload,
   PolicyRule,
   ProactiveAlert,
@@ -64,6 +70,9 @@ export interface AlertsQueryParams {
 
 export interface AgentChatResponse {
   content?: string;
+  response?: string;
+  answer?: string;
+  message?: string;
   toolCall?: AgentActionToolCall;
   tool_call?: {
     id?: string;
@@ -73,6 +82,21 @@ export interface AgentChatResponse {
     expected_effect?: string;
     expectedEffect?: string;
   };
+  tables?: ChatTable[];
+  charts?: ChatChart[];
+  sources?: ChatSourceCitation[];
+  suggestions?: string[];
+  followUpQuestions?: string[];
+  follow_up_questions?: string[];
+  responseType?: ChatResponseType;
+  response_type?: ChatResponseType;
+  dataStatus?: ChatDataStatus;
+  data_status?: ChatDataStatus;
+  asOf?: string;
+  as_of?: string;
+  source?: string;
+  pagination?: ChatPaginationMeta;
+  warnings?: string[];
   [key: string]: unknown;
 }
 
@@ -177,16 +201,33 @@ export const autopilotApi = {
   },
 
   // ── 4) HR Agent Chat and Action Execution ─────────────────────────
-  async sendAgentChat(message: string, conversationId?: string): Promise<AgentChatResponse> {
-    const res = await apiInstance.post("/api/v2/autopilot/agent/chat", {
+  async sendAgentChat(
+    message: string,
+    conversationId?: string,
+    options?: { page?: number; limit?: number },
+  ): Promise<AgentChatResponse> {
+    const body: Record<string, unknown> = {
       message,
       conversation_id: conversationId,
-    });
+    };
+    if (options?.page !== undefined) body.page = options.page;
+    if (options?.limit !== undefined) body.limit = options.limit;
+
+    const res = await apiInstance.post("/api/v2/autopilot/agent/chat", body);
     return res.data;
   },
 
-  async sendAgentMessage(body: { message: string; conversationId?: string; context?: Record<string, unknown> }): Promise<AgentChatResponse> {
-    return this.sendAgentChat(body.message, body.conversationId);
+  async sendAgentMessage(body: {
+    message: string;
+    conversationId?: string;
+    context?: Record<string, unknown>;
+    page?: number;
+    limit?: number;
+  }): Promise<AgentChatResponse> {
+    return this.sendAgentChat(body.message, body.conversationId, {
+      page: body.page,
+      limit: body.limit,
+    });
   },
 
   async confirmAgentAction(id: string): Promise<AgentActionToolCall> {

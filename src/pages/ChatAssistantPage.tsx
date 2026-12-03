@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
@@ -8,6 +8,7 @@ import {
   FileText,
   CalendarClock,
   AlertCircle,
+  AlertTriangle,
   RefreshCw,
   Check,
   Loader2,
@@ -18,8 +19,16 @@ import {
   Square,
   History,
   Trash2,
+  ShieldAlert,
+  Info,
+  HelpCircle,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Database,
 } from "lucide-react";
 import { AgentToolCallCard } from "@/features/autopilot/components/AgentToolCallCard";
+import type { AgentToolCall } from "@/features/autopilot/types";
 import { autopilotApi } from "@/features/autopilot/services/autopilotApi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,12 +70,19 @@ import {
   selectAIHubOperationLoading,
   selectAIHubOperationError,
 } from "@/store/aiHub/aiHub.selectors";
-import { aiHubApi, createClientMessageId, normalizeAIError } from "@/services/aiHub.api";
+import {
+  aiHubApi,
+  createClientMessageId,
+  formatMarkdownForRender,
+  normalizeAIError,
+} from "@/services/aiHub.api";
 import { useAuthReady } from "@/lib/auth-bootstrap";
 import type {
   ChatMessage,
   ChatActionRequired,
   ChatChart,
+  ChatPaginationMeta,
+  ChatTable,
   CandidateCardData,
   JobCardData,
   InterviewCardData,
@@ -75,52 +91,230 @@ import type {
   PayrollCardData,
 } from "@/store/aiHub/aiHub.types";
 
+export { formatMarkdownForRender };
+
 const COMMAND_SUGGESTIONS = [
-  { label: "Apply 2 days leave", cmd: "Apply 2 days casual leave from Monday" },
-  { label: "Send last payslip", cmd: "Send my last payslip to my email" },
-  { label: "Experience letter", cmd: "I need an experience letter generated" },
-  { label: "Active job postings", cmd: "List active job openings" },
-  { label: "Show onboarding progress", cmd: "Show employee onboarding progress" },
-  { label: "Payroll & attendance summary", cmd: "Show monthly payroll and attendance summary" },
+  { label: "Who is absent today?", cmd: "Who is absent today?" },
+  { label: "Department distribution", cmd: "Show department-wise employee distribution" },
+  { label: "Pending leave requests", cmd: "Show pending leave requests" },
+  { label: "Current payroll status", cmd: "What is the current payroll status?" },
+  { label: "Serving notice period", cmd: "Who is serving notice period?" },
+  { label: "My employee info", cmd: "Show my employee information" },
 ];
 
 const SESSION_KEY = "lastActiveChatConversationId";
 const PENDING_KEY = "lastPendingChatMessage";
+const CLIENT_TABLE_PAGE_SIZE = 10;
 
-export function formatMarkdownForRender(content: string): string {
-  if (!content || !content.includes("|")) return content;
-  const hasDelimiter = /\|[\s:-]*-{2,}[\s:-]*\|/.test(content);
-  if (!hasDelimiter) return content;
-
-  const outputLines: string[] = [];
-  let inTableBlock = false;
-
-  for (const rawLine of content.split("\n")) {
-    const lineHasDelimiter = /\|[\s:-]*-{2,}[\s:-]*\|/.test(rawLine);
-    const hasAdjacentRowPipes = /\|[ \t]+\|/.test(rawLine);
-    const trimmed = rawLine.trim();
-
-    if (hasAdjacentRowPipes && (lineHasDelimiter || (inTableBlock && trimmed.startsWith("|")))) {
-      let line = rawLine;
-      const firstPipeIdx = line.indexOf("|");
-      if (firstPipeIdx > 0 && line.slice(0, firstPipeIdx).trim().length > 0) {
-        outputLines.push(line.slice(0, firstPipeIdx).trimEnd(), "");
-        line = line.slice(firstPipeIdx);
-      }
-      const splitRows = line.replace(/\|[ \t]+\|/g, "|\n|").split("\n");
-      for (const row of splitRows) {
-        const cleanRow = row.trim();
-        if (cleanRow) outputLines.push(cleanRow);
-      }
-      inTableBlock = true;
-      continue;
-    }
-
-    inTableBlock = trimmed.startsWith("|") && trimmed.endsWith("|");
-    outputLines.push(rawLine);
+function sanitizeMarkdownHref(href?: string): string | null {
+  if (!href) return null;
+  const trimmed = href.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") || trimmed.startsWith("#")) {
+    return trimmed;
   }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:") {
+      return trimmed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
-  return outputLines.join("\n");
+function formatAsOfTime(asOf?: string): string | null {
+  if (!asOf) return null;
+  const parsed = new Date(asOf);
+  if (Number.isNaN(parsed.getTime())) return asOf;
+  return parsed.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatTableCell(cell: unknown): string {
+  if (cell === null || cell === undefined || cell === "") return "—";
+  if (typeof cell === "object") {
+    try {
+      return JSON.stringify(cell);
+    } catch {
+      return String(cell);
+    }
+  }
+  return String(cell);
+}
+
+function getOriginatingQuery(messages: ChatMessage[], currentIdx: number, fallbackQuery: string): string {
+  for (let i = currentIdx - 1; i >= 0; i--) {
+    const candidate = messages[i];
+    if ((candidate.role === "user" || candidate.sender === "user") && candidate.content.trim()) {
+      return candidate.content.trim();
+    }
+  }
+  return fallbackQuery;
+}
+
+function StructuredTableCard({
+  table,
+  pagination,
+  isBusy,
+  onServerPageChange,
+}: {
+  table: ChatTable;
+  pagination?: ChatPaginationMeta;
+  isBusy: boolean;
+  onServerPageChange?: (page: number, limit?: number) => void;
+}) {
+  const [clientPage, setClientPage] = useState(1);
+  const headers = table.headers?.length ? table.headers : table.columns ?? [];
+  const rows = useMemo(() => (Array.isArray(table.rows) ? table.rows : []), [table.rows]);
+
+  useEffect(() => {
+    setClientPage(1);
+  }, [rows]);
+
+  const serverTotalPages = pagination
+    ? pagination.totalPages ??
+      pagination.total_pages ??
+      Math.max(1, Math.ceil((pagination.total || rows.length) / Math.max(1, pagination.limit || 10)))
+    : 1;
+  const serverHasMore = Boolean(pagination?.hasMore ?? pagination?.has_more);
+  const serverPage = pagination?.page ?? 1;
+  const useServerPagination = Boolean(
+    pagination &&
+      onServerPageChange &&
+      (serverHasMore || serverPage > 1 || serverTotalPages > 1),
+  );
+
+  const clientTotalPages = Math.max(1, Math.ceil(rows.length / CLIENT_TABLE_PAGE_SIZE));
+  const useClientPagination = !useServerPagination && rows.length > CLIENT_TABLE_PAGE_SIZE;
+
+  const visibleRows = useClientPagination
+    ? rows.slice((clientPage - 1) * CLIENT_TABLE_PAGE_SIZE, clientPage * CLIENT_TABLE_PAGE_SIZE)
+    : rows;
+
+  const totalRecordCount = table.total ?? pagination?.total;
+  const showCountBadge = totalRecordCount !== undefined;
+
+  const activePage = useServerPagination ? serverPage : clientPage;
+  const activeTotalPages = useServerPagination ? Math.max(serverTotalPages, serverHasMore ? serverPage + 1 : serverPage) : clientTotalPages;
+  const canPrev = activePage > 1 && (!useServerPagination || !isBusy);
+  const canNext = useServerPagination
+    ? !isBusy && (serverHasMore || serverPage < serverTotalPages)
+    : clientPage < clientTotalPages;
+
+  return (
+    <div className="w-full min-w-0 rounded-xl border border-border bg-background/85 shadow-sm overflow-hidden">
+      {(table.title || showCountBadge) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border/50 bg-muted/30">
+          <div className="text-xs font-semibold text-foreground truncate min-w-0">
+            {table.title || "HR Data"}
+          </div>
+          {showCountBadge && (
+            <Badge variant="secondary" className="text-[10px] shrink-0">
+              {totalRecordCount} {totalRecordCount === 1 ? "record" : "records"}
+            </Badge>
+          )}
+        </div>
+      )}
+      <div className="w-full overflow-x-auto">
+        <table
+          aria-label={table.title || "HR Data Table"}
+          className="w-full text-[11px] text-left border-collapse"
+        >
+          {headers.length > 0 && (
+            <thead>
+              <tr className="border-b border-border/50 text-muted-foreground bg-muted/20">
+                {headers.map((h, hIdx) => (
+                  <th
+                    key={hIdx}
+                    scope="col"
+                    className="px-2.5 py-1.5 font-semibold whitespace-nowrap"
+                  >
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {visibleRows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={Math.max(1, headers.length)}
+                  className="px-2.5 py-3 text-center text-muted-foreground"
+                >
+                  No rows available
+                </td>
+              </tr>
+            ) : (
+              visibleRows.map((row, rIdx) => (
+                <tr
+                  key={rIdx}
+                  className="border-b border-border/30 last:border-0 hover:bg-muted/40 transition-colors"
+                >
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx} className="px-2.5 py-1.5 align-top whitespace-nowrap">
+                      {formatTableCell(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      {(useServerPagination || useClientPagination) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-t border-border/50 bg-muted/20 text-[11px] text-muted-foreground">
+          <span>
+            Page {activePage} of {activeTotalPages}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Previous page"
+              disabled={!canPrev}
+              onClick={() => {
+                if (useServerPagination && onServerPageChange) {
+                  onServerPageChange(serverPage - 1, pagination?.limit);
+                } else {
+                  setClientPage((p) => Math.max(1, p - 1));
+                }
+              }}
+              className="h-6 px-2 text-[10px] gap-1 cursor-pointer"
+            >
+              <ChevronLeft className="h-3 w-3" />
+              Previous
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Next page"
+              disabled={!canNext}
+              onClick={() => {
+                if (useServerPagination && onServerPageChange) {
+                  onServerPageChange(serverPage + 1, pagination?.limit);
+                } else {
+                  setClientPage((p) => Math.min(clientTotalPages, p + 1));
+                }
+              }}
+              className="h-6 px-2 text-[10px] gap-1 cursor-pointer"
+            >
+              Next
+              <ChevronRight className="h-3 w-3" />
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 const WELCOME_MESSAGE: ChatMessage = {
@@ -415,7 +609,13 @@ export default function ChatAssistantPage() {
   const handleExecuteCommand = useCallback(
     async (
       q: string,
-      retryOptions?: { messageId?: string; clientMessageId?: string; restoreInputOnError?: boolean },
+      retryOptions?: {
+        messageId?: string;
+        clientMessageId?: string;
+        restoreInputOnError?: boolean;
+        page?: number;
+        limit?: number;
+      },
     ) => {
       const trimmed = q.trim();
       if (!trimmed || isBusy || sendLockRef.current) return;
@@ -553,6 +753,8 @@ export default function ChatAssistantPage() {
             agentId: "general-copilot",
             clientMessageId,
             stream: true,
+            ...(retryOptions?.page !== undefined ? { page: retryOptions.page } : {}),
+            ...(retryOptions?.limit !== undefined ? { limit: retryOptions.limit } : {}),
           },
           {
             onStatus: (evt) => {
@@ -969,20 +1171,25 @@ export default function ChatAssistantPage() {
     chatAssistantSection?.conversations || chatAssistantSection?.data?.conversations || [];
 
   return (
-    <div className="h-[calc(100vh-140px)] min-h-[600px] flex flex-col">
+    <div className="h-[calc(100vh-140px)] min-h-[560px] w-full min-w-0 flex flex-col">
       {/* Main Chat Window */}
-      <div className="flex flex-1 flex-col rounded-2xl border border-border bg-card/60 backdrop-blur-xl shadow-sm overflow-hidden relative">
+      <div className="flex flex-1 flex-col min-w-0 rounded-2xl border border-border bg-card/60 backdrop-blur-xl shadow-sm overflow-hidden relative">
         {/* Chat Window Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-border/60 bg-card/80 backdrop-blur shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-3 border-b border-border/60 bg-card/80 backdrop-blur shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-8 w-8 shrink-0 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
               <MessageSquare className="h-4 w-4" />
             </div>
-            <div className="text-sm font-semibold text-foreground">
-              OFC360 AI Assistant
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-foreground truncate">
+                OFC360 AI Assistant
+              </div>
+              <div className="text-[11px] text-muted-foreground truncate">
+                Real-time Authorized HR Intelligence
+              </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {conversations.length > 0 && (
               <div className="relative">
                 <Button
@@ -1041,12 +1248,15 @@ export default function ChatAssistantPage() {
         </div>
 
         {/* Messages Feed */}
-          <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
-            {msgs.map((m) => {
+          <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden p-3 sm:p-5 text-xs">
+            {msgs.map((m, mIdx) => {
               const isUser = m.role === "user" || m.sender === "user";
               const isSystem = m.role === "system" || m.sender === "system";
               const isFailed = failedMessageIds.has(m.id) || Boolean(m.failed);
               const isActionExecuted = executedActionMessageIds.has(m.id);
+              const originatingQuery = !isUser ? getOriginatingQuery(msgs, mIdx, lastQuery) : "";
+              const formattedAsOf = !isUser ? formatAsOfTime(m.asOf) : null;
+              const isDataError = !isUser && m.dataStatus === "error";
 
               if (isSystem) {
                 return (
@@ -1062,10 +1272,10 @@ export default function ChatAssistantPage() {
               return (
                 <div
                   key={m.id}
-                  className={`flex ${isUser ? "justify-end" : "justify-start"}`}
+                  className={`flex min-w-0 ${isUser ? "justify-end" : "justify-start"}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl p-4 leading-relaxed ${
+                    className={`min-w-0 max-w-[92%] sm:max-w-[85%] rounded-2xl p-3 sm:p-4 leading-relaxed break-words ${
                       isUser
                         ? isFailed
                           ? "bg-destructive/15 text-foreground border border-destructive/60 shadow-sm"
@@ -1073,6 +1283,109 @@ export default function ChatAssistantPage() {
                         : "bg-accent/80 text-foreground border border-border/60"
                     }`}
                   >
+                    {/* Status Callout Banners for Authorized HR Responses */}
+                    {!isUser && m.dataStatus === "denied" && (
+                      <div
+                        role="status"
+                        className="mb-2.5 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+                      >
+                        <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <div className="font-semibold">Permission Restricted</div>
+                          {!m.content.trim() && (
+                            <p className="text-[11px] opacity-90">
+                              Your current role does not have permission to access this HR data.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {!isUser && m.dataStatus === "empty" && (
+                      <div
+                        role="status"
+                        className="mb-2.5 flex items-start gap-2 rounded-xl border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground"
+                      >
+                        <Info className="h-4 w-4 shrink-0 mt-0.5 text-primary" />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-foreground">No Matching Records</div>
+                          <p className="text-[11px]">
+                            No records matched this query within your authorized scope.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {!isUser && m.dataStatus === "ambiguous" && (
+                      <div
+                        role="status"
+                        className="mb-2.5 flex items-start gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-700 dark:text-sky-300"
+                      >
+                        <HelpCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <div className="font-semibold">Clarification Needed</div>
+                          <p className="text-[11px] opacity-90">
+                            Please select an option below or specify the exact employee, department, or period.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {!isUser && (m.dataStatus === "partial" || (m.warnings && m.warnings.length > 0 && !isDataError)) && (
+                      <div
+                        role="status"
+                        className="mb-2.5 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+                      >
+                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                        <div className="min-w-0 space-y-1">
+                          <div className="font-semibold">Partial Results</div>
+                          {m.warnings && m.warnings.length > 0 ? (
+                            <ul className="list-disc pl-4 text-[11px] space-y-0.5">
+                              {m.warnings.map((warn, wIdx) => (
+                                <li key={wIdx}>{warn}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-[11px] opacity-90">
+                              Some requested sections could not be fully retrieved.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {isDataError && (
+                      <div
+                        role="alert"
+                        className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                      >
+                        <div className="flex items-start gap-2 min-w-0">
+                          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <div className="font-semibold">Data Retrieval Failed</div>
+                            <p className="text-[11px] opacity-90">
+                              {m.content.trim() || "Unable to fetch authorized HR records right now. Please retry."}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isBusy}
+                          onClick={() =>
+                            originatingQuery
+                              ? void handleExecuteCommand(originatingQuery)
+                              : handleRetry()
+                          }
+                          className="h-7 text-[11px] gap-1 border-destructive/40 text-destructive hover:bg-destructive/15 shrink-0 cursor-pointer"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Retry
+                        </Button>
+                      </div>
+                    )}
+
                     {/* Message Content: Markdown for Assistant, Plain Text for User */}
                     {isUser ? (
                       <div className="text-xs whitespace-pre-wrap">
@@ -1090,7 +1403,7 @@ export default function ChatAssistantPage() {
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />
                         <span className="animate-pulse">Thinking...</span>
                       </div>
-                    ) : (
+                    ) : isDataError ? null : m.content.trim() ? (
                       <div className="text-xs leading-relaxed prose dark:prose-invert max-w-none text-foreground">
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm]}
@@ -1129,18 +1442,34 @@ export default function ChatAssistantPage() {
                                 {children}
                               </strong>
                             ),
+                            a: ({ href, children }) => {
+                              const safeHref = sanitizeMarkdownHref(href);
+                              if (!safeHref) {
+                                return <span>{children}</span>;
+                              }
+                              const isExternal = /^https?:\/\//i.test(safeHref);
+                              return (
+                                <a
+                                  href={safeHref}
+                                  className="text-primary underline underline-offset-2 hover:opacity-80 break-all"
+                                  {...(isExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                                >
+                                  {children}
+                                </a>
+                              );
+                            },
                             code: ({ children }) => (
-                              <code className="rounded bg-muted/60 px-1 py-0.5 font-mono text-[11px] text-foreground">
+                              <code className="rounded bg-muted/60 px-1 py-0.5 font-mono text-[11px] text-foreground break-words">
                                 {children}
                               </code>
                             ),
                             table: ({ children }) => (
-                              <div className="overflow-x-auto my-2 rounded-lg border border-border">
+                              <div className="overflow-x-auto max-w-full my-2 rounded-lg border border-border">
                                 <table className="w-full text-[11px] text-left">{children}</table>
                               </div>
                             ),
                             th: ({ children }) => (
-                              <th className="px-2 py-1 bg-muted/40 font-semibold border-b border-border">
+                              <th scope="col" className="px-2 py-1 bg-muted/40 font-semibold border-b border-border whitespace-nowrap">
                                 {children}
                               </th>
                             ),
@@ -1152,7 +1481,7 @@ export default function ChatAssistantPage() {
                           {formatMarkdownForRender(m.content)}
                         </ReactMarkdown>
                       </div>
-                    )}
+                    ) : null}
 
                     {/* Render Rich Result Cards: Candidate */}
                     {m.cardType === "candidate" && m.cardData && (
@@ -1304,45 +1633,26 @@ export default function ChatAssistantPage() {
                       </div>
                     )}
 
-                    {/* Structured Backend Tables (Rendered only once) */}
-                    {m.tables && m.tables.length > 0 && (
-                      <div className="mt-3 space-y-2">
+                    {/* Structured Backend Tables (Rendered only once, never on error state) */}
+                    {!isDataError && m.tables && m.tables.length > 0 && (
+                      <div className="mt-3 space-y-2.5 w-full min-w-0">
                         {m.tables.map((tbl, tIdx) => (
-                          <div
+                          <StructuredTableCard
                             key={tIdx}
-                            className="overflow-x-auto rounded-xl border border-border bg-background/80 p-2 shadow-sm"
-                          >
-                            {tbl.title && (
-                              <div className="text-xs font-semibold px-2 py-1 text-foreground">
-                                {tbl.title}
-                              </div>
-                            )}
-                            <table className="w-full text-[11px] text-left">
-                              <thead>
-                                <tr className="border-b border-border/50 text-muted-foreground">
-                                  {tbl.headers.map((h, hIdx) => (
-                                    <th key={hIdx} className="px-2 py-1">
-                                      {h}
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {tbl.rows.map((row, rIdx) => (
-                                  <tr
-                                    key={rIdx}
-                                    className="border-b border-border/30 last:border-0 hover:bg-muted/40"
-                                  >
-                                    {row.map((cell, cIdx) => (
-                                      <td key={cIdx} className="px-2 py-1">
-                                        {String(cell ?? "—")}
-                                      </td>
-                                    ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
+                            table={tbl}
+                            pagination={tIdx === 0 ? m.pagination : undefined}
+                            isBusy={isBusy}
+                            onServerPageChange={
+                              originatingQuery
+                                ? (nextPage, limit) => {
+                                    void handleExecuteCommand(originatingQuery, {
+                                      page: nextPage,
+                                      limit,
+                                    });
+                                  }
+                                : undefined
+                            }
+                          />
                         ))}
                       </div>
                     )}
@@ -1373,10 +1683,10 @@ export default function ChatAssistantPage() {
                     )}
 
                     {/* Autopilot HR Tool Call Proposal & Execution Card */}
-                    {(m as any).toolCall && (
+                    {Boolean(m.toolCall && typeof m.toolCall === "object") && (
                       <div className="mt-3">
                         <AgentToolCallCard
-                          toolCall={(m as any).toolCall}
+                          toolCall={m.toolCall as AgentToolCall}
                           onConfirm={async (id) => {
                             await autopilotApi.confirmAgentAction(id);
                             toast.success("Action executed via Autopilot");
@@ -1414,11 +1724,13 @@ export default function ChatAssistantPage() {
                       </div>
                     )}
 
-                    {/* Contextual Follow-up Suggestions */}
+                    {/* Contextual Follow-up / Disambiguation Suggestions */}
                     {m.suggestions && m.suggestions.length > 0 && (
                       <div className="mt-3 pt-2 border-t border-border/40">
                         <div className="text-[10px] font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
-                          Suggested queries:
+                          {m.dataStatus === "ambiguous"
+                            ? "Select an option to clarify:"
+                            : "Suggested queries:"}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {m.suggestions.map((sug, sIdx) => (
@@ -1427,12 +1739,30 @@ export default function ChatAssistantPage() {
                               type="button"
                               onClick={() => handleExecuteCommand(sug)}
                               disabled={isBusy}
-                              className="text-[11px] px-2.5 py-1 rounded-full bg-background/70 hover:bg-background border border-border text-foreground/80 hover:text-foreground transition-colors text-left cursor-pointer"
+                              className="text-[11px] px-2.5 py-1 rounded-full bg-background/70 hover:bg-background border border-border text-foreground/80 hover:text-foreground transition-colors text-left cursor-pointer max-w-full break-words"
                             >
                               {sug}
                             </button>
                           ))}
                         </div>
+                      </div>
+                    )}
+
+                    {/* Data Freshness & Source Metadata Footer */}
+                    {!isUser && (formattedAsOf || m.source) && (
+                      <div className="mt-2.5 pt-2 border-t border-border/30 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                        {formattedAsOf && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3 w-3 shrink-0" />
+                            As of {formattedAsOf}
+                          </span>
+                        )}
+                        {m.source && (
+                          <span className="inline-flex items-center gap-1">
+                            <Database className="h-3 w-3 shrink-0" />
+                            Source: {m.source}
+                          </span>
+                        )}
                       </div>
                     )}
 
@@ -1496,6 +1826,23 @@ export default function ChatAssistantPage() {
               );
             })}
 
+            {/* Starter HR Intelligence Suggestions (shown on fresh welcome screen) */}
+            {msgs.length <= 1 && suggestions.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {suggestions.map((item, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleExecuteCommand(item.cmd)}
+                    className="text-[11px] px-3 py-1.5 rounded-full border border-border bg-background/80 hover:bg-accent text-foreground/85 hover:text-foreground transition-colors text-left cursor-pointer max-w-full break-words"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Inline Error Bubble with Retry Option */}
             {Boolean(combinedError) && (
               <div className="flex justify-start">
@@ -1530,13 +1877,13 @@ export default function ChatAssistantPage() {
               e.preventDefault();
               handleExecuteCommand(input);
             }}
-            className="flex items-center gap-2 border-t border-border p-3 bg-card/80 backdrop-blur"
+            className="flex items-center gap-2 border-t border-border p-2.5 sm:p-3 bg-card/80 backdrop-blur min-w-0"
           >
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask or command OFC360 AI… (e.g. Schedule interview for Siddharth tomorrow 2 PM)"
-              className="text-xs h-10"
+              placeholder="Ask OFC360 AI about attendance, leaves, payroll, or team…"
+              className="text-xs h-10 min-w-0 flex-1"
               disabled={isConfirmingAction}
             />
             {isStreaming ? (
@@ -1544,7 +1891,7 @@ export default function ChatAssistantPage() {
                 type="button"
                 variant="outline"
                 onClick={handleStopGenerating}
-                className="h-10 px-4 gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10 cursor-pointer"
+                className="h-10 px-3 sm:px-4 shrink-0 gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10 cursor-pointer"
               >
                 <Square className="h-3.5 w-3.5 fill-current" />
                 Stop generating
@@ -1553,7 +1900,7 @@ export default function ChatAssistantPage() {
               <Button
                 type="submit"
                 disabled={isBusy || !input.trim()}
-                className="h-10 px-4 bg-gradient-brand text-brand-foreground shadow-glow gap-1.5 cursor-pointer"
+                className="h-10 px-3 sm:px-4 shrink-0 bg-gradient-brand text-brand-foreground shadow-glow gap-1.5 cursor-pointer"
               >
                 {isBusy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

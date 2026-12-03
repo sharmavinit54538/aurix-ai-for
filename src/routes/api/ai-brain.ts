@@ -1,15 +1,7 @@
-import { createAiGatewayProvider } from "@/lib/ai-gateway.server";
-import { getAgent } from "@/lib/ai/agents";
-import { createHrTools } from "@/lib/ai/hr-tools";
 import { requireAuth } from "@/lib/require-auth.server";
 import { checkRateLimit } from "@/lib/rate-limiter.server";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  convertToModelMessages,
-  stepCountIs,
-  streamText,
-  type UIMessage,
-} from "ai";
+import type { UIMessage } from "ai";
 
 interface BrainRequestBody {
   messages?: UIMessage[];
@@ -17,16 +9,19 @@ interface BrainRequestBody {
   model?: string;
 }
 
-const ALLOWED_MODELS = new Set([
-  "google/gemini-3-flash-preview",
-  "google/gemini-2.5-flash",
-  "google/gemini-2.5-pro",
-  "openai/gpt-5",
-  "openai/gpt-5-mini",
-]);
-
 const MAX_PAYLOAD_BYTES = 100 * 1024; // 100KB
 const MAX_MESSAGES_COUNT = 40;
+const UPSTREAM_TIMEOUT_MS = 120_000;
+
+function resolveBackendBaseUrl(): string | null {
+  const raw = (process.env.VITE_API_URL || process.env.API_BASE_URL || "").trim();
+  if (!raw) return null;
+  let url = raw.replace(/\/+$/, "").replace(/\/api(\/v1)?$/, "");
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    url = `https://${url}`;
+  }
+  return url;
+}
 
 export const Route = createFileRoute("/api/ai-brain")({
   server: {
@@ -75,7 +70,7 @@ export const Route = createFileRoute("/api/ai-brain")({
           );
         }
 
-        const { messages, agentId, model: modelOverride } = body;
+        const { messages, agentId, model } = body;
 
         // ── 4. Message Validation ───────────────────────────────────
         if (!Array.isArray(messages) || messages.length === 0) {
@@ -94,51 +89,65 @@ export const Route = createFileRoute("/api/ai-brain")({
           );
         }
 
-        const key = process.env.AI_GATEWAY_API_KEY || process.env.OPENAI_API_KEY;
-        if (!key) {
+        // ── 5. Backend Proxy (never send HR data to external OpenAI/Google keys) ──
+        const backendBase = resolveBackendBaseUrl();
+        if (!backendBase) {
           return new Response(
-            JSON.stringify({ error: "AI service is temporarily unavailable" }),
-            { status: 500, headers: { "Content-Type": "application/json" } },
+            JSON.stringify({ error: "AI Brain backend service is not configured." }),
+            { status: 503, headers: { "Content-Type": "application/json" } },
           );
         }
 
-        const agent = getAgent(agentId);
-        const modelName =
-          modelOverride && ALLOWED_MODELS.has(modelOverride)
-            ? modelOverride
-            : "google/gemini-3-flash-preview";
-
-        const gateway = createAiGatewayProvider(key);
-
-        // Scope HR tools with the user's verified token and role
-        const tools = createHrTools({
-          token: auth.token,
-          role: auth.user.role || undefined,
-        });
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+        const onAbort = () => controller.abort();
+        request.signal?.addEventListener("abort", onAbort, { once: true });
 
         try {
-          const result = streamText({
-            model: gateway(modelName),
-            system: agent.system,
-            messages: await convertToModelMessages(messages),
-            tools,
-            stopWhen: stepCountIs(8),
+          const upstreamHeaders: Record<string, string> = {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${auth.token}`,
+            Accept: request.headers.get("accept") || "text/event-stream, application/json",
+          };
+          const reqId = request.headers.get("x-request-id");
+          if (reqId) {
+            upstreamHeaders["X-Request-ID"] = reqId;
+          }
+
+          const upstream = await fetch(`${backendBase}/api/v1/ai-brain`, {
+            method: "POST",
+            headers: upstreamHeaders,
+            body: JSON.stringify({
+              messages,
+              agentId,
+              model,
+            }),
+            signal: controller.signal,
           });
 
-          return result.toUIMessageStreamResponse({
-            originalMessages: messages,
-            headers: {
-              "X-OFC360-Agent": agent.id,
-              "X-OFC360-Model": modelName,
-            },
+          const responseHeaders = new Headers();
+          const contentType = upstream.headers.get("content-type");
+          if (contentType) {
+            responseHeaders.set("Content-Type", contentType);
+          }
+          const cacheControl = upstream.headers.get("cache-control");
+          if (cacheControl) {
+            responseHeaders.set("Cache-Control", cacheControl);
+          }
+
+          return new Response(upstream.body, {
+            status: upstream.status,
+            headers: responseHeaders,
           });
         } catch (err) {
-          // Log internal error on server; never leak stack traces or internal errors to client
-          console.error("[ai-brain] Streaming execution error:", err);
+          console.error("[ai-brain] Backend proxy error:", err);
           return new Response(
-            JSON.stringify({ error: "AI Brain processing failed. Please try again later." }),
-            { status: 500, headers: { "Content-Type": "application/json" } },
+            JSON.stringify({ error: "AI Brain backend service is temporarily unavailable." }),
+            { status: 503, headers: { "Content-Type": "application/json" } },
           );
+        } finally {
+          clearTimeout(timer);
+          request.signal?.removeEventListener("abort", onAbort);
         }
       },
     },

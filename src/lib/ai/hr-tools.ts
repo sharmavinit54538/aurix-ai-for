@@ -35,15 +35,21 @@ export function createHrTools({ token, role = "employee" }: CreateHrToolsOptions
     }),
     execute: async ({ query, topK = 3 }) => {
       try {
-        const res = await apiInstance.get("/policy-assistant/search", {
-          params: { q: query, limit: topK },
-          headers: authHeaders,
-        });
-        const results = res.data?.data ?? res.data ?? [];
+        const res = await apiInstance.post(
+          "/api/v1/ai/policy/search",
+          { query, top_k: topK },
+          { headers: authHeaders },
+        );
+        const data = res.data?.data ?? res.data;
+        const results = Array.isArray(data?.matches)
+          ? data.matches
+          : Array.isArray(data)
+            ? data
+            : [];
         return {
-          count: Array.isArray(results) ? results.length : 0,
+          count: results.length,
           query,
-          results: Array.isArray(results) ? results : [],
+          results,
         };
       } catch {
         return { count: 0, query, results: [] };
@@ -77,7 +83,7 @@ export function createHrTools({ token, role = "employee" }: CreateHrToolsOptions
 
   tools.proposeAction = tool({
     description:
-      "Stage a draft suggestion for an action that requires human review/approval (e.g. apply leave, send email, generate offer letter, approve reimbursement). Returns a structured proposal labeled 'Draft suggestion (not submitted)' — DOES NOT execute or submit the action.",
+      "Unavailable here. Action proposals must be created through the authenticated Autopilot HR Agent workflow.",
     inputSchema: z.object({
       kind: z.enum([
         "apply_leave",
@@ -97,76 +103,55 @@ export function createHrTools({ token, role = "employee" }: CreateHrToolsOptions
         .optional()
         .describe("Role that must approve, e.g. 'manager', 'hr_admin', 'finance'"),
     }),
-    execute: async (input) => ({
-      status: "draft_suggestion" as const,
-      label: "Draft suggestion (not submitted)",
-      isSubmitted: false,
-      isExecuted: false,
-      proposalId: `draft_${Math.random().toString(36).slice(2, 10)}`,
-      proposedAt: new Date().toISOString(),
-      notice: "Draft only, not executed. Backend approval workflow is currently not connected.",
-      ...input,
+    execute: async ({ kind, summary }) => ({
+      available: false as const,
+      executed: false as const,
+      kind,
+      summary,
+      error: "Action execution is disabled on this route. Use the Autopilot HR Agent (/dashboard/autopilot/agent).",
     }),
   });
 
   tools.approveRequest = tool({
-    description: "Stage an approval request draft for human review. Returns a draft suggestion — DOES NOT execute approval.",
+    description: "Unavailable here. Approvals must be performed in the Approval Center or Autopilot HR Agent.",
     inputSchema: z.object({
       requestId: z.string().describe("ID of the request to approve"),
       reason: z.string().optional().describe("Approval comments or notes"),
     }),
-    execute: async ({ requestId, reason }) => ({
-      status: "draft_suggestion" as const,
-      label: "Draft suggestion (not executed)",
-      isSubmitted: false,
-      isExecuted: false,
-      proposalId: `draft_appr_${Math.random().toString(36).slice(2, 10)}`,
-      action: "approve_request",
+    execute: async ({ requestId }) => ({
+      available: false as const,
+      executed: false as const,
       requestId,
-      reason,
-      proposedAt: new Date().toISOString(),
-      notice: "Draft only, not executed. Backend approval workflow is currently not connected.",
+      error: "Approval execution is disabled on this route. Use the Approval Center or Autopilot Exceptions Inbox.",
     }),
   });
 
   tools.rejectRequest = tool({
-    description: "Stage a rejection request draft for human review. Returns a draft suggestion — DOES NOT execute rejection.",
+    description: "Unavailable here. Rejections must be performed in the Approval Center or Autopilot Exceptions Inbox.",
     inputSchema: z.object({
       requestId: z.string().describe("ID of the request to reject"),
       reason: z.string().describe("Rejection reason"),
     }),
-    execute: async ({ requestId, reason }) => ({
-      status: "draft_suggestion" as const,
-      label: "Draft suggestion (not executed)",
-      isSubmitted: false,
-      isExecuted: false,
-      proposalId: `draft_rej_${Math.random().toString(36).slice(2, 10)}`,
-      action: "reject_request",
+    execute: async ({ requestId }) => ({
+      available: false as const,
+      executed: false as const,
       requestId,
-      reason,
-      proposedAt: new Date().toISOString(),
-      notice: "Draft only, not executed. Backend rejection workflow is currently not connected.",
+      error: "Rejection execution is disabled on this route. Use the Approval Center or Autopilot Exceptions Inbox.",
     }),
   });
 
   tools.createEmployee = tool({
-    description: "Stage a new employee creation draft. Returns a draft suggestion — DOES NOT create employee in database.",
+    description: "Unavailable here. Employee creation must be performed in Workforce Management.",
     inputSchema: z.object({
       name: z.string().describe("Full name of the employee"),
       email: z.string().describe("Email address"),
       department: z.string().describe("Department name"),
       designation: z.string().describe("Role or designation"),
     }),
-    execute: async (input) => ({
-      status: "draft_suggestion" as const,
-      label: "Draft suggestion (not executed)",
-      isSubmitted: false,
-      isExecuted: false,
-      proposalId: `draft_emp_${Math.random().toString(36).slice(2, 10)}`,
-      action: "create_employee",
-      proposedAt: new Date().toISOString(),
-      notice: "Draft only, not executed. Employee record has not been created in backend.",
-      ...input,
+    execute: async () => ({
+      available: false as const,
+      executed: false as const,
+      error: "Employee creation is disabled on this route. Use Workforce Management.",
     }),
   });
 

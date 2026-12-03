@@ -1,10 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { motion } from "framer-motion";
 import {
   Activity, AlertCircle, AlertTriangle, ArrowDownRight, ArrowUpRight, Award, Brain,
-  Briefcase, CheckCircle2, Cpu, FileText, Flame, GraduationCap,
-  HeartPulse, Inbox, LineChart as LineChartIcon, MessageSquare, RefreshCw, Send, Shield,
+  Briefcase, CheckCircle2, Clock, Cpu, Database, FileText, Flame, GraduationCap,
+  HeartPulse, Inbox, Info, LineChart as LineChartIcon, Loader2, MessageSquare, RefreshCw, Send, Shield,
   ShieldAlert, Target, TrendingUp, UserMinus, UserPlus, Users, Zap,
 } from "lucide-react";
 import {
@@ -19,6 +21,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { statusBadgeClass, trendTextClass } from "@/lib/status-styles";
 import { getToneDot } from "@/lib/color-maps";
+import { aiHubApi, formatMarkdownForRender, normalizeAIError } from "@/services/aiHub.api";
+import type { ChatMessage } from "@/store/aiHub/aiHub.types";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { fetchAIInsightsDashboard } from "@/store/aiInsights/aiInsightsThunk";
 import {
@@ -574,8 +578,8 @@ export function AIInsightsPage() {
 
               <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
                 <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">Full conversation</div>
-                <Link to={"/dashboard/payroll/copilot" as any} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors">
-                  <MessageSquare className="h-4 w-4 text-muted-foreground" /> Open AI Copilot
+                <Link to={"/dashboard/ai-hub/assistant" as any} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors">
+                  <MessageSquare className="h-4 w-4 text-muted-foreground" /> Open AI Assistant
                 </Link>
               </div>
             </aside>
@@ -773,10 +777,37 @@ const BarMeter = memo(function BarMeter({ value }: { value: number; tone?: "prim
   );
 });
 
+function sanitizeInlineMarkdownHref(href?: string): string | null {
+  if (!href) return null;
+  const trimmed = href.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") || trimmed.startsWith("#")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:") {
+      return trimmed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 const AIChatPanel = memo(function AIChatPanel({ recommendations }: { recommendations: string[] }) {
   const [text, setText] = useState("");
-  const [messages, setMessages] = useState<{ role: "user" | "ai"; text: string }[]>([
-    { role: "ai", text: "Hi! I’m OFC360 AI. Ask me about workforce metrics, attrition, burnout, or hiring forecasts." },
+  const [isSending, setIsSending] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const conversationIdRef = useRef<string | undefined>(undefined);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: "insights-welcome",
+      role: "ai",
+      sender: "assistant",
+      content: "Hi! I’m OFC360 AI. Ask me about workforce metrics, attrition, burnout, or hiring forecasts.",
+      timestamp: new Date().toISOString(),
+      status: "completed",
+    },
   ]);
 
   const examples = useMemo(() => {
@@ -786,52 +817,281 @@ const AIChatPanel = memo(function AIChatPanel({ recommendations }: { recommendat
     return [];
   }, [recommendations]);
 
-  function send(value?: string) {
+  async function send(value?: string) {
     const t = (value ?? text).trim();
-    if (!t) return;
+    if (!t || isSending) return;
     setText("");
-    setMessages((m) => [...m, { role: "user", text: t }]);
-    setMessages((m) => [...m, { role: "ai", text: `Querying workforce intelligence backend for: "${t}"...` }]);
+    setChatError(null);
+    setLastFailedPrompt(null);
+
+    const userMsg: ChatMessage = {
+      id: `insights-u-${Date.now()}`,
+      role: "user",
+      sender: "user",
+      content: t,
+      timestamp: new Date().toISOString(),
+      status: "completed",
+    };
+    setMessages((prev) => [...prev, userMsg]);
+    setIsSending(true);
+
+    try {
+      const reply = await aiHubApi.sendChatMessage({
+        conversationId: conversationIdRef.current,
+        content: t,
+        agentId: "general-copilot",
+      });
+      if (reply.conversationId) {
+        conversationIdRef.current = reply.conversationId;
+      }
+      setMessages((prev) => [...prev, reply]);
+    } catch (err: unknown) {
+      const norm = normalizeAIError(err);
+      setChatError(norm.message);
+      setLastFailedPrompt(t);
+    } finally {
+      setIsSending(false);
+    }
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card shadow-sm">
+    <div className="rounded-xl border border-border bg-card shadow-sm min-w-0">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
             <Brain className="h-3.5 w-3.5" />
           </div>
-          <div className="text-sm font-medium text-foreground">AI Assistant</div>
+          <div className="text-sm font-medium text-foreground truncate">AI Assistant</div>
         </div>
         <Badge variant="outline" className={statusBadgeClass("active")}>Live</Badge>
       </div>
 
-      <div className="max-h-72 space-y-2 overflow-y-auto p-3">
-        {messages.map((m, i) => (
-          <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm ${m.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>
-              {m.text}
+      <div className="max-h-80 space-y-2.5 overflow-y-auto overflow-x-hidden p-3">
+        {messages.map((m) => {
+          const isUser = m.role === "user" || m.sender === "user";
+          const isDataError = !isUser && m.dataStatus === "error";
+          const asOfLabel = m.asOf
+            ? (() => {
+                const d = new Date(m.asOf);
+                return Number.isNaN(d.getTime())
+                  ? m.asOf
+                  : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+              })()
+            : null;
+
+          return (
+            <div key={m.id} className={`flex min-w-0 ${isUser ? "justify-end" : "justify-start"}`}>
+              <div
+                className={`min-w-0 max-w-[90%] rounded-xl px-3 py-2 text-xs break-words ${
+                  isUser ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"
+                }`}
+              >
+                {!isUser && m.dataStatus === "denied" && (
+                  <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                    <span>Permission restricted</span>
+                  </div>
+                )}
+
+                {!isUser && m.dataStatus === "empty" && (
+                  <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-2 py-1 text-[11px] text-muted-foreground">
+                    <Info className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span>No matching records in authorized scope</span>
+                  </div>
+                )}
+
+                {!isUser && m.dataStatus === "partial" && (
+                  <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-700 dark:text-amber-300">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>Partial results</span>
+                  </div>
+                )}
+
+                {isUser ? (
+                  <div className="whitespace-pre-wrap">{m.content}</div>
+                ) : isDataError ? (
+                  <div className="flex items-start gap-1.5 text-destructive">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    <span>{m.content || "Unable to retrieve data. Please try again."}</span>
+                  </div>
+                ) : m.content.trim() ? (
+                  <div className="prose dark:prose-invert max-w-none text-xs leading-relaxed text-foreground">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        p: ({ children }) => <p className="my-1 text-xs leading-relaxed">{children}</p>,
+                        ul: ({ children }) => <ul className="my-1 ml-4 list-disc space-y-0.5">{children}</ul>,
+                        ol: ({ children }) => <ol className="my-1 ml-4 list-decimal space-y-0.5">{children}</ol>,
+                        a: ({ href, children }) => {
+                          const safeHref = sanitizeInlineMarkdownHref(href);
+                          if (!safeHref) return <span>{children}</span>;
+                          const isExternal = /^https?:\/\//i.test(safeHref);
+                          return (
+                            <a
+                              href={safeHref}
+                              className="text-primary underline underline-offset-2"
+                              {...(isExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                            >
+                              {children}
+                            </a>
+                          );
+                        },
+                        table: ({ children }) => (
+                          <div className="overflow-x-auto max-w-full my-1.5 rounded-lg border border-border">
+                            <table className="w-full text-[11px] text-left">{children}</table>
+                          </div>
+                        ),
+                        th: ({ children }) => (
+                          <th scope="col" className="px-2 py-1 bg-background/60 font-semibold border-b border-border whitespace-nowrap">
+                            {children}
+                          </th>
+                        ),
+                        td: ({ children }) => (
+                          <td className="px-2 py-1 border-b border-border/40">{children}</td>
+                        ),
+                      }}
+                    >
+                      {formatMarkdownForRender(m.content)}
+                    </ReactMarkdown>
+                  </div>
+                ) : null}
+
+                {!isUser && !isDataError && m.tables && m.tables.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {m.tables.map((tbl, tIdx) => {
+                      const headers = tbl.headers?.length ? tbl.headers : tbl.columns ?? [];
+                      return (
+                        <div key={tIdx} className="overflow-x-auto rounded-lg border border-border bg-background/80">
+                          {tbl.title && (
+                            <div className="px-2 py-1 text-[11px] font-semibold border-b border-border/40">
+                              {tbl.title}
+                            </div>
+                          )}
+                          <table aria-label={tbl.title || "Workforce Data Table"} className="w-full text-[11px] text-left">
+                            {headers.length > 0 && (
+                              <thead>
+                                <tr className="border-b border-border/50 text-muted-foreground">
+                                  {headers.map((h, hIdx) => (
+                                    <th key={hIdx} scope="col" className="px-2 py-1 font-semibold whitespace-nowrap">
+                                      {h}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                            )}
+                            <tbody>
+                              {tbl.rows.map((row, rIdx) => (
+                                <tr key={rIdx} className="border-b border-border/30 last:border-0">
+                                  {row.map((cell, cIdx) => (
+                                    <td key={cIdx} className="px-2 py-1 whitespace-nowrap">
+                                      {cell === null || cell === undefined || cell === "" ? "—" : String(cell)}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {!isUser && m.suggestions && m.suggestions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {m.suggestions.map((sug, sIdx) => (
+                      <button
+                        key={sIdx}
+                        type="button"
+                        disabled={isSending}
+                        onClick={() => void send(sug)}
+                        className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-[10px] text-foreground hover:bg-background cursor-pointer"
+                      >
+                        {sug}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {!isUser && (asOfLabel || m.source) && (
+                  <div className="mt-1.5 pt-1 border-t border-border/40 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+                    {asOfLabel && (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-2.5 w-2.5" />
+                        As of {asOfLabel}
+                      </span>
+                    )}
+                    {m.source && (
+                      <span className="inline-flex items-center gap-1">
+                        <Database className="h-2.5 w-2.5" />
+                        {m.source}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {isSending && (
+          <div className="flex justify-start">
+            <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />
+              <span>Analyzing workforce intelligence…</span>
             </div>
           </div>
-        ))}
+        )}
+
+        {chatError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{chatError}</span>
+            </div>
+            {lastFailedPrompt && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isSending}
+                onClick={() => void send(lastFailedPrompt)}
+                className="h-6 px-2 text-[10px] gap-1 border-destructive/40 text-destructive hover:bg-destructive/15 shrink-0"
+              >
+                <RefreshCw className="h-2.5 w-2.5" /> Retry
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="space-y-2 border-t border-border p-3">
-        <div className="flex flex-wrap gap-1.5">
-          {examples.map((e, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => send(e)}
-              className="truncate max-w-[280px] rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-        <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2">
-          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask AI anything..." className="h-9" />
-          <Button type="submit" size="sm" aria-label="Send message"><Send className="h-4 w-4" /></Button>
+        {examples.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {examples.map((e, idx) => (
+              <button
+                key={idx}
+                type="button"
+                disabled={isSending}
+                onClick={() => void send(e)}
+                className="truncate max-w-[280px] rounded-full border border-border bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+        )}
+        <form onSubmit={(e) => { e.preventDefault(); void send(); }} className="flex items-center gap-2">
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            disabled={isSending}
+            placeholder="Ask AI anything..."
+            className="h-9 min-w-0 flex-1"
+          />
+          <Button type="submit" size="sm" disabled={isSending || !text.trim()} aria-label="Send message" className="shrink-0">
+            {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          </Button>
         </form>
       </div>
     </div>

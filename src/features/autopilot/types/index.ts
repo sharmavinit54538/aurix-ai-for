@@ -1,3 +1,21 @@
+import type {
+  ChatChart,
+  ChatDataStatus,
+  ChatPaginationMeta,
+  ChatResponseType,
+  ChatSourceCitation,
+  ChatTable,
+} from "@/store/aiHub/aiHub.types";
+
+export type {
+  ChatChart,
+  ChatDataStatus,
+  ChatPaginationMeta,
+  ChatResponseType,
+  ChatSourceCitation,
+  ChatTable,
+};
+
 /**
  * Autopilot HR - Core Types and Models
  *
@@ -251,6 +269,16 @@ export interface AgentChatMessage {
   content: string;
   timestamp: string;
   toolCall?: AgentActionToolCall;
+  tables?: ChatTable[];
+  charts?: ChatChart[];
+  sources?: ChatSourceCitation[];
+  suggestions?: string[];
+  responseType?: ChatResponseType;
+  dataStatus?: ChatDataStatus;
+  asOf?: string;
+  source?: string;
+  pagination?: ChatPaginationMeta;
+  warnings?: string[];
 }
 
 // ── AI Action Audit Log ──────────────────────────────────────────────

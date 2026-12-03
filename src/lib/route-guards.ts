@@ -120,6 +120,11 @@ export const ROUTE_ROLE_ACCESS: Record<string, AppRole[]> = {
   "/dashboard/settings/roles-permissions": HR_OPERATIONS_ROLES,
   "/dashboard/roles": HR_OPERATIONS_ROLES,
 
+  // ── Tenant AI Hub & Assistant Routes (COMPANY ROLES ONLY) ────────
+  "/dashboard/ai-hub/assistant": ALL_COMPANY_ROLES,
+  "/dashboard/ai-hub": ALL_COMPANY_ROLES,
+  "/ai": ALL_COMPANY_ROLES,
+
   // ── Autopilot HR Routes ──────────────────────────────────────────
   "/dashboard/autopilot/settings": ["hr_admin", "super_admin"],
   "/dashboard/autopilot/rules": ["hr_admin", "super_admin"],
@@ -172,7 +177,10 @@ export function checkRouteAccess(pathname: string, userRole?: string | null): Ro
       pathname.startsWith("/dashboard/employee") ||
       pathname.startsWith("/dashboard/manager") ||
       pathname.startsWith("/dashboard/recruitment") ||
-      pathname.startsWith("/dashboard/helpdesk")
+      pathname.startsWith("/dashboard/helpdesk") ||
+      pathname.startsWith("/dashboard/ai-hub") ||
+      pathname === "/ai" ||
+      pathname.startsWith("/ai/")
     ) {
       return {
         allowed: false,

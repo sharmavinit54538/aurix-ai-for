@@ -1,8 +1,16 @@
 import { useState, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { parseApiError } from "@/api/utils";
+import { normalizeChatTables, normalizePaginationMeta } from "@/services/aiHub.api";
 import { autopilotApi } from "../services/autopilotApi";
-import type { AgentChatMessage, AgentToolCall } from "../types";
+import type {
+  AgentChatMessage,
+  AgentToolCall,
+  ChatChart,
+  ChatDataStatus,
+  ChatResponseType,
+  ChatSourceCitation,
+} from "../types";
 
 export const AGENT_SUGGESTIONS = [
   "Apply 2 days casual leave from Monday",
@@ -27,7 +35,7 @@ export function useAgentChat() {
   const [error, setError] = useState<string | null>(null);
   const conversationIdRef = useRef<string>(`conv-${Date.now()}`);
 
-  const sendMessage = useCallback(async (text: string) => {
+  const sendMessage = useCallback(async (text: string, options?: { page?: number; limit?: number }) => {
     const trimmed = text.trim();
     if (!trimmed) return;
 
@@ -46,34 +54,85 @@ export function useAgentChat() {
       const response = await autopilotApi.sendAgentMessage({
         message: trimmed,
         conversationId: conversationIdRef.current,
+        ...(options?.page !== undefined ? { page: options.page } : {}),
+        ...(options?.limit !== undefined ? { limit: options.limit } : {}),
       });
 
-      // Handle stream or JSON response
+      const respObj = (response && typeof response === "object" ? response : {}) as Record<string, unknown>;
+      const payload =
+        respObj.data &&
+        typeof respObj.data === "object" &&
+        !Array.isArray(respObj.data) &&
+        !("content" in respObj) &&
+        !("response" in respObj) &&
+        !("toolCall" in respObj) &&
+        !("tool_call" in respObj)
+          ? (respObj.data as Record<string, unknown>)
+          : respObj;
+
       let assistantContent = "";
       let toolCall: AgentToolCall | undefined;
 
-      if (response && typeof response === "object") {
-        if ("content" in response && typeof response.content === "string") {
-          assistantContent = response.content || "";
-        }
-        if ("toolCall" in response && response.toolCall) {
-          toolCall = response.toolCall;
-        } else if ("tool_call" in response && response.tool_call) {
-          const raw = response.tool_call;
-          toolCall = {
-            id: raw.id || `tc-${Date.now()}`,
-            tool: raw.tool || raw.action,
-            action: raw.action,
-            parameters: raw.parameters || {},
-            expectedEffect: raw.expected_effect || raw.expectedEffect || "",
-            status: "proposed",
-          };
-        }
+      const rawText = payload.response ?? payload.content ?? payload.answer ?? payload.message;
+      if (typeof rawText === "string") {
+        assistantContent = rawText;
       }
 
-      // If backend gave neither, fallback to a sensible text response
-      if (!assistantContent && !toolCall) {
-        assistantContent = "I have received your request and am verifying the applicable HR policies.";
+      if (payload.toolCall && typeof payload.toolCall === "object") {
+        toolCall = payload.toolCall as AgentToolCall;
+      } else if (payload.tool_call && typeof payload.tool_call === "object") {
+        const raw = payload.tool_call as {
+          id?: string;
+          tool?: string;
+          action?: string;
+          parameters?: Record<string, unknown>;
+          expected_effect?: string;
+          expectedEffect?: string;
+        };
+        toolCall = {
+          id: raw.id || `tc-${Date.now()}`,
+          tool: raw.tool || raw.action,
+          action: raw.action,
+          parameters: raw.parameters || {},
+          expectedEffect: raw.expected_effect || raw.expectedEffect || "",
+          status: "proposed",
+        };
+      }
+
+      const tables = normalizeChatTables(payload.tables);
+      const charts = Array.isArray(payload.charts) ? (payload.charts as ChatChart[]) : undefined;
+      const sources = Array.isArray(payload.sources)
+        ? (payload.sources as ChatSourceCitation[])
+        : undefined;
+      const rawSuggestions =
+        payload.suggestions ?? payload.followUpQuestions ?? payload.follow_up_questions;
+      const suggestions = Array.isArray(rawSuggestions)
+        ? rawSuggestions.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        : undefined;
+      const responseTypeRaw = payload.responseType ?? payload.response_type;
+      const responseType =
+        typeof responseTypeRaw === "string" ? (responseTypeRaw as ChatResponseType) : undefined;
+      const dataStatusRaw = payload.dataStatus ?? payload.data_status;
+      let dataStatus =
+        typeof dataStatusRaw === "string" ? (dataStatusRaw as ChatDataStatus) : undefined;
+      const asOfRaw = payload.asOf ?? payload.as_of;
+      const asOf = typeof asOfRaw === "string" ? asOfRaw : undefined;
+      const source = typeof payload.source === "string" ? payload.source : undefined;
+      const pagination = normalizePaginationMeta(payload.pagination);
+      const warnings = Array.isArray(payload.warnings)
+        ? payload.warnings.filter((w): w is string => typeof w === "string" && w.trim().length > 0)
+        : undefined;
+
+      if (!assistantContent.trim() && !toolCall && !(tables && tables.length > 0) && !(charts && charts.length > 0)) {
+        if (dataStatus === "denied") {
+          assistantContent = "Access restricted: you do not have permission to view this information.";
+        } else if (dataStatus === "empty") {
+          assistantContent = "No matching records were found in your authorized scope.";
+        } else {
+          dataStatus = dataStatus ?? "error";
+          assistantContent =
+            "Unable to retrieve a response from the HR Agent service. Please try again.";
+        }
       }
 
       const assistantMsg: AgentChatMessage = {
@@ -82,6 +141,16 @@ export function useAgentChat() {
         content: assistantContent,
         timestamp: new Date().toISOString(),
         toolCall,
+        tables,
+        charts,
+        sources,
+        suggestions,
+        responseType,
+        dataStatus,
+        asOf,
+        source,
+        pagination,
+        warnings,
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
@@ -97,11 +166,22 @@ export function useAgentChat() {
           content:
             "Feature unavailable — backend pending (/api/v2/autopilot/agent/chat). The autonomous agent backend endpoint is scheduled for deployment. See docs/AUTOPILOT_BACKEND_CONTRACT.md for the API contract.",
           timestamp: new Date().toISOString(),
+          dataStatus: "error",
         };
         setMessages((prev) => [...prev, pendingMsg]);
       } else {
         setError(msg);
         toast.error(msg);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg-err-${Date.now()}`,
+            role: "assistant",
+            content: msg,
+            timestamp: new Date().toISOString(),
+            dataStatus: status === 403 ? "denied" : "error",
+          },
+        ]);
       }
     } finally {
       setIsSending(false);

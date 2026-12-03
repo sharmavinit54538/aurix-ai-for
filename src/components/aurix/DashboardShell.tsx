@@ -201,6 +201,14 @@ const NAV_SECTIONS: SidebarNavSection[] = [
       {
         to: "/dashboard/ai-hub",
         label: "AI Hub",
+        icon: Brain,
+        exact: true,
+        matchPrefixes: ["/dashboard/ai-hub/document-generator", "/dashboard/ai-hub/automation"],
+        permission: "ai.view",
+      },
+      {
+        to: "/dashboard/ai-hub/assistant",
+        label: "AI Assistant",
         icon: GeminiIcon,
         permission: "ai.view",
       },
@@ -272,6 +280,11 @@ const EMPLOYEE_NAV_SECTIONS: SidebarNavSection[] = [
         icon: LogOut,
       },
       {
+        to: "/dashboard/ai-hub/assistant",
+        label: "AI Assistant",
+        icon: GeminiIcon,
+      },
+      {
         to: "/dashboard/autopilot/agent",
         label: "HR Agent",
         icon: Layers,
@@ -288,14 +301,28 @@ const EMPLOYEE_NAV_SECTIONS: SidebarNavSection[] = [
 
 const MANAGER_NAV_SECTIONS: SidebarNavSection[] = [
   {
-    items: MANAGER_CATEGORIES.map((category) => ({
-      to: category.to,
-      label: category.label,
-      icon: category.icon,
-      exact: category.exact,
-      matchPrefixes: category.matchPrefixes,
-      roles: ["manager"],
-    })),
+    items: [
+      ...MANAGER_CATEGORIES.map((category) => ({
+        to: category.to,
+        label: category.label,
+        icon: category.icon,
+        exact: category.exact,
+        matchPrefixes: category.matchPrefixes,
+        roles: ["manager"],
+      })),
+      {
+        to: "/dashboard/ai-hub/assistant",
+        label: "AI Assistant",
+        icon: GeminiIcon,
+        roles: ["manager"],
+      },
+      {
+        to: "/dashboard/autopilot/agent",
+        label: "HR Agent",
+        icon: Layers,
+        roles: ["manager"],
+      },
+    ],
   },
 ];
 
@@ -381,6 +408,7 @@ const EXECUTIVE_NAV_SECTIONS: SidebarNavSection[] = [
       { to: "/dashboard/announcements", label: "Announcements", icon: Megaphone },
       { to: "/dashboard/reports", label: "Company Reports", icon: LineChartIcon },
       { to: "/dashboard/analytics", label: "Analytics Hub", icon: BarChart3 },
+      { to: "/dashboard/ai-hub/assistant", label: "AI Assistant", icon: GeminiIcon },
       HELP_NAV_ITEM,
       { to: "/dashboard/settings", label: "Settings", icon: Settings },
     ],
@@ -393,6 +421,7 @@ const IT_ADMIN_NAV_SECTIONS: SidebarNavSection[] = [
       { to: "/dashboard/admin", label: "IT Overview", icon: LayoutDashboard, exact: true },
       { to: "/dashboard/assets", label: "Asset Management", icon: Package },
       { to: "/dashboard/helpdesk", label: "IT Helpdesk", icon: ShieldCheck },
+      { to: "/dashboard/ai-hub/assistant", label: "AI Assistant", icon: GeminiIcon },
       { to: "/dashboard/settings/profile", label: "My Settings", icon: Settings },
     ],
   },
@@ -439,6 +468,13 @@ const RECRUITER_NAV_SECTIONS: SidebarNavSection[] = [
       },
       {
         to: "/dashboard/ai-hub",
+        label: "AI Hub",
+        icon: Brain,
+        exact: true,
+        matchPrefixes: ["/dashboard/ai-hub/document-generator", "/dashboard/ai-hub/automation"],
+      },
+      {
+        to: "/dashboard/ai-hub/assistant",
         label: "AI Assistant",
         icon: GeminiIcon,
       },
