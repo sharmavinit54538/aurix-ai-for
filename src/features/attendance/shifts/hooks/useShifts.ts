@@ -8,6 +8,7 @@ import {
 import {
   getShifts,
   getShiftOptions,
+  getEmployeeShiftOptions,
   createShift,
   updateShift,
   deleteShift,
@@ -69,6 +70,13 @@ export function useShiftOptionsQuery(
     queryKey: shiftKeys.options(),
     queryFn: getShiftOptions,
     ...options,
+  });
+}
+
+export function useEmployeeShiftOptionsQuery() {
+  return useQuery({
+    queryKey: [...shiftKeys.options(), "employee"],
+    queryFn: getEmployeeShiftOptions,
   });
 }
 

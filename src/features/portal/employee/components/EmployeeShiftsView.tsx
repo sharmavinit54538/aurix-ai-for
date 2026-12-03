@@ -45,7 +45,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { useMyScheduleQuery, useShiftOptionsQuery, useCreateChangeRequest, useMyChangeRequestsQuery, useReviewChangeRequest } from "@/features/attendance/shifts/hooks/useShifts";
+import { useMyScheduleQuery, useEmployeeShiftOptionsQuery, useCreateChangeRequest, useMyChangeRequestsQuery, useReviewChangeRequest } from "@/features/attendance/shifts/hooks/useShifts";
 import { formatInstant, formatHHmmTo12h, weekdayShort } from "@/lib/datetime";
 
 export function EmployeeShiftsView() {
@@ -77,7 +77,7 @@ export function EmployeeShiftsView() {
 
   // Fetch data from real backend
   const { data: schedule, isLoading, isError, error, refetch } = useMyScheduleQuery();
-  const { data: shiftOptions } = useShiftOptionsQuery();
+  const { data: shiftOptions } = useEmployeeShiftOptionsQuery();
   const { data: myRequests } = useMyChangeRequestsQuery();
 
   // Mutations

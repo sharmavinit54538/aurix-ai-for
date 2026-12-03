@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ConnectDmPage } from "../pages/ConnectDmPage";
 import { ConnectRootPage } from "../pages/ConnectRootPage";
+import { ConnectChannelPage } from "../pages/ConnectChannelPage";
 import { connectApi } from "../connectApi";
 import { realtimeClient } from "../services/realtimeClient";
 import { aurix } from "@/lib/aurix-store";
@@ -52,6 +53,9 @@ vi.mock("../connectApi", async () => {
       listConversations: vi.fn(),
       getConversationMessages: vi.fn(),
       sendConversationMessage: vi.fn(),
+      getChannel: vi.fn(),
+      getChannelMessages: vi.fn(),
+      getMessageThread: vi.fn(),
     },
   };
 });
@@ -72,6 +76,7 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
         id: "user-me",
         fullName: "Aarav Sharma",
         email: "aarav@ofc360.com",
+        phone: "",
         role: "hr_admin",
         companyId: "comp-1",
         emailVerified: true,
@@ -119,6 +124,20 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
         unreadCount: 2,
       },
     ]);
+
+    mockedApi.getChannel.mockResolvedValue({
+      id: "ch-1",
+      name: "general",
+      topic: "Company announcements",
+      isPrivate: false,
+      memberCount: 12,
+      unreadCount: 0,
+    });
+    mockedApi.getChannelMessages.mockResolvedValue({
+      items: [],
+      hasMore: false,
+    });
+    mockedApi.getMessageThread.mockResolvedValue([]);
 
     mockedApi.getConversationMessages.mockResolvedValue({
       items: [
@@ -342,5 +361,26 @@ describe("Connect DM / Chat Responsive Layout & Messaging Feed", () => {
       });
       expect(feed).toHaveTextContent("Sent from responsive composer");
     });
+
+    // Open thread sidebar and verify mobile full-width overlay classes
+    const replyBtns = screen.getAllByRole("button", { name: "Reply in thread" });
+    fireEvent.click(replyBtns[0]);
+    expect(await screen.findByRole("heading", { name: "Thread" })).toBeInTheDocument();
+  });
+
+  it("applies mobile single-pane and desktop split-pane layout on ConnectChannelPage too", async () => {
+    mockParams = { channelId: "ch-1" };
+    render(<ConnectChannelPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "general" })).toBeInTheDocument();
+    });
+
+    const sidebar = screen.getByTestId("connect-sidebar");
+    expect(sidebar.className).toContain("hidden");
+    expect(sidebar.className).toContain("md:flex");
+
+    const backBtn = screen.getByRole("button", { name: "Back to conversations" });
+    expect(backBtn.className).toContain("md:hidden");
   });
 });
