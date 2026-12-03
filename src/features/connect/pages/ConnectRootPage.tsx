@@ -41,8 +41,9 @@ export function ConnectRootPage() {
     const unbind = realtimeClient.onReconnect(() => {
       loadSidebarData();
     });
+    const unbindMessage = realtimeClient.on("message.created", loadSidebarData);
 
-    return unbind;
+    return () => { unbind(); unbindMessage(); };
   }, [loadSidebarData]);
 
   return (

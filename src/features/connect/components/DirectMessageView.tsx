@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { connectApi } from "../connectApi";
+import { connectApi, mapMessage, mergeMessages } from "../connectApi";
 import { realtimeClient, useIsRealtimeOpen } from "../services/realtimeClient";
 import { soundService } from "../services/soundService";
 import { callManager } from "../stores/callStore";
@@ -49,7 +49,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
       if (matched) {
         setConversation(matched);
       }
-      setMessages(messagesResult.items);
+      setMessages((prev) => mergeMessages(prev, messagesResult.items));
     } catch {
       toast.error("Failed to load direct message history");
     } finally {
@@ -66,26 +66,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
   useEffect(() => {
     const unbindMessage = realtimeClient.on("message.created", (newMsg: any) => {
       if (newMsg && String(newMsg.conversation_id || newMsg.conversationId) === conversationId) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === String(newMsg.id))) return prev;
-          return [
-            ...prev,
-            {
-              id: String(newMsg.id),
-              conversationId,
-              senderId: String(newMsg.sender_id || newMsg.senderId),
-              senderName: newMsg.sender_name || newMsg.senderName || "Colleague",
-              senderAvatar: newMsg.sender_avatar || newMsg.senderAvatar || null,
-              content: newMsg.content || "",
-              isPinned: false,
-              isEdited: false,
-              attachments: newMsg.attachments || [],
-              reactions: [],
-              replyCount: 0,
-              createdAt: newMsg.created_at || newMsg.createdAt || new Date().toISOString(),
-            },
-          ];
-        });
+        setMessages((prev) => mergeMessages(prev, [mapMessage(newMsg)]));
 
         if (currentUser && String(newMsg.sender_id || newMsg.senderId) !== currentUser.id) {
           soundService.playMessageChime();
@@ -101,7 +82,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
 
     const unbindReconnect = realtimeClient.onReconnect(() => {
       connectApi.getConversationMessages(conversationId, { limit: 50 }).then((res) => {
-        setMessages(res.items);
+        setMessages((prev) => mergeMessages(prev, res.items));
       }).catch((err) => {
         // Background sync on reconnect (Group b)
         if (import.meta.env.DEV) {
@@ -140,7 +121,7 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
 
   const handleSendMessage = async (input: MessageSendInput) => {
     const sent = await connectApi.sendConversationMessage(conversationId, input);
-    setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
+    setMessages((prev) => mergeMessages(prev, [sent]));
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }

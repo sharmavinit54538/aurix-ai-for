@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { setTokens, clearTokens } from "@/api/tokens";
 import { realtimeClient } from "../services/realtimeClient";
 
-describe("RealtimeClient bounded reconnect behavior", () => {
+describe("RealtimeClient reconnect behavior", () => {
   const originalWebSocket = globalThis.WebSocket;
   let constructedSockets: MockWebSocket[] = [];
 
@@ -43,7 +43,7 @@ describe("RealtimeClient bounded reconnect behavior", () => {
     vi.useRealTimers();
   });
 
-  it("stops automatic reconnect attempts after 5 consecutive handshake failures", () => {
+  it("continues retrying after repeated handshake failures and stops after disconnect", () => {
     realtimeClient.connect();
     expect(constructedSockets).toHaveLength(1);
 
@@ -54,8 +54,10 @@ describe("RealtimeClient bounded reconnect behavior", () => {
       vi.advanceTimersByTime(35_000);
     }
 
-    // Initial connection + 5 automatic reconnect attempts = 6 total sockets created
-    expect(constructedSockets).toHaveLength(6);
+    expect(constructedSockets).toHaveLength(7);
+    realtimeClient.disconnect();
+    vi.advanceTimersByTime(60_000);
+    expect(constructedSockets).toHaveLength(7);
     expect(realtimeClient.getStatus()).toBe("closed");
   });
 });

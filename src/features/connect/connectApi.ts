@@ -977,15 +977,27 @@ export const connectApi = {
 // Message Mapper
 // ─────────────────────────────────────────────────────────────
 
-function mapMessage(m: Record<string, unknown>): Message {
+export function mergeMessages(current: Message[], incoming: Message[]): Message[] {
+  const byId = new Map(current.map((message) => [message.id, message]));
+  for (const message of incoming) {
+    if (!message.id) continue;
+    byId.set(message.id, { ...byId.get(message.id), ...message });
+  }
+  return [...byId.values()].sort((a, b) =>
+    Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
+  );
+}
+
+export function mapMessage(m: Record<string, unknown>): Message {
+  const sender = (m.sender && typeof m.sender === "object" ? m.sender : {}) as Record<string, unknown>;
   return {
     id: String(m.id || ""),
     channelId: (m.channel_id ?? m.channelId ?? null) as string | null,
     conversationId: (m.conversation_id ?? m.conversationId ?? null) as string | null,
     parentMessageId: (m.parent_message_id ?? m.parentMessageId ?? null) as string | null,
-    senderId: String(m.sender_id ?? m.senderId ?? ""),
-    senderName: (m.sender_name ?? m.senderName ?? "Unknown User") as string,
-    senderAvatar: (m.sender_avatar ?? m.senderAvatar ?? null) as string | null,
+    senderId: String(m.sender_id ?? m.senderId ?? sender.id ?? ""),
+    senderName: String(m.sender_name || m.senderName || sender.full_name || sender.name || "Colleague"),
+    senderAvatar: (m.sender_avatar ?? m.senderAvatar ?? sender.avatar ?? sender.avatar_url ?? null) as string | null,
     content: String(m.content || ""),
     isPinned: Boolean(m.is_pinned ?? m.isPinned),
     isEdited: Boolean(m.is_edited ?? m.isEdited),

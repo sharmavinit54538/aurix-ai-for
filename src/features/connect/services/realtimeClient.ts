@@ -57,16 +57,19 @@ class RealtimeClient {
       return;
     }
 
-    const apiBase = getApiBaseUrl();
-    const wsProto = apiBase.startsWith("https") ? "wss:" : "ws:";
-    const host = apiBase.replace(/^https?:\/\//, "").replace(/\/+$/, "");
-    const wsUrl = `${wsProto}//${host}/api/v1/connect/ws?token=${encodeURIComponent(token)}`;
+    const apiUrl = new URL(getApiBaseUrl() || window.location.origin, window.location.origin);
+    apiUrl.protocol = apiUrl.protocol === "https:" ? "wss:" : "ws:";
+    apiUrl.pathname = `${apiUrl.pathname.replace(/\/$/, "")}/api/v1/connect/ws`;
+    apiUrl.searchParams.set("token", token);
+    const wsUrl = apiUrl.toString();
 
     try {
-      this.socket = new WebSocket(wsUrl);
+      const socket = new WebSocket(wsUrl);
+      this.socket = socket;
       this.notifyStatusChange();
 
-      this.socket.onopen = () => {
+      socket.onopen = () => {
+        if (this.socket !== socket || this.isExplicitlyClosed) return;
         this.isConnected = true;
         this.notifyStatusChange();
         const wasReconnecting = this.reconnectAttempt > 0;
@@ -84,15 +87,19 @@ class RealtimeClient {
         }
       };
 
-      this.socket.onmessage = (event) => {
+      socket.onmessage = (event) => {
+        if (this.socket !== socket) return;
         this.handleIncomingMessage(event.data);
       };
 
-      this.socket.onerror = () => {
+      socket.onerror = () => {
+        if (this.socket !== socket) return;
         this.notifyStatusChange();
       };
 
-      this.socket.onclose = (event) => {
+      socket.onclose = (event) => {
+        if (this.socket !== socket) return;
+        this.socket = null;
         this.isConnected = false;
         this.cleanupHeartbeat();
         this.notifyStatusChange();
@@ -101,7 +108,7 @@ class RealtimeClient {
           // Token expired or policy violation -> refresh token and reconnect
           refreshAccessToken({ silent: true })
             .then(() => {
-              this.scheduleReconnect();
+              if (!this.isExplicitlyClosed) this.scheduleReconnect();
             })
             .catch(() => {
               // Refresh failed
@@ -109,7 +116,7 @@ class RealtimeClient {
           return;
         }
 
-        if (!this.isExplicitlyClosed) {
+        if (!this.isExplicitlyClosed && getAccessToken()) {
           this.scheduleReconnect();
         }
       };
@@ -229,7 +236,7 @@ class RealtimeClient {
 
       // Duplicate-event suppression
       const dataId = msg.data && typeof msg.data === "object" && "id" in msg.data ? String((msg.data as { id: unknown }).id) : "";
-      const eventId = msg.correlation_id || dataId || `${eventName}-${msg.timestamp}-${JSON.stringify(msg.data).slice(0, 50)}`;
+      const eventId = `${eventName}:${msg.correlation_id || dataId || `${msg.timestamp}-${JSON.stringify(msg.data).slice(0, 50)}`}`;
       if (this.processedEventIds.has(eventId)) {
         return;
       }
@@ -269,16 +276,10 @@ class RealtimeClient {
 
   private scheduleReconnect(): void {
     if (this.reconnectTimer || this.isExplicitlyClosed) return;
-    // Bound consecutive automatic retries so unavailable WS proxies don't spam infinite errors
-    const MAX_RECONNECT_ATTEMPTS = 5;
-    if (this.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
-      this.notifyStatusChange();
-      return;
-    }
     this.reconnectAttempt++;
 
     // Exponential backoff with random jitter (1s, 2s, 4s, 8s, up to 30s)
-    const baseDelay = Math.min(1000 * Math.pow(2, this.reconnectAttempt - 1), this.maxReconnectDelay);
+    const baseDelay = Math.min(1000 * Math.pow(2, Math.min(this.reconnectAttempt - 1, 5)), this.maxReconnectDelay);
     const jitter = Math.floor(Math.random() * 800);
     const delay = baseDelay + jitter;
 

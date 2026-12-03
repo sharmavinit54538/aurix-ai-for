@@ -38,8 +38,9 @@ export function ConnectChannelPage() {
     const unbind = realtimeClient.onReconnect(() => {
       loadSidebarData();
     });
+    const unbindMessage = realtimeClient.on("message.created", loadSidebarData);
 
-    return unbind;
+    return () => { unbind(); unbindMessage(); };
   }, [loadSidebarData]);
 
   return (
@@ -53,7 +54,7 @@ export function ConnectChannelPage() {
         onOpenSoundSettings={() => setSoundSettingsOpen(true)}
       />
 
-      <ChannelChatView channelId={channelId} />
+      <ChannelChatView key={channelId} channelId={channelId} />
 
       <ColleagueSearchModal
         open={searchModalOpen}

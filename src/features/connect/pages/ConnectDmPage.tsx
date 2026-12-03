@@ -38,8 +38,9 @@ export function ConnectDmPage() {
     const unbind = realtimeClient.onReconnect(() => {
       loadSidebarData();
     });
+    const unbindMessage = realtimeClient.on("message.created", loadSidebarData);
 
-    return unbind;
+    return () => { unbind(); unbindMessage(); };
   }, [loadSidebarData]);
 
   return (
@@ -53,7 +54,7 @@ export function ConnectDmPage() {
         onOpenSoundSettings={() => setSoundSettingsOpen(true)}
       />
 
-      <DirectMessageView conversationId={conversationId} />
+      <DirectMessageView key={conversationId} conversationId={conversationId} />
 
       <ColleagueSearchModal
         open={searchModalOpen}

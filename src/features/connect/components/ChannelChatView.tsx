@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { connectApi } from "../connectApi";
+import { connectApi, mapMessage, mergeMessages } from "../connectApi";
 import { realtimeClient } from "../services/realtimeClient";
 import { soundService } from "../services/soundService";
 import type { Channel, Message, MessageSendInput } from "../types";
@@ -46,7 +46,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
         connectApi.getChannelMessages(channelId, { limit: 50 }),
       ]);
       setChannel(channelData);
-      setMessages(messagesResult.items);
+      setMessages((prev) => mergeMessages(prev, messagesResult.items));
     } catch {
       toast.error("Failed to load channel messages");
     } finally {
@@ -63,27 +63,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
   useEffect(() => {
     const unbindMessage = realtimeClient.on("message.created", (newMsg: any) => {
       if (newMsg && String(newMsg.channel_id || newMsg.channelId) === channelId) {
-        setMessages((prev) => {
-          // Prevent duplicates
-          if (prev.some((m) => m.id === String(newMsg.id))) return prev;
-          return [
-            ...prev,
-            {
-              id: String(newMsg.id),
-              channelId,
-              senderId: String(newMsg.sender_id || newMsg.senderId),
-              senderName: newMsg.sender_name || newMsg.senderName || "Colleague",
-              senderAvatar: newMsg.sender_avatar || newMsg.senderAvatar || null,
-              content: newMsg.content || "",
-              isPinned: false,
-              isEdited: false,
-              attachments: newMsg.attachments || [],
-              reactions: [],
-              replyCount: 0,
-              createdAt: newMsg.created_at || newMsg.createdAt || new Date().toISOString(),
-            },
-          ];
-        });
+        setMessages((prev) => mergeMessages(prev, [mapMessage(newMsg)]));
 
         // Play chime if message from someone else
         if (currentUser && String(newMsg.sender_id || newMsg.senderId) !== currentUser.id) {
@@ -106,7 +86,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
     const unbindReconnect = realtimeClient.onReconnect(() => {
       // Re-synchronize on connection restore
       connectApi.getChannelMessages(channelId, { limit: 50 }).then((res) => {
-        setMessages(res.items);
+        setMessages((prev) => mergeMessages(prev, res.items));
       }).catch((err) => {
         // Background sync on reconnect (Group b)
         if (import.meta.env.DEV) {
@@ -146,7 +126,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
 
   const handleSendMessage = async (input: MessageSendInput) => {
     const sent = await connectApi.sendChannelMessage(channelId, input);
-    setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
+    setMessages((prev) => mergeMessages(prev, [sent]));
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
