@@ -8,6 +8,7 @@ export * from "./stores/meetingStore";
 
 export * from "./providers/RealtimeCallProvider";
 export * from "./components/GlobalCallOverlay";
+export * from "./components/ConnectWorkspaceShell";
 export * from "./components/ConnectSidebar";
 export * from "./components/ChannelChatView";
 export * from "./components/DirectMessageView";

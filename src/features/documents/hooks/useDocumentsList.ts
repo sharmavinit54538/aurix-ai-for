@@ -53,7 +53,7 @@ export function useDocumentsList({
     },
   ];
 
-  const enabled = !isEmployeeRole || !!currentEmployeeProfileId;
+  const enabled = true;
 
   const query = useQuery({
     queryKey,
@@ -62,6 +62,16 @@ export function useDocumentsList({
       meta: PaginationMeta;
       hasPartialError?: boolean;
     }> => {
+      if (isEmployeeRole) {
+        const res = await documentsApi.getMyEmployeeDocuments({ page, limit });
+        let items = (res.data ?? []).map((d) => mapBackendDocument(d, "employee", categoriesMap));
+        if (search) items = items.filter((d) => d.title.toLowerCase().includes(search.toLowerCase()));
+        return {
+          items,
+          meta: { total: res.meta?.total ?? items.length, page, limit,
+                  has_more: Boolean(res.meta?.has_more) },
+        };
+      }
       // 1. Company Documents Only
       if (tab === "company-docs" || tab === "Company Documents") {
         const res = await documentsApi.getCompanyDocuments({

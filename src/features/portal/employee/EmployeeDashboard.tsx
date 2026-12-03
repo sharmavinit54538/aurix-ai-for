@@ -506,13 +506,13 @@ function MyLeaves() {
 function MyPerformance() {
   const { data: perfData, isLoading } = useQuery({
     queryKey: ["employee-dashboard-performance"],
-    queryFn: () => api.get<any>("/performance/my"),
+    queryFn: () => api.get<any>("/performance/goals"),
   });
 
-  const goals: any[] = Array.isArray(perfData?.data?.goals)
-    ? perfData.data.goals
-    : Array.isArray(perfData?.goals)
-      ? perfData.goals
+  const goals: any[] = Array.isArray(perfData?.data?.items)
+    ? perfData.data.items
+    : Array.isArray(perfData?.items)
+      ? perfData.items
       : MY_GOALS;
   const score = perfData?.data?.score ?? perfData?.score ?? null;
 
@@ -563,16 +563,16 @@ function MyPerformance() {
                 <div className="mb-1 flex items-center justify-between text-[13px]">
                   <span className="font-medium text-foreground">{g.goal || g.title}</span>
                   <span className="text-xs text-muted-foreground">
-                    {g.due ? `Due ${g.due} · ` : ""}
+                    {g.due_date ? `Due ${g.due_date} · ` : ""}
                     <span className="font-semibold text-foreground">
-                      {g.progress ?? 0}%
+                      {g.target_value ? Math.round((Number(g.current_value) / Number(g.target_value)) * 100) || 0 : 0}%
                     </span>
                   </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full bg-primary transition-all duration-700"
-                    style={{ width: `${g.progress ?? 0}%` }}
+                    style={{ width: `${g.target_value ? Math.min(100, Math.round((Number(g.current_value) / Number(g.target_value)) * 100) || 0) : 0}%` }}
                   />
                 </div>
               </div>
@@ -587,7 +587,7 @@ function MyPerformance() {
 function MyPayslips() {
   const { data: slipData, isLoading } = useQuery({
     queryKey: ["employee-dashboard-payslips"],
-    queryFn: () => api.get<any>("/payroll/payslips"),
+    queryFn: () => api.get<any>("/payroll/my-payslips"),
   });
 
   const payslips: any[] = Array.isArray(slipData?.data?.items)
@@ -666,6 +666,8 @@ function MyDocuments() {
 
   const documents: any[] = Array.isArray(docData?.data?.items)
     ? docData.data.items
+    : Array.isArray(docData?.data)
+      ? docData.data
     : Array.isArray(docData?.items)
       ? docData.items
       : Array.isArray(docData)
@@ -728,13 +730,9 @@ function MyDocuments() {
 }
 
 function MyAssets() {
-  const ws = useAurix();
-  const userName = (ws.user?.fullName || "").trim().toLowerCase();
-  const userId = String(ws.user?.id || "").toLowerCase();
-
   const { data: listData, isLoading } = useQuery({
-    queryKey: ["assets"],
-    queryFn: () => api.get<any>("assets?limit=100"),
+    queryKey: ["assets", "my"],
+    queryFn: () => api.get<any>("assets/my"),
   });
 
   const raw =
@@ -743,36 +741,7 @@ function MyAssets() {
     listData?.items ??
     (Array.isArray(listData) ? listData : []);
   const allItems: any[] = Array.isArray(raw) ? raw : [];
-  const assignedAssets = allItems.filter((a: any) => {
-    const assigned = (
-      a.assignedTo ||
-      a.assigned_to ||
-      a.assigned_to_name ||
-      a.assigned_employee_name ||
-      ""
-    )
-      .toString()
-      .trim()
-      .toLowerCase();
-    const assignedId = String(
-      a.assignedToId ||
-        a.assigned_to_id ||
-        a.employeeId ||
-        a.employee_id ||
-        a.userId ||
-        a.user_id ||
-        "",
-    ).toLowerCase();
-    if (
-      userName &&
-      (assigned === userName ||
-        assigned.includes(userName) ||
-        userName.includes(assigned))
-    )
-      return true;
-    if (userId && (assigned === userId || assignedId === userId)) return true;
-    return false;
-  });
+  const assignedAssets = allItems;
 
   return (
     <motion.div {...fadeUp}>

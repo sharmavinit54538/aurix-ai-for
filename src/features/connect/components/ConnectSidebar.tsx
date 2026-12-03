@@ -1,17 +1,16 @@
 import { useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { Channel, DirectConversation, PresenceStatus } from "../types";
 import { useMyPresence } from "../stores/presenceStore";
+import { cn } from "@/lib/utils";
 import {
   Hash,
   Lock,
   Plus,
   Search,
-  MessageSquare,
   Volume2,
   Phone,
   Video,
-  User,
   ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +29,8 @@ interface ConnectSidebarProps {
   onOpenSoundSettings: () => void;
   activeChannelId?: string;
   activeConversationId?: string;
+  isLoading?: boolean;
+  className?: string;
 }
 
 export function ConnectSidebar({
@@ -40,6 +41,8 @@ export function ConnectSidebar({
   onOpenSoundSettings,
   activeChannelId,
   activeConversationId,
+  isLoading = false,
+  className,
 }: ConnectSidebarProps) {
   const [filterQuery, setFilterQuery] = useState("");
   const { myStatus, setMyStatus } = useMyPresence();
@@ -66,49 +69,62 @@ export function ConnectSidebar({
   };
 
   return (
-    <div className="flex h-full w-64 md:w-72 flex-col border-r border-border bg-card/60 backdrop-blur-xl shrink-0 select-none">
+    <aside
+      aria-label="Connect conversations"
+      data-testid="connect-sidebar"
+      className={cn(
+        "flex h-full min-h-0 w-full md:w-72 lg:w-80 flex-col border-r border-border bg-card/60 shrink-0 select-none",
+        className
+      )}
+    >
       {/* Top Header & Search Bar */}
-      <div className="p-3 border-b border-border space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="grid h-6 w-6 place-items-center rounded-md bg-brand text-brand-foreground text-xs font-bold shadow-sm">
+      <div className="shrink-0 p-3 border-b border-border space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground text-xs font-bold shadow-xs">
               C
             </span>
-            <span className="font-display text-sm font-semibold tracking-tight text-foreground">
+            <span className="font-display text-sm font-semibold tracking-tight text-foreground truncate">
               Connect
             </span>
           </div>
 
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center gap-0.5 shrink-0">
             <Button
+              type="button"
               size="sm"
               variant="ghost"
-              className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
               title="Sound Preferences"
+              aria-label="Sound Preferences"
               onClick={onOpenSoundSettings}
             >
-              <Volume2 className="h-3.5 w-3.5" />
+              <Volume2 className="h-4 w-4" />
             </Button>
 
-            <Link to="/dashboard/calls">
+            <Link to="/dashboard/calls" aria-label="Calls History">
               <Button
+                type="button"
                 size="sm"
                 variant="ghost"
-                className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                className="h-8 w-8 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
                 title="Calls History"
+                tabIndex={-1}
               >
-                <Phone className="h-3.5 w-3.5" />
+                <Phone className="h-4 w-4" />
               </Button>
             </Link>
 
-            <Link to="/dashboard/meetings">
+            <Link to="/dashboard/meetings" aria-label="Meetings">
               <Button
+                type="button"
                 size="sm"
                 variant="ghost"
-                className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                className="h-8 w-8 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
                 title="Meetings"
+                tabIndex={-1}
               >
-                <Video className="h-3.5 w-3.5" />
+                <Video className="h-4 w-4" />
               </Button>
             </Link>
           </div>
@@ -116,34 +132,67 @@ export function ConnectSidebar({
 
         {/* Quick Filter */}
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
           <input
             type="text"
             placeholder="Search channels or DMs..."
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
-            className="w-full rounded-md border border-border/80 bg-background/60 pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-1 focus:ring-brand/40"
+            aria-label="Search channels or direct messages"
+            className="w-full rounded-lg border border-border bg-background px-8 py-2 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
           />
+        </div>
+
+        {/* Mobile Quick Actions when browsing list */}
+        <div className="grid grid-cols-2 gap-2 md:hidden">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onOpenNewDm}
+            className="h-9 text-xs gap-1.5 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New Message</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onOpenNewChannel}
+            className="h-9 text-xs gap-1.5 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New Channel</span>
+          </Button>
         </div>
       </div>
 
       {/* Scrollable Navigation List */}
-      <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-3 space-y-5">
         {/* CHANNELS SECTION */}
         <div className="space-y-0.5">
           <div className="flex items-center justify-between px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
             <span>Channels</span>
             <button
+              type="button"
               onClick={onOpenNewChannel}
-              className="rounded p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
               title="Create Channel"
+              aria-label="Create Channel"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          {filteredChannels.length === 0 ? (
-            <div className="px-2 py-1 text-xs text-muted-foreground/60 italic">
+          {isLoading && channels.length === 0 ? (
+            <div className="space-y-1.5 px-2 py-1">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-8 rounded-lg bg-muted/50 animate-pulse" />
+              ))}
+            </div>
+          ) : filteredChannels.length === 0 ? (
+            <div className="px-2 py-1 text-xs text-muted-foreground/70 italic">
               {filterQuery ? "No channels match" : "No channels yet"}
             </div>
           ) : (
@@ -154,23 +203,24 @@ export function ConnectSidebar({
                   key={c.id}
                   to="/dashboard/connect/channels/$channelId"
                   params={{ channelId: c.id }}
-                  className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex min-h-[40px] items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors cursor-pointer ${
                     isActive
-                      ? "bg-accent text-foreground font-semibold"
-                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                      ? "bg-primary/10 text-primary font-semibold"
+                      : "font-medium text-muted-foreground hover:bg-accent/70 hover:text-foreground"
                   }`}
                 >
-                  <div className="flex items-center gap-2 truncate">
+                  <div className="flex items-center gap-2 truncate min-w-0">
                     {c.isPrivate ? (
-                      <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <Lock className="h-3.5 w-3.5 shrink-0 opacity-80" />
                     ) : (
-                      <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <Hash className="h-3.5 w-3.5 shrink-0 opacity-80" />
                     )}
                     <span className="truncate">{c.name}</span>
                   </div>
 
                   {c.unreadCount > 0 ? (
-                    <span className="ml-2 rounded-full bg-brand px-1.5 py-0.2 text-[10px] font-bold text-brand-foreground shrink-0 shadow-sm">
+                    <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary-foreground shrink-0">
                       {c.unreadCount}
                     </span>
                   ) : null}
@@ -185,16 +235,24 @@ export function ConnectSidebar({
           <div className="flex items-center justify-between px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
             <span>Direct Messages</span>
             <button
+              type="button"
               onClick={onOpenNewDm}
-              className="rounded p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
               title="Start Direct Message"
+              aria-label="Start Direct Message"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          {filteredDms.length === 0 ? (
-            <div className="px-2 py-1 text-xs text-muted-foreground/60 italic">
+          {isLoading && conversations.length === 0 ? (
+            <div className="space-y-1.5 px-2 py-1">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-10 rounded-lg bg-muted/50 animate-pulse" />
+              ))}
+            </div>
+          ) : filteredDms.length === 0 ? (
+            <div className="px-2 py-1 text-xs text-muted-foreground/70 italic">
               {filterQuery ? "No DMs match" : "No conversations yet"}
             </div>
           ) : (
@@ -205,14 +263,15 @@ export function ConnectSidebar({
                   key={conv.id}
                   to="/dashboard/connect/dm/$conversationId"
                   params={{ conversationId: conv.id }}
-                  className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex min-h-[44px] items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors cursor-pointer ${
                     isActive
-                      ? "bg-accent text-foreground font-semibold"
-                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                      ? "bg-primary/10 text-primary font-semibold"
+                      : "font-medium text-muted-foreground hover:bg-accent/70 hover:text-foreground"
                   }`}
                 >
-                  <div className="flex items-center gap-2 truncate min-w-0">
-                    <div className="relative h-5 w-5 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-semibold overflow-hidden">
+                  <div className="flex items-center gap-2.5 truncate min-w-0">
+                    <div className="relative h-7 w-7 shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[11px] font-semibold overflow-hidden">
                       {conv.participant.avatar ? (
                         <img
                           src={conv.participant.avatar}
@@ -220,21 +279,28 @@ export function ConnectSidebar({
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        conv.participant.name.slice(0, 1)
+                        conv.participant.name.slice(0, 1).toUpperCase()
                       )}
                       {conv.participant.presence ? (
                         <span
-                          className={`absolute bottom-0 right-0 h-1.5 w-1.5 rounded-full ring-1 ring-background ${getStatusColor(
+                          className={`absolute bottom-0 right-0 h-2 w-2 rounded-full ring-2 ring-card ${getStatusColor(
                             conv.participant.presence
                           )}`}
                         />
                       ) : null}
                     </div>
-                    <span className="truncate">{conv.participant.name}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate leading-tight">{conv.participant.name}</div>
+                      {conv.participant.designation || conv.lastMessage?.content ? (
+                        <div className="truncate text-[11px] font-normal text-muted-foreground/80 mt-0.5">
+                          {conv.lastMessage?.content || conv.participant.designation}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
 
                   {conv.unreadCount > 0 ? (
-                    <span className="ml-2 rounded-full bg-brand px-1.5 py-0.2 text-[10px] font-bold text-brand-foreground shrink-0 shadow-sm">
+                    <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary-foreground shrink-0">
                       {conv.unreadCount}
                     </span>
                   ) : null}
@@ -246,19 +312,23 @@ export function ConnectSidebar({
       </div>
 
       {/* User Presence Footer Bar */}
-      <div className="p-2.5 border-t border-border bg-card/40 flex items-center justify-between">
+      <div className="shrink-0 p-2.5 border-t border-border bg-card/50 flex items-center justify-between">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-accent transition-colors text-xs text-left cursor-pointer w-full">
+            <button
+              type="button"
+              aria-label="Set presence status"
+              className="flex min-h-[36px] items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent transition-colors text-xs text-left cursor-pointer w-full"
+            >
               <span
-                className={`h-2.5 w-2.5 rounded-full ring-1 ring-background ${getStatusColor(
+                className={`h-2.5 w-2.5 rounded-full ring-1 ring-background shrink-0 ${getStatusColor(
                   myStatus
                 )}`}
               />
               <span className="flex-1 capitalize font-medium text-foreground truncate">
                 {myStatus}
               </span>
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-36">
@@ -286,6 +356,6 @@ export function ConnectSidebar({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-    </div>
+    </aside>
   );
 }

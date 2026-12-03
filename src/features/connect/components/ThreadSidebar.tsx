@@ -54,17 +54,19 @@ export function ThreadSidebar({
   };
 
   return (
-    <div className="flex h-full w-80 md:w-96 flex-col border-l border-border bg-card/60 backdrop-blur-md animate-in slide-in-from-right-5 duration-200">
+    <div className="absolute inset-0 z-30 flex h-full min-h-0 w-full flex-col border-l border-border bg-card backdrop-blur-md md:static md:w-80 lg:w-96 shrink-0 animate-in slide-in-from-right-5 duration-200">
       {/* Header */}
-      <div className="flex h-14 items-center justify-between border-b border-border px-4">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-brand" />
-          <h3 className="text-sm font-semibold text-foreground">Thread</h3>
+      <div className="flex h-14 sm:h-16 shrink-0 items-center justify-between border-b border-border px-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <MessageSquare className="h-4 w-4 text-primary shrink-0" />
+          <h3 className="text-sm font-semibold text-foreground truncate">Thread</h3>
         </div>
         <Button
+          type="button"
           size="sm"
           variant="ghost"
-          className="h-8 w-8 p-0 cursor-pointer"
+          aria-label="Close thread"
+          className="h-9 w-9 p-0 cursor-pointer shrink-0"
           onClick={onClose}
         >
           <X className="h-4 w-4" />
@@ -72,7 +74,7 @@ export function ThreadSidebar({
       </div>
 
       {/* Messages Scroll View */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
         {/* Parent Message Highlight */}
         <div className="rounded-lg border border-border/80 bg-muted/30 p-2">
           <MessageItem message={parentMessage} currentUserId={currentUserId} />
@@ -110,7 +112,7 @@ export function ThreadSidebar({
       </div>
 
       {/* Composer */}
-      <div className="p-3 border-t border-border bg-card">
+      <div className="shrink-0 border-t border-border bg-card px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
         <MessageComposer
           placeholder="Reply in thread..."
           onSend={handleSendReply}

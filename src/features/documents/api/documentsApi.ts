@@ -52,6 +52,11 @@ function mapDocumentTemplate(item: Record<string, unknown>): DocumentTemplate {
 }
 
 export const documentsApi = {
+  async getMyEmployeeDocuments(params: { page?: number; limit?: number }): Promise<BackendListResponse<BackendDocumentItem>> {
+    const res = await apiInstance.get("/documents/my", { params });
+    const data = res.data?.data ?? [];
+    return { data: Array.isArray(data) ? data : [], meta: res.data?.meta ?? {} };
+  },
   // ── Categories ─────────────────────────────────────────────────────────────
   async getCategories(): Promise<BackendCategory[]> {
     const res = await apiInstance.get("/documents/categories", {

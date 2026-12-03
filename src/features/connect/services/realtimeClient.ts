@@ -31,6 +31,7 @@ class RealtimeClient {
     if (typeof window !== "undefined") {
       window.addEventListener("online", () => {
         if (!this.isConnected && !this.isExplicitlyClosed) {
+          this.reconnectAttempt = 0;
           this.connect();
         }
       });
@@ -105,6 +106,11 @@ class RealtimeClient {
         this.notifyStatusChange();
 
         if (event.code === 1008) {
+          if (this.reconnectAttempt > 0) {
+            this.disconnect();
+            return;
+          }
+          this.reconnectAttempt++;
           // Token expired or policy violation -> refresh token and reconnect
           refreshAccessToken({ silent: true })
             .then(() => {
@@ -276,6 +282,7 @@ class RealtimeClient {
 
   private scheduleReconnect(): void {
     if (this.reconnectTimer || this.isExplicitlyClosed) return;
+    if (this.reconnectAttempt >= 5) return;
     this.reconnectAttempt++;
 
     // Exponential backoff with random jitter (1s, 2s, 4s, 8s, up to 30s)

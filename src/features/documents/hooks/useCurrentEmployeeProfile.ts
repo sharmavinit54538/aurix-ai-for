@@ -45,6 +45,21 @@ export function useCurrentEmployeeProfile() {
           employeeName: user.fullName || "Employee",
         };
       }
+      if (normalizedRole === "employee") {
+        try {
+          const response = await apiInstance.get("/employees/me");
+          const employee = response.data?.data ?? response.data;
+          if (employee?.id && UUID_REGEX.test(String(employee.id))) {
+            return {
+              employeeProfileId: String(employee.id),
+              employeeName: employee.full_name || user.fullName || "Employee",
+            };
+          }
+        } catch {
+          return null;
+        }
+        return null;
+      }
 
       // 2. Get current user profile from /users/me (or /auth/me fallback)
       // to get user details including potential employeeId field
@@ -138,7 +153,7 @@ export function useCurrentEmployeeProfile() {
 
   return {
     profile: query.data,
-    employeeProfileId: query.data?.employeeProfileId ?? (UUID_REGEX.test(user?.id ?? "") ? user?.id ?? "" : ""),
+    employeeProfileId: query.data?.employeeProfileId ?? "",
     isLoading: query.isLoading,
     isEmployeeRole,
   };

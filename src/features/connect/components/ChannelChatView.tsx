@@ -7,6 +7,12 @@ import { MessageItem } from "./MessageItem";
 import { MessageComposer } from "./MessageComposer";
 import { ThreadSidebar } from "./ThreadSidebar";
 import {
+  formatDateSeparator,
+  isSameCalendarDay,
+  shouldGroupWithPrevious,
+} from "../utils/messageFeed";
+import {
+  ArrowLeft,
   Hash,
   Lock,
   Users,
@@ -14,12 +20,11 @@ import {
   LogOut,
   Loader2,
   ChevronDown,
-  Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
-import { aurix } from "@/lib/aurix-store";
+import { useAurix } from "@/lib/aurix-store";
 
 interface ChannelChatViewProps {
   channelId: string;
@@ -34,8 +39,20 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const currentUser = aurix.get().user;
+  const initialScrollDoneRef = useRef(false);
+  const isNearBottomRef = useRef(true);
+  const { user: currentUser } = useAurix();
   const navigate = useNavigate();
+
+  const scrollFeedToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (behavior === "smooth" && typeof el.scrollTo === "function") {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
 
   // Load channel & message history
   const loadData = useCallback(async () => {
@@ -55,17 +72,22 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
   }, [channelId]);
 
   useEffect(() => {
-    loadData();
+    initialScrollDoneRef.current = false;
+    isNearBottomRef.current = true;
     setActiveThreadMessage(null);
+    loadData();
   }, [channelId, loadData]);
 
   // Realtime listeners
   useEffect(() => {
     const unbindMessage = realtimeClient.on("message.created", (newMsg: any) => {
       if (newMsg && String(newMsg.channel_id || newMsg.channelId) === channelId) {
-        setMessages((prev) => mergeMessages(prev, [mapMessage(newMsg)]));
+        const mapped = mapMessage(newMsg);
+        if (currentUser && mapped.senderId === currentUser.id) {
+          isNearBottomRef.current = true;
+        }
+        setMessages((prev) => mergeMessages(prev, [mapped]));
 
-        // Play chime if message from someone else
         if (currentUser && String(newMsg.sender_id || newMsg.senderId) !== currentUser.id) {
           soundService.playMessageChime();
         }
@@ -84,11 +106,9 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
     });
 
     const unbindReconnect = realtimeClient.onReconnect(() => {
-      // Re-synchronize on connection restore
       connectApi.getChannelMessages(channelId, { limit: 50 }).then((res) => {
         setMessages((prev) => mergeMessages(prev, res.items));
       }).catch((err) => {
-        // Background sync on reconnect (Group b)
         if (import.meta.env.DEV) {
           console.warn("[ChannelChatView] Reconnect history sync failed:", err);
         }
@@ -102,34 +122,32 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
     };
   }, [channelId, currentUser]);
 
-  // Scroll to bottom on messages change if user is near bottom
+  // Scroll to bottom on initial load & near-bottom messages
   useEffect(() => {
-    if (!scrollRef.current) return;
-    const { scrollHeight, scrollTop, clientHeight } = scrollRef.current;
-    const isNearBottom = scrollHeight - scrollTop - clientHeight < 150;
-    if (isNearBottom) {
-      scrollRef.current.scrollTop = scrollHeight;
+    if (loading) return;
+    if (!initialScrollDoneRef.current) {
+      scrollFeedToBottom("auto");
+      initialScrollDoneRef.current = true;
+      return;
     }
-  }, [messages]);
+    if (isNearBottomRef.current) {
+      scrollFeedToBottom("auto");
+    }
+  }, [messages, loading, typingUsers, scrollFeedToBottom]);
 
   const handleScroll = () => {
-    if (!scrollRef.current) return;
-    const { scrollHeight, scrollTop, clientHeight } = scrollRef.current;
-    setShowScrollBottom(scrollHeight - scrollTop - clientHeight > 200);
-  };
-
-  const scrollToBottom = () => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-    }
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom < 160;
+    setShowScrollBottom(distanceFromBottom > 200);
   };
 
   const handleSendMessage = async (input: MessageSendInput) => {
     const sent = await connectApi.sendChannelMessage(channelId, input);
+    isNearBottomRef.current = true;
     setMessages((prev) => mergeMessages(prev, [sent]));
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    scrollFeedToBottom("auto");
   };
 
   const handleLeaveChannel = async () => {
@@ -154,76 +172,90 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
 
   if (loading && !channel) {
     return (
-      <div className="flex h-full flex-1 items-center justify-center p-8 gap-2 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin text-brand" />
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center p-8 gap-2 text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
         <span className="text-sm">Loading #{channelId}...</span>
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-1 min-w-0 overflow-hidden bg-background">
+    <div className="relative flex h-full min-h-0 w-full flex-1 min-w-0 overflow-hidden bg-background">
       {/* Main Channel Area */}
-      <div className="flex h-full flex-1 flex-col min-w-0">
+      <div className="flex h-full min-h-0 flex-1 flex-col min-w-0">
         {/* Channel Top Header */}
-        <div className="flex h-14 items-center justify-between border-b border-border px-4 bg-card/40 backdrop-blur-sm shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+        <header className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/90 px-3 sm:px-4 backdrop-blur-sm">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => navigate({ to: "/dashboard/connect" })}
+              aria-label="Back to conversations"
+              className="md:hidden h-10 w-10 min-h-[40px] min-w-[40px] p-0 -ml-1.5 shrink-0 rounded-xl text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+
             {channel?.isPrivate ? (
-              <Lock className="h-4 w-4 text-brand shrink-0" />
+              <Lock className="h-4 w-4 text-primary shrink-0" />
             ) : (
-              <Hash className="h-4 w-4 text-brand shrink-0" />
+              <Hash className="h-4 w-4 text-primary shrink-0" />
             )}
-            <h2 className="font-semibold text-base tracking-tight text-foreground truncate">
-              {channel?.name || "Channel"}
-            </h2>
-            {channel?.topic ? (
-              <>
-                <span className="text-border">|</span>
-                <span className="text-xs text-muted-foreground truncate hidden md:inline">
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold text-sm sm:text-base tracking-tight text-foreground truncate">
+                {channel?.name || "Channel"}
+              </h2>
+              {channel?.topic ? (
+                <p className="text-[11px] text-muted-foreground truncate hidden sm:block">
                   {channel.topic}
-                </span>
-              </>
-            ) : null}
+                </p>
+              ) : null}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 text-xs text-muted-foreground mr-2">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 text-xs text-muted-foreground px-1.5 shrink-0">
               <Users className="h-3.5 w-3.5" />
               <span>{channel?.memberCount || 1}</span>
             </div>
 
             <Button
+              type="button"
               size="sm"
               variant="ghost"
-              className="h-8 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              className="h-9 w-9 p-0 sm:w-auto sm:px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               title="Leave Channel"
+              aria-label="Leave Channel"
               onClick={handleLeaveChannel}
             >
-              <LogOut className="h-3.5 w-3.5 mr-1" />
+              <LogOut className="h-4 w-4 sm:mr-1" />
               <span className="hidden sm:inline">Leave</span>
             </Button>
 
             <Button
+              type="button"
               size="sm"
               variant="ghost"
-              className="h-8 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              className="h-9 w-9 p-0 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               title="Archive Channel"
+              aria-label="Archive Channel"
               onClick={handleArchiveChannel}
             >
-              <Archive className="h-3.5 w-3.5" />
+              <Archive className="h-4 w-4" />
             </Button>
           </div>
-        </div>
+        </header>
 
         {/* Message Feed Container */}
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="relative flex-1 overflow-y-auto p-4 space-y-3"
+          className="relative flex-1 min-h-0 overflow-y-auto px-2 py-3 sm:px-4 sm:py-4"
         >
           {messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground">
-              <div className="h-12 w-12 rounded-2xl bg-brand/10 text-brand flex items-center justify-center mb-3">
+              <div className="h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
                 <Hash className="h-6 w-6" />
               </div>
               <h3 className="font-semibold text-foreground text-sm">
@@ -234,28 +266,55 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
               </p>
             </div>
           ) : (
-            messages.map((msg) => (
-              <MessageItem
-                key={msg.id}
-                message={msg}
-                currentUserId={currentUser?.id}
-                onOpenThread={(parent) => setActiveThreadMessage(parent)}
-                onDeleted={(deletedId) =>
-                  setMessages((prev) => prev.filter((m) => m.id !== deletedId))
-                }
-                onUpdated={(updated) =>
-                  setMessages((prev) =>
-                    prev.map((m) => (m.id === updated.id ? updated : m))
-                  )
-                }
-              />
-            ))
+            <div className="space-y-0.5 min-w-0">
+              {messages.map((msg, index) => {
+                const prev = index > 0 ? messages[index - 1] : undefined;
+                const showDateSeparator =
+                  !prev || !isSameCalendarDay(prev.createdAt, msg.createdAt);
+                const dateLabel = showDateSeparator
+                  ? formatDateSeparator(msg.createdAt)
+                  : "";
+                const isGrouped = shouldGroupWithPrevious(prev, msg);
+
+                return (
+                  <div key={msg.id} className="min-w-0">
+                    {showDateSeparator && dateLabel ? (
+                      <div className="my-3.5 flex items-center gap-3 px-2">
+                        <div className="h-px flex-1 bg-border/60" />
+                        <span className="shrink-0 rounded-full border border-border/60 bg-muted/40 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          {dateLabel}
+                        </span>
+                        <div className="h-px flex-1 bg-border/60" />
+                      </div>
+                    ) : null}
+
+                    <MessageItem
+                      message={msg}
+                      currentUserId={currentUser?.id}
+                      grouped={isGrouped}
+                      variant="channel"
+                      onOpenThread={(parent) => setActiveThreadMessage(parent)}
+                      onDeleted={(deletedId) =>
+                        setMessages((prevList) =>
+                          prevList.filter((m) => m.id !== deletedId)
+                        )
+                      }
+                      onUpdated={(updated) =>
+                        setMessages((prevList) =>
+                          prevList.map((m) => (m.id === updated.id ? updated : m))
+                        )
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
           )}
 
           {/* Typing Indicator */}
           {typingUsers.length > 0 ? (
             <div className="flex items-center gap-1.5 px-4 py-1 text-xs text-muted-foreground italic">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" />
+              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
               <span>
                 {typingUsers.join(", ")} {typingUsers.length === 1 ? "is" : "are"} typing...
               </span>
@@ -265,8 +324,9 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
           {/* Floating Scroll to Bottom Button */}
           {showScrollBottom ? (
             <button
-              onClick={scrollToBottom}
-              className="sticky bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3 py-1 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
+              type="button"
+              onClick={() => scrollFeedToBottom("smooth")}
+              className="sticky bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
             >
               <span>Scroll to recent</span>
               <ChevronDown className="h-3.5 w-3.5" />
@@ -275,7 +335,7 @@ export function ChannelChatView({ channelId }: ChannelChatViewProps) {
         </div>
 
         {/* Message Composer Area */}
-        <div className="p-3 border-t border-border bg-card/30">
+        <div className="shrink-0 border-t border-border bg-background/95 px-2.5 py-2 sm:px-4 sm:py-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
           <MessageComposer
             channelId={channelId}
             placeholder={`Message #${channel?.name || "channel"}...`}

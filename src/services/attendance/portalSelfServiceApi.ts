@@ -77,6 +77,17 @@ export async function resolveCurrentEmployee(): Promise<{
         designation: localMatch.designation || null,
       };
     }
+    return {
+      id: user.id,
+      employee_id: "",
+      full_name: user.fullName || "Employee",
+      email: user.email || "",
+      shift: null,
+      branch: null,
+      work_location: null,
+      department: null,
+      designation: null,
+    };
   }
 
   try {

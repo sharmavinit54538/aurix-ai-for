@@ -50,7 +50,7 @@ export function DocumentsPage() {
     isError: isSummaryError,
     error: summaryError,
     refetch: refetchSummary,
-  } = useDocumentSummary();
+  } = useDocumentSummary(isEmployeeRole);
 
   // Table Filters State (Server Pagination, Search, Tabs, Sorting)
   const [filters, setFilters] = useState<DocumentFilters>({

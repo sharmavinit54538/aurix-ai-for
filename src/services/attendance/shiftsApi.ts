@@ -42,6 +42,12 @@ export const getShiftOptions = async (): Promise<ShiftOption[]> => {
   return data.options ?? [];
 };
 
+export const getEmployeeShiftOptions = async (): Promise<ShiftOption[]> => {
+  const res = await apiInstance.get("/api/v1/attendance/shifts/active-options");
+  const data = unwrapData<{ options: ShiftOption[] }>(res);
+  return data.options ?? [];
+};
+
 export const createShift = async (
   data: ShiftCreatePayload,
 ): Promise<ShiftItem> => {
@@ -99,7 +105,11 @@ export const getMyChangeRequests = async (): Promise<ShiftChangeRequest[]> => {
 export const createChangeRequest = async (
   payload: ShiftChangeRequestPayload,
 ): Promise<ShiftChangeRequest> => {
-  const res = await apiInstance.post("/api/v1/attendance/shifts/change-requests", payload);
+  const res = await apiInstance.post("/api/v1/attendance/shifts/change-requests", {
+    requested_shift_id: payload.requested_shift_id,
+    start_date: payload.effective_date,
+    reason: payload.reason,
+  });
   return unwrapData<ShiftChangeRequest>(res);
 };
 

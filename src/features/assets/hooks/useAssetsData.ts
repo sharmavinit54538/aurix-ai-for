@@ -16,13 +16,13 @@ export function useAssetsData(
 
   // Queries
   const { data: listData, isLoading } = useQuery({
-    queryKey: ["assets", q, statusFilter],
+    queryKey: ["assets", q, statusFilter, enableAnalytics ? "all" : "my"],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (q) params.set("search", q);
       if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
       params.set("limit", "100");
-      return api.get<any>(`assets?${params.toString()}`);
+      return api.get<any>(enableAnalytics ? `assets?${params.toString()}` : "assets/my");
     },
   });
 

@@ -1,23 +1,36 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { connectApi, mapMessage, mergeMessages } from "../connectApi";
 import { realtimeClient, useIsRealtimeOpen } from "../services/realtimeClient";
 import { soundService } from "../services/soundService";
 import { callManager } from "../stores/callStore";
 import { usePresence } from "../stores/presenceStore";
-import type { DirectConversation, Message, MessageSendInput, PresenceStatus } from "../types";
+import type { DirectConversation, Message, MessageSendInput } from "../types";
 import { MessageItem } from "./MessageItem";
 import { MessageComposer } from "./MessageComposer";
 import { ThreadSidebar } from "./ThreadSidebar";
 import {
+  formatDateSeparator,
+  getParticipantDisplayName,
+  getParticipantRoleText,
+  getPresenceDotClass,
+  getPresenceLabel,
+  isSameCalendarDay,
+  shouldGroupWithPrevious,
+} from "../utils/messageFeed";
+import {
+  ArrowLeft,
   Phone,
   Video,
+  Info,
   User,
   Loader2,
   ChevronDown,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { aurix } from "@/lib/aurix-store";
+import { useAurix } from "@/lib/aurix-store";
 
 interface DirectMessageViewProps {
   conversationId: string;
@@ -31,11 +44,25 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
   const isRealtimeOpen = useIsRealtimeOpen();
   const [isPeerTyping, setIsPeerTyping] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [showParticipantInfo, setShowParticipantInfo] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const currentUser = aurix.get().user;
+  const initialScrollDoneRef = useRef(false);
+  const isNearBottomRef = useRef(true);
+  const navigate = useNavigate();
+  const { user: currentUser } = useAurix();
   const livePresence = usePresence(conversation?.participant.id);
   const currentPresence = livePresence ?? conversation?.participant.presence;
+
+  const scrollFeedToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (behavior === "smooth" && typeof el.scrollTo === "function") {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
 
   // Load conversation and messages
   const loadData = useCallback(async () => {
@@ -58,15 +85,22 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
   }, [conversationId]);
 
   useEffect(() => {
-    loadData();
+    initialScrollDoneRef.current = false;
+    isNearBottomRef.current = true;
     setActiveThreadMessage(null);
+    setShowParticipantInfo(false);
+    loadData();
   }, [conversationId, loadData]);
 
   // Realtime listeners
   useEffect(() => {
     const unbindMessage = realtimeClient.on("message.created", (newMsg: any) => {
       if (newMsg && String(newMsg.conversation_id || newMsg.conversationId) === conversationId) {
-        setMessages((prev) => mergeMessages(prev, [mapMessage(newMsg)]));
+        const mapped = mapMessage(newMsg);
+        if (currentUser && mapped.senderId === currentUser.id) {
+          isNearBottomRef.current = true;
+        }
+        setMessages((prev) => mergeMessages(prev, [mapped]));
 
         if (currentUser && String(newMsg.sender_id || newMsg.senderId) !== currentUser.id) {
           soundService.playMessageChime();
@@ -84,7 +118,6 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
       connectApi.getConversationMessages(conversationId, { limit: 50 }).then((res) => {
         setMessages((prev) => mergeMessages(prev, res.items));
       }).catch((err) => {
-        // Background sync on reconnect (Group b)
         if (import.meta.env.DEV) {
           console.warn("[DirectMessageView] Reconnect history sync failed:", err);
         }
@@ -98,33 +131,32 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
     };
   }, [conversationId, currentUser]);
 
-  // Auto-scroll
+  // Auto-scroll on initial load and when near bottom on new messages
   useEffect(() => {
-    if (!scrollRef.current) return;
-    const { scrollHeight, scrollTop, clientHeight } = scrollRef.current;
-    if (scrollHeight - scrollTop - clientHeight < 150) {
-      scrollRef.current.scrollTop = scrollHeight;
+    if (loading) return;
+    if (!initialScrollDoneRef.current) {
+      scrollFeedToBottom("auto");
+      initialScrollDoneRef.current = true;
+      return;
     }
-  }, [messages]);
+    if (isNearBottomRef.current) {
+      scrollFeedToBottom("auto");
+    }
+  }, [messages, loading, isPeerTyping, scrollFeedToBottom]);
 
   const handleScroll = () => {
-    if (!scrollRef.current) return;
-    const { scrollHeight, scrollTop, clientHeight } = scrollRef.current;
-    setShowScrollBottom(scrollHeight - scrollTop - clientHeight > 200);
-  };
-
-  const scrollToBottom = () => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-    }
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom < 160;
+    setShowScrollBottom(distanceFromBottom > 200);
   };
 
   const handleSendMessage = async (input: MessageSendInput) => {
     const sent = await connectApi.sendConversationMessage(conversationId, input);
+    isNearBottomRef.current = true;
     setMessages((prev) => mergeMessages(prev, [sent]));
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    scrollFeedToBottom("auto");
   };
 
   const startCall = (type: "audio" | "video") => {
@@ -134,134 +166,226 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
     });
   };
 
-  const getStatusBadge = (st?: PresenceStatus) => {
-    switch (st) {
-      case "online":
-        return <span className="flex items-center gap-1 text-[11px] text-emerald-600 font-medium"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Online</span>;
-      case "away":
-        return <span className="flex items-center gap-1 text-[11px] text-amber-600 font-medium"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Away</span>;
-      case "offline":
-        return <span className="flex items-center gap-1 text-[11px] text-muted-foreground"><span className="h-1.5 w-1.5 rounded-full bg-neutral-400" />Offline</span>;
-      default:
-        return null;
-    }
-  };
+  const participant = conversation?.participant;
+  const displayName = getParticipantDisplayName(participant);
+  const roleText = getParticipantRoleText(participant);
+  const presenceLabel = getPresenceLabel(currentPresence);
+  const presenceDotClass = getPresenceDotClass(currentPresence);
+  const subtitleText = [roleText, presenceLabel].filter(Boolean).join(" · ");
 
   if (loading && !conversation) {
     return (
-      <div className="flex h-full flex-1 items-center justify-center p-8 gap-2 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin text-brand" />
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center p-8 gap-2 text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
         <span className="text-sm">Loading direct conversation...</span>
       </div>
     );
   }
 
-  const participant = conversation?.participant;
-
   return (
-    <div className="flex h-full flex-1 min-w-0 overflow-hidden bg-background">
+    <div
+      data-testid="direct-message-view"
+      className="relative flex h-full min-h-0 w-full flex-1 min-w-0 overflow-hidden bg-background"
+    >
       {/* Main Conversation Feed */}
-      <div className="flex h-full flex-1 flex-col min-w-0">
-        {/* Header */}
-        <div className="flex h-14 items-center justify-between border-b border-border px-4 bg-card/40 backdrop-blur-sm shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="relative h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium text-xs overflow-hidden shrink-0">
+      <div className="flex h-full min-h-0 flex-1 flex-col min-w-0">
+        {/* Clean Sticky Chat Header */}
+        <header
+          data-testid="dm-chat-header"
+          className="flex h-14 sm:h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/90 px-3 sm:px-4 backdrop-blur-sm"
+        >
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => navigate({ to: "/dashboard/connect" })}
+              aria-label="Back to conversations"
+              data-testid="mobile-dm-back-btn"
+              className="md:hidden h-10 w-10 min-h-[40px] min-w-[40px] p-0 -ml-1.5 shrink-0 rounded-xl text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+
+            <div className="relative h-9 w-9 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-xs">
               {participant?.avatar ? (
                 <img
                   src={participant.avatar}
-                  alt={participant.name}
-                  className="h-full w-full object-cover"
+                  alt={displayName}
+                  className="h-full w-full rounded-full object-cover"
                 />
               ) : (
                 <User className="h-4 w-4" />
               )}
+              {presenceDotClass ? (
+                <span
+                  data-testid="dm-presence-indicator"
+                  aria-label={presenceLabel}
+                  className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-card ${presenceDotClass}`}
+                />
+              ) : null}
             </div>
 
-            <div className="min-w-0">
-              <h2 className="font-semibold text-sm text-foreground truncate">
-                {participant?.name || (participant?.email ? participant.email : "Unnamed user")}
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold text-sm text-foreground truncate leading-tight">
+                {displayName}
               </h2>
-              <div>{getStatusBadge(currentPresence)}</div>
+              {subtitleText ? (
+                <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                  {subtitleText}
+                </p>
+              ) : null}
             </div>
           </div>
 
-          {/* Quick Call Action Triggers */}
-          <div className="flex items-center gap-1">
+          {/* Right Action Icons */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <Button
+              type="button"
               size="sm"
-              variant="outline"
-              className="h-8 gap-1.5 text-xs cursor-pointer shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
+              variant="ghost"
+              className="h-9 w-9 p-0 sm:w-auto sm:px-2.5 gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!isRealtimeOpen}
               onClick={() => startCall("audio")}
               title={isRealtimeOpen ? "Start Audio Call" : "Realtime connection not available"}
+              aria-label="Start Audio Call"
             >
-              <Phone className="h-3.5 w-3.5 text-brand" />
-              <span className="hidden sm:inline">Audio</span>
+              <Phone className="h-4 w-4 text-primary shrink-0" />
+              <span className="hidden lg:inline">Audio</span>
             </Button>
 
             <Button
+              type="button"
               size="sm"
-              variant="outline"
-              className="h-8 gap-1.5 text-xs cursor-pointer shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
+              variant="ghost"
+              className="h-9 w-9 p-0 sm:w-auto sm:px-2.5 gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!isRealtimeOpen}
               onClick={() => startCall("video")}
               title={isRealtimeOpen ? "Start Video Call" : "Realtime connection not available"}
+              aria-label="Start Video Call"
             >
-              <Video className="h-3.5 w-3.5 text-brand" />
-              <span className="hidden sm:inline">Video</span>
+              <Video className="h-4 w-4 text-primary shrink-0" />
+              <span className="hidden lg:inline">Video</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant={showParticipantInfo ? "secondary" : "ghost"}
+              className="h-9 w-9 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+              onClick={() => setShowParticipantInfo((v) => !v)}
+              title="Conversation details"
+              aria-label="Conversation details"
+              aria-expanded={showParticipantInfo}
+            >
+              <Info className="h-4 w-4 shrink-0" />
             </Button>
           </div>
-        </div>
+        </header>
 
-        {/* Messages List */}
+        {/* Collapsible Participant Info Bar */}
+        {showParticipantInfo && participant ? (
+          <div className="shrink-0 flex items-center justify-between gap-3 border-b border-border bg-muted/35 px-4 py-2.5 text-xs">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-medium text-foreground truncate">{displayName}</p>
+              <p className="text-muted-foreground truncate">
+                {[participant.designation, participant.department, participant.email]
+                  .filter(Boolean)
+                  .join(" · ") || "Direct conversation"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowParticipantInfo(false)}
+              aria-label="Close details"
+              className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer shrink-0"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
+
+        {/* Independent Scrolling Messages Feed */}
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="relative flex-1 overflow-y-auto p-4 space-y-3"
+          data-testid="dm-message-feed"
+          className="relative flex-1 min-h-0 overflow-y-auto px-2 py-3 sm:px-4 sm:py-4"
         >
           {messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center text-muted-foreground">
-              <div className="h-12 w-12 rounded-full bg-brand/10 text-brand flex items-center justify-center mb-3">
+              <div className="h-12 w-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-3">
                 <User className="h-6 w-6" />
               </div>
               <h3 className="font-semibold text-foreground text-sm">
-                Chat with {participant?.name}
+                Chat with {displayName}
               </h3>
               <p className="mt-1 text-xs max-w-sm">
                 This is the beginning of your direct conversation history.
               </p>
             </div>
           ) : (
-            messages.map((msg) => (
-              <MessageItem
-                key={msg.id}
-                message={msg}
-                currentUserId={currentUser?.id}
-                onOpenThread={(parent) => setActiveThreadMessage(parent)}
-                onDeleted={(deletedId) =>
-                  setMessages((prev) => prev.filter((m) => m.id !== deletedId))
-                }
-                onUpdated={(updated) =>
-                  setMessages((prev) =>
-                    prev.map((m) => (m.id === updated.id ? updated : m))
-                  )
-                }
-              />
-            ))
+            <div className="space-y-0.5 min-w-0">
+              {messages.map((msg, index) => {
+                const prev = index > 0 ? messages[index - 1] : undefined;
+                const showDateSeparator =
+                  !prev || !isSameCalendarDay(prev.createdAt, msg.createdAt);
+                const dateLabel = showDateSeparator
+                  ? formatDateSeparator(msg.createdAt)
+                  : "";
+                const isGrouped = shouldGroupWithPrevious(prev, msg);
+
+                return (
+                  <div key={msg.id} className="min-w-0">
+                    {showDateSeparator && dateLabel ? (
+                      <div
+                        data-testid="message-date-separator"
+                        className="my-3.5 flex items-center gap-3 px-2"
+                      >
+                        <div className="h-px flex-1 bg-border/60" />
+                        <span className="shrink-0 rounded-full border border-border/60 bg-muted/40 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          {dateLabel}
+                        </span>
+                        <div className="h-px flex-1 bg-border/60" />
+                      </div>
+                    ) : null}
+
+                    <MessageItem
+                      message={msg}
+                      currentUserId={currentUser?.id}
+                      grouped={isGrouped}
+                      variant="bubble"
+                      onOpenThread={(parent) => setActiveThreadMessage(parent)}
+                      onDeleted={(deletedId) =>
+                        setMessages((prevList) =>
+                          prevList.filter((m) => m.id !== deletedId)
+                        )
+                      }
+                      onUpdated={(updated) =>
+                        setMessages((prevList) =>
+                          prevList.map((m) => (m.id === updated.id ? updated : m))
+                        )
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
           )}
 
           {/* Peer Typing Indicator */}
           {isPeerTyping ? (
-            <div className="flex items-center gap-1.5 px-4 py-1 text-xs text-muted-foreground italic">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" />
-              <span>{participant?.name || "Colleague"} is typing...</span>
+            <div className="flex items-center gap-1.5 px-4 py-1.5 text-xs text-muted-foreground italic">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+              <span>{displayName} is typing...</span>
             </div>
           ) : null}
 
           {showScrollBottom ? (
             <button
-              onClick={scrollToBottom}
-              className="sticky bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3 py-1 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
+              type="button"
+              onClick={() => scrollFeedToBottom("smooth")}
+              className="sticky bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur-sm hover:bg-accent cursor-pointer transition-all"
             >
               <span>Scroll to recent</span>
               <ChevronDown className="h-3.5 w-3.5" />
@@ -269,11 +393,11 @@ export function DirectMessageView({ conversationId }: DirectMessageViewProps) {
           ) : null}
         </div>
 
-        {/* Composer */}
-        <div className="p-3 border-t border-border bg-card/30">
+        {/* Sticky Bottom Message Composer */}
+        <div className="shrink-0 border-t border-border bg-background/95 px-2.5 py-2 sm:px-4 sm:py-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
           <MessageComposer
             conversationId={conversationId}
-            placeholder={`Message ${participant?.name || "colleague"}...`}
+            placeholder={`Message ${displayName}...`}
             onSend={handleSendMessage}
           />
         </div>

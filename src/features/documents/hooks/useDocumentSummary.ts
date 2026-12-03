@@ -6,22 +6,25 @@ export const DOCUMENTS_SUMMARY_QUERY_KEY = ["documents", "summary"] as const;
 export const DOCUMENTS_EXPIRING_QUERY_KEY = ["documents", "expiring"] as const;
 export const DOCUMENTS_EXPIRED_QUERY_KEY = ["documents", "expired"] as const;
 
-export function useDocumentSummary() {
+export function useDocumentSummary(isEmployeeRole = false) {
   const summaryQuery = useQuery<DocumentSummary, Error>({
     queryKey: DOCUMENTS_SUMMARY_QUERY_KEY,
     queryFn: () => documentsApi.getDocumentSummary(),
+    enabled: !isEmployeeRole,
     staleTime: 2 * 60 * 1000,
   });
 
   const expiringQuery = useQuery<BackendDocumentItem[], Error>({
     queryKey: DOCUMENTS_EXPIRING_QUERY_KEY,
     queryFn: () => documentsApi.getExpiringDocuments(),
+    enabled: !isEmployeeRole,
     staleTime: 2 * 60 * 1000,
   });
 
   const expiredQuery = useQuery<BackendDocumentItem[], Error>({
     queryKey: DOCUMENTS_EXPIRED_QUERY_KEY,
     queryFn: () => documentsApi.getExpiredDocuments(),
+    enabled: !isEmployeeRole,
     staleTime: 2 * 60 * 1000,
   });
 

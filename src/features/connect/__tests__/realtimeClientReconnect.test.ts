@@ -43,7 +43,7 @@ describe("RealtimeClient reconnect behavior", () => {
     vi.useRealTimers();
   });
 
-  it("continues retrying after repeated handshake failures and stops after disconnect", () => {
+  it("caps repeated handshake failures and stops after disconnect", () => {
     realtimeClient.connect();
     expect(constructedSockets).toHaveLength(1);
 
@@ -54,10 +54,10 @@ describe("RealtimeClient reconnect behavior", () => {
       vi.advanceTimersByTime(35_000);
     }
 
-    expect(constructedSockets).toHaveLength(7);
+    expect(constructedSockets).toHaveLength(6);
     realtimeClient.disconnect();
     vi.advanceTimersByTime(60_000);
-    expect(constructedSockets).toHaveLength(7);
+    expect(constructedSockets).toHaveLength(6);
     expect(realtimeClient.getStatus()).toBe("closed");
   });
 });

@@ -761,13 +761,19 @@ export function DashboardShell() {
   }
 
   const homeLink = getDefaultDashboardPath(ws.user);
+  const isConnectWorkspace =
+    pathname === "/dashboard/connect" || pathname.startsWith("/dashboard/connect/");
 
   return (
     <DocumentVerificationGuard>
       <RealtimeCallProvider>
-        <div className="flex min-h-screen w-full flex-col overflow-x-clip bg-background text-foreground">
+        <div
+          className={`flex w-full flex-col overflow-x-clip bg-background text-foreground ${
+            isConnectWorkspace ? "h-dvh overflow-hidden" : "min-h-screen"
+          }`}
+        >
 
-      <div className="relative flex min-w-0 flex-1">
+      <div className={`relative flex min-w-0 flex-1 ${isConnectWorkspace ? "min-h-0 overflow-hidden" : ""}`}>
         {/* Sidebar — fixed to viewport; main content scrolls independently */}
         <aside
           aria-label="Sidebar navigation"
@@ -881,12 +887,12 @@ export function DashboardShell() {
         {mobileOpen ? <div onClick={() => setMobileOpen(false)} className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm lg:hidden" /> : null}
 
         <div
-          className={`flex min-h-screen min-w-0 flex-1 flex-col overflow-x-clip transition-[margin] duration-200 ${
-            collapsed ? "lg:ml-[64px]" : "lg:ml-[228px]"
-          }`}
+          className={`flex min-w-0 flex-1 flex-col overflow-x-clip transition-[margin] duration-200 ${
+            isConnectWorkspace ? "h-dvh min-h-0 overflow-hidden" : "min-h-screen"
+          } ${collapsed ? "lg:ml-[64px]" : "lg:ml-[228px]"}`}
         >
           {/* Topbar */}
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-sm sm:px-6">
+          <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-sm sm:px-6">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
@@ -932,7 +938,13 @@ export function DashboardShell() {
             </div>
           </header>
 
-          <main className="min-w-0 flex-1 overflow-x-clip px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-5 xl:px-7">
+          <main
+            className={
+              isConnectWorkspace
+                ? "min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden p-0 md:p-4"
+                : "min-w-0 flex-1 overflow-x-clip px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-5 xl:px-7"
+            }
+          >
             <BackButton className="mb-2" />
             <Suspense fallback={<PageSkeleton />}>
               <Outlet />

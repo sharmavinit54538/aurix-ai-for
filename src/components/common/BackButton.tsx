@@ -40,6 +40,8 @@ export const EXCLUDED_BACK_BUTTON_ROUTES: (string | RegExp)[] = [
   // Billing & Subscription (uses dedicated inline back navigation)
   "/dashboard/billing",
   "/dashboard/settings/billing",
+  // Connect Chat & DM (uses dedicated inline mobile back navigation)
+  /^\/dashboard\/connect(\/|$)/,
   // Top-level Public Marketing Pages
   "/about",
   "/pricing",

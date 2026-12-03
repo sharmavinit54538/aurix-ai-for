@@ -1,9 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { lazyFeaturePage } from "@/lib/lazyFeaturePage";
-
-const PageComponent = lazyFeaturePage(() => import("@/features/connect/pages/ConnectRootPage"));
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/dashboard/connect")({
   head: () => ({ meta: [{ title: "Connect — OFC360" }] }),
-  component: PageComponent,
+  component: ConnectLayout,
 });
+
+function ConnectLayout() {
+  return <Outlet />;
+}
