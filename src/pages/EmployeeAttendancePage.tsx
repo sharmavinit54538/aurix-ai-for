@@ -40,6 +40,7 @@ import {
   FaceAttendanceDialog,
   type FaceAttendanceMode,
 } from "@/features/attendance/components/FaceAttendanceDialog";
+import { extractErrorCode } from "@/services/attendance/helpers";
 import {
   computeAttendanceMetrics,
   EmployeePunchStatus,
@@ -176,6 +177,7 @@ export function EmployeeAttendancePage() {
 
   const [faceModalOpen, setFaceModalOpen] = useState(false);
   const [faceModalMode, setFaceModalMode] = useState<FaceAttendanceMode>("check-in");
+  const [faceEnrollmentRequired, setFaceEnrollmentRequired] = useState(false);
 
   const checkInRef = useRef<Date | null>(null);
 
@@ -192,7 +194,10 @@ export function EmployeeAttendancePage() {
       const todayData = todayRes.status === "fulfilled" ? todayRes.value : null;
       const faceData = faceRes.status === "fulfilled" ? faceRes.value : null;
 
-      if (faceData) setFaceStatus(faceData);
+      if (faceData) {
+        setFaceStatus(faceData);
+        if (faceData.faceRegistered) setFaceEnrollmentRequired(false);
+      }
       if (timelineRes.status === "fulfilled" && Array.isArray(timelineRes.value)) {
         setTimeline(timelineRes.value);
       }
@@ -274,6 +279,7 @@ export function EmployeeAttendancePage() {
     try {
       if (action === "checkin") {
         await attendanceApi.checkIn({ workMode, notes: note.trim() || undefined });
+        setFaceEnrollmentRequired(false);
         toast.success(`Checked in (${workMode === "Remote" ? "Remote / WFH" : "Office"})`);
       } else if (action === "breakin") {
         await attendanceApi.startBreak({ notes: note.trim() || undefined });
@@ -287,7 +293,12 @@ export function EmployeeAttendancePage() {
       }
       await loadPersonalAttendance();
     } catch (err: any) {
-      toast.error(err?.message || "Could not record attendance punch");
+      if (action === "checkin" && String(extractErrorCode(err) || "").toUpperCase() === "FACE_NOT_ENROLLED") {
+        setFaceEnrollmentRequired(true);
+        toast.error("Face not enrolled. Please complete face registration first.");
+      } else {
+        toast.error(err?.message || "Could not record attendance punch");
+      }
     } finally {
       setPunchLoading(null);
     }
@@ -325,6 +336,17 @@ export function EmployeeAttendancePage() {
 
   return (
     <div className="space-y-6">
+      {faceEnrollmentRequired && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Face registration required</p>
+            <p className="text-xs text-muted-foreground">Your check-in was not recorded. Register your face, then return here to check in.</p>
+          </div>
+          <Button asChild size="sm">
+            <Link to="/dashboard/attendance/checkin">Register Face</Link>
+          </Button>
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Badge
