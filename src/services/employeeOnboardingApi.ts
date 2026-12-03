@@ -19,6 +19,7 @@ export interface OnboardingProgressItem {
   employee_id: string;
   employee_name: string;
   full_name?: string;
+  name?: string;
   email: string;
   department: string;
   designation: string;
@@ -38,7 +39,9 @@ export interface OnboardingDocumentItem {
   file_url?: string;
   verification_status: "VERIFIED" | "PENDING" | "REJECTED" | string;
   rejection_reason?: string | null;
+  rejection_comment?: string | null;
   uploaded_at?: string;
+  updated_at?: string;
 }
 
 export interface OnboardingDetails {

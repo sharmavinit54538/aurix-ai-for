@@ -97,7 +97,7 @@ function errorMessage(error: unknown, fallback: string) {
   return source.response?.data?.message || source.message || fallback;
 }
 
-function isExpiringSoon(expiryDate: string | null) {
+function isExpiringSoon(expiryDate: string | null | undefined) {
   if (!expiryDate) return false;
   const end = new Date(expiryDate);
   if (Number.isNaN(end.getTime())) return false;
@@ -613,7 +613,7 @@ function DocumentsTable({
   onUpload,
 }: {
   documents: EmployeeDocument[];
-  categories: DocumentCategory[];
+  categories: DocumentCategoryItem[];
   isLoading: boolean;
   error: string | null;
   filtered: boolean;

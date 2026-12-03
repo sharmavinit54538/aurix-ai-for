@@ -344,7 +344,7 @@ export function OnboardingDetailsPanel({
   onRetry,
   onVerifyDocument,
 }: OnboardingDetailsPanelProps) {
-  const [rejectDoc, setRejectDoc] = useState<OnboardingDocument | null>(null);
+  const [rejectDoc, setRejectDoc] = useState<OnboardingDocumentItem | null>(null);
   const [rejectComment, setRejectComment] = useState("");
   const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
