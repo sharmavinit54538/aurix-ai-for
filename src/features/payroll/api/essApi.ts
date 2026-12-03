@@ -31,7 +31,25 @@ interface RawMyPayslipItem {
   status: string;
 }
 
-function normalizeMyPayslip(raw: RawMyPayslipItem): MyPayslipItem {
+interface LegacyMyPayslipItem {
+  id: string;
+  runId: string;
+  periodName: string;
+  payDate?: string | null;
+  grossAmountFormatted: string;
+  netPayFormatted: string;
+  status: string;
+  downloadUrl?: string;
+}
+
+function isLegacyPayslip(item: RawMyPayslipItem | LegacyMyPayslipItem): item is LegacyMyPayslipItem {
+  return "periodName" in item && "grossAmountFormatted" in item;
+}
+
+function normalizeMyPayslip(raw: RawMyPayslipItem | LegacyMyPayslipItem): MyPayslipItem {
+  if (isLegacyPayslip(raw)) {
+    return raw;
+  }
   const periodName = `${raw.period_month}/${raw.period_year}`;
   return {
     id: raw.id,
@@ -54,7 +72,24 @@ interface RawProvisionSlip {
   created_at: string;
 }
 
-function normalizeProvisionSlip(raw: RawProvisionSlip): ProvisionSlipRecord {
+interface LegacyProvisionSlip {
+  provisionId: string;
+  runId: string;
+  periodName: string;
+  generatedAt: string;
+  provisionalGrossFormatted: string;
+  provisionalNetFormatted: string;
+  status: string;
+}
+
+function isLegacyProvisionSlip(item: RawProvisionSlip | LegacyProvisionSlip): item is LegacyProvisionSlip {
+  return "provisionalGrossFormatted" in item;
+}
+
+function normalizeProvisionSlip(raw: RawProvisionSlip | LegacyProvisionSlip): ProvisionSlipRecord {
+  if (isLegacyProvisionSlip(raw)) {
+    return raw;
+  }
   const periodName = `${raw.period_month}/${raw.period_year}`;
   return {
     provisionId: raw.id,
@@ -84,6 +119,7 @@ export const essApi = {
   /**
    * List personal payslip history for current employee.
    * Normalizes snake_case backend response to camelCase frontend shape.
+   * Also handles legacy pre-formatted responses for backward compatibility.
    */
   async getMyPayslips(params?: {
     page?: number;
@@ -91,7 +127,7 @@ export const essApi = {
   }): Promise<{ items: MyPayslipItem[]; total: number }> {
     const res = await apiInstance.get<{
       success: boolean;
-      data: { items: RawMyPayslipItem[]; total: number };
+      data: { items: (RawMyPayslipItem | LegacyMyPayslipItem)[]; total: number };
     }>("/api/v2/payroll/my-payslips", {
       params,
       headers: { "Cache-Control": "no-store" },
@@ -106,11 +142,12 @@ export const essApi = {
   /**
    * Fetch personal provisional payslips (if supported by backend).
    * Normalizes snake_case/paise backend response to formatted frontend shape.
+   * Also handles legacy pre-formatted responses for backward compatibility.
    */
   async getMyProvisionSlips(): Promise<ProvisionSlipRecord[]> {
     const res = await apiInstance.get<{
       success: boolean;
-      data: RawProvisionSlip[];
+      data: (RawProvisionSlip | LegacyProvisionSlip)[];
     }>("/api/v2/payroll/employee/provision-slips", {
       headers: { "Cache-Control": "no-store" },
     });

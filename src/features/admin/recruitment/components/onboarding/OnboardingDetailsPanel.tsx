@@ -411,13 +411,13 @@ export function OnboardingDetailsPanel({
       <section className={`space-y-4 p-4 ${detailsPanelClass}`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <ProfileAvatar
-            name={details.name || employee.name}
+            name={details.name || employee.name || "Unknown"}
             photoUrl={profilePhotoUrl}
             size={48}
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-lg font-semibold">{details.name || employee.name}</h2>
+              <h2 className="font-display text-lg font-semibold">{details.name || employee.name || "Unknown"}</h2>
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ${statusBadgeClass(details.status)}`}
               >
