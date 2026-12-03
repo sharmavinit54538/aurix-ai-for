@@ -1,4 +1,5 @@
-import apiInstance from "@/api/apiInstance";
+import { getShifts as getShiftsCanonical, getShiftById } from "./attendance/shiftsApi";
+import type { Shift as CanonicalShift } from "./attendance/types";
 
 export interface Shift {
   id: string;
@@ -18,33 +19,33 @@ export interface ShiftsListResponse {
   limit: number;
 }
 
-function unwrapData<T>(res: any): T {
-  const payload = res.data?.data ?? res.data;
-  if (payload && typeof payload === "object" && "success" in payload) {
-    if (payload.success === false) {
-      throw new Error(payload.message || "API request failed");
-    }
-    return payload.data as T;
-  }
-  return payload as T;
+function toLegacyShift(s: CanonicalShift): Shift {
+  return {
+    id: s.id,
+    name: s.name,
+    start_time: s.start_time,
+    end_time: s.end_time,
+    break_duration_minutes: s.break_duration_minutes,
+    working_days: s.working_days,
+    description: s.description,
+    status: s.is_active ? "active" : "inactive",
+  };
 }
 
 export const shiftsApi = {
   getShifts: async (params?: { limit?: number; search?: string }): Promise<ShiftsListResponse> => {
-    const res = await apiInstance.get("/api/v1/attendance/shifts", { params });
-    const payload = unwrapData<{ items: Shift[]; total: number; page: number; limit: number }>(res);
-    const items: Shift[] = Array.isArray(payload) ? payload : Array.isArray(payload?.items) ? payload.items : [];
+    const res = await getShiftsCanonical(params);
     return {
-      items,
-      total: Number(payload?.total ?? items.length),
-      page: Number(payload?.page ?? 1),
-      limit: Number(payload?.limit ?? items.length),
+      items: res.items.map(toLegacyShift),
+      total: res.total,
+      page: res.page,
+      limit: res.limit,
     };
   },
 
   getShift: async (id: string): Promise<Shift> => {
-    const res = await apiInstance.get(`/api/v1/attendance/shifts/${id}`);
-    return unwrapData<Shift>(res);
+    const shift = await getShiftById(id);
+    return toLegacyShift(shift);
   },
 };
 

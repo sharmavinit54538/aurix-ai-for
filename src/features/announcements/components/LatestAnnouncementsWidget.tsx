@@ -9,7 +9,7 @@ import { useAnnouncements } from "../hooks/useAnnouncements";
 
 export function LatestAnnouncementsWidget() {
   const { data, isLoading, isError, error, refetch } = useAnnouncements({ 
-    limit: 4,
+    limit: 5,
     status: "PUBLISHED",
   });
 
@@ -76,9 +76,9 @@ export function LatestAnnouncementsWidget() {
           </div>
         ) : (
           <div className="divide-y divide-border/60">
-            {items.slice(0, 4).map((ann) => {
-              const dateStr = ann.created_at
-                ? new Date(ann.created_at).toLocaleDateString(undefined, {
+            {items.slice(0, 5).map((ann) => {
+              const dateStr = ann.publish_date
+                ? new Date(`${ann.publish_date}T00:00:00`).toLocaleDateString(undefined, {
                     month: "short",
                     day: "numeric",
                   })
@@ -99,6 +99,15 @@ export function LatestAnnouncementsWidget() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground line-clamp-1">{ann.description}</span>
+                  </div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <Badge variant="outline" className="text-xs py-0 px-1.5">{ann.category}</Badge>
+                    {ann.priority !== "MEDIUM" && (
+                      <Badge variant={ann.priority === "URGENT" ? "destructive" : "outline"} className="text-xs py-0 px-1.5">
+                        {ann.priority}
+                      </Badge>
+                    )}
                     {ann.is_pinned && (
                       <Badge variant="outline" className="text-xs py-0 px-1.5 bg-primary/10 text-primary border-primary/20">
                         Pinned

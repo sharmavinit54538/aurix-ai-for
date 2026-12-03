@@ -106,7 +106,7 @@ export const getAnnouncements = async (
     ? payload
     : Array.isArray(payload?.items)
       ? payload.items
-      : [];
+      : (() => { throw new Error("Unexpected announcements response from server"); })();
   return {
     items,
     total: Number(payload?.total ?? items.length),

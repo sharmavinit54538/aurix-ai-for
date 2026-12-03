@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
-import { Check, Loader2, Search, UserPlus, X } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { AlertTriangle, Check, Loader2, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -18,7 +17,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { todayInTz } from "@/lib/datetime";
+import { todayInTz, isValidISODate } from "@/lib/datetime";
+import { useAurix } from "@/lib/aurix-store";
 import { api } from "@/api";
 import type { Shift } from "@/services/attendance/types";
 
@@ -54,11 +54,23 @@ export function AssignShiftDialog({
   onAssign,
   assigning,
 }: AssignShiftDialogProps) {
+  const { company } = useAurix();
+  const companyToday = todayInTz(company?.timezone);
   const [search, setSearch] = useState("");
   const [selectedEmpIds, setSelectedEmpIds] = useState<string[]>([]);
-  const [effectiveDate, setEffectiveDate] = useState(todayInTz());
+  const [effectiveDate, setEffectiveDate] = useState(companyToday);
   const [assignNotes, setAssignNotes] = useState("");
   const [selectAllLoaded, setSelectAllLoaded] = useState(false);
+
+  const isShiftInactive = shift ? !shift.is_active : false;
+
+  useEffect(() => {
+    if (open) {
+      setEffectiveDate(todayInTz(company?.timezone));
+      setSelectedEmpIds([]);
+      setSelectAllLoaded(false);
+    }
+  }, [open, shift?.id, company?.timezone]);
 
   // Debounced search
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -68,8 +80,9 @@ export function AssignShiftDialog({
   }, [search]);
 
   // Fetch employees with search and pagination
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, refetch } = useInfiniteQuery({
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, error, refetch } = useInfiniteQuery({
     queryKey: ["employees", "assign-search", debouncedSearch],
+    enabled: open,
     queryFn: async ({ pageParam = 1 }) => {
       const params = new URLSearchParams({
         page: String(pageParam),
@@ -104,6 +117,14 @@ export function AssignShiftDialog({
   const totalLoaded = data?.pages.reduce((sum, p) => sum + p.items.length, 0) ?? 0;
   const totalAvailable = data?.pages[0]?.total ?? 0;
 
+  const reassigningEmployees = useMemo(
+    () =>
+      employees.filter(
+        (e) => selectedEmpIds.includes(e.id) && e.currentShift && e.currentShift !== shift?.name
+      ),
+    [employees, selectedEmpIds, shift?.name]
+  );
+
   const handleToggleEmployee = (id: string) => {
     setSelectedEmpIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
@@ -118,8 +139,18 @@ export function AssignShiftDialog({
     }
   };
 
+  const isDateValid = isValidISODate(effectiveDate);
+
   const handleSubmit = async () => {
-    if (!shift) return;
+    if (!shift || assigning) return;
+    if (!shift.is_active) {
+      toast.error("Cannot assign employees to an inactive shift. Activate the shift first.");
+      return;
+    }
+    if (!isDateValid) {
+      toast.error("Please select a valid effective start date.");
+      return;
+    }
     if (selectedEmpIds.length === 0) {
       toast.error("Please select at least one employee");
       return;
@@ -129,14 +160,14 @@ export function AssignShiftDialog({
       await onAssign({
         employeeIds: selectedEmpIds,
         effectiveDate,
-        notes: assignNotes || undefined,
+        notes: assignNotes.trim() || undefined,
       });
       onOpenChange(false);
       setSelectedEmpIds([]);
       setAssignNotes("");
       setSearch("");
       setDebouncedSearch("");
-    } catch (error) {
+    } catch {
       // Error handled by caller
     }
   };
@@ -152,6 +183,15 @@ export function AssignShiftDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2 text-left">
+          {isShiftInactive && (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <div>
+                This shift is currently <strong>inactive</strong>. Assignments to inactive shifts are blocked. Activate the shift first to assign employees.
+              </div>
+            </div>
+          )}
+
           <div>
             <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Effective Start Date *</Label>
             <Input
@@ -159,8 +199,12 @@ export function AssignShiftDialog({
               value={effectiveDate}
               onChange={(e) => setEffectiveDate(e.target.value)}
               className="mt-1 h-9 text-xs"
-              min={todayInTz()}
+              min={companyToday}
+              disabled={isShiftInactive}
             />
+            {!isDateValid && effectiveDate && (
+              <p className="mt-1 text-[11px] text-destructive" role="alert">Please enter a valid YYYY-MM-DD date.</p>
+            )}
           </div>
 
           <div>
@@ -168,7 +212,7 @@ export function AssignShiftDialog({
               <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                 Select Team Members ({selectedEmpIds.length} selected)
               </Label>
-              {employees.length > 0 && (
+              {employees.length > 0 && !isShiftInactive && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -181,10 +225,40 @@ export function AssignShiftDialog({
               )}
             </div>
 
+            <div className="relative mb-2">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search employees by name, code, or email..."
+                className="pl-8 h-8 text-xs"
+                disabled={isShiftInactive}
+              />
+            </div>
+
+            {reassigningEmployees.length > 0 && (
+              <div className="mb-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-300 flex items-start gap-2">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                <span>
+                  {reassigningEmployees.length} selected employee{reassigningEmployees.length === 1 ? "" : "s"} currently assigned to another shift will be reassigned from{" "}
+                  <strong className="font-mono">{effectiveDate}</strong>.
+                </span>
+              </div>
+            )}
+
             <div className="max-h-56 overflow-y-auto rounded-xl border border-border bg-card/40 p-2 space-y-1">
               {isLoading ? (
                 <div className="p-6 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" /> Loading employees...
+                </div>
+              ) : isError ? (
+                <div className="p-5 text-center space-y-2">
+                  <p className="text-xs text-destructive">
+                    {error instanceof Error ? error.message : "Failed to load employees."}
+                  </p>
+                  <Button type="button" variant="outline" size="sm" onClick={() => refetch()} className="h-7 gap-1 text-xs">
+                    <RefreshCw className="h-3 w-3" /> Retry
+                  </Button>
                 </div>
               ) : employees.length === 0 ? (
                 <div className="p-6 text-center text-xs text-muted-foreground">
@@ -252,7 +326,12 @@ export function AssignShiftDialog({
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={assigning}>
             Cancel
           </Button>
-          <Button size="sm" disabled={assigning || selectedEmpIds.length === 0} onClick={handleSubmit} className="gap-1.5">
+          <Button
+            size="sm"
+            disabled={assigning || isShiftInactive || !isDateValid || selectedEmpIds.length === 0}
+            onClick={handleSubmit}
+            className="gap-1.5"
+          >
             {assigning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Assign Shift
           </Button>

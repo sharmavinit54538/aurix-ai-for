@@ -34,7 +34,7 @@ export function ChangeRequestsPanel() {
   const [reviewAction, setReviewAction] = useState<"approve" | "reject">("approve");
   const [reviewNote, setReviewNote] = useState("");
 
-  const { data, isLoading, refetch } = useChangeRequestsAdminQuery(
+  const { data, isLoading, isError, error, refetch } = useChangeRequestsAdminQuery(
     statusFilter !== "all" ? { status: statusFilter } : undefined
   );
 
@@ -81,6 +81,20 @@ export function ChangeRequestsPanel() {
       <div className="flex flex-col items-center justify-center p-16 border border-border rounded-2xl bg-card/30 gap-3 text-muted-foreground text-sm">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
         <span>Loading change requests...</span>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 border border-destructive/30 rounded-2xl bg-destructive/5 gap-3 text-center">
+        <AlertCircle className="h-8 w-8 text-destructive" />
+        <p className="text-sm font-medium text-destructive">
+          {error instanceof Error ? error.message : "Failed to load change requests"}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => refetch()}>
+          Retry
+        </Button>
       </div>
     );
   }

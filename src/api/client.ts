@@ -22,6 +22,7 @@ export interface RequestOptions {
   timeout?: number;
   params?: Record<string, unknown>;
   signal?: AbortSignal;
+  responseType?: "json" | "blob" | "text" | "arraybuffer";
 }
 
 function responseErrorMessage(data: unknown): string | undefined {
@@ -59,6 +60,7 @@ export async function apiRequest<T = unknown>(
       timeout: options.timeout,
       params: options.params,
       signal: options.signal,
+      responseType: options.responseType,
     });
     return response.data;
   } catch (err: unknown) {

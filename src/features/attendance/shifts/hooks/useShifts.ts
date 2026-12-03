@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import {
   getShifts,
+  getShiftById,
   getShiftOptions,
   getEmployeeShiftOptions,
   createShift,
@@ -42,6 +43,7 @@ export const shiftKeys = {
   all: ["shifts"] as const,
   lists: () => [...shiftKeys.all, "list"] as const,
   list: (params?: Parameters<typeof getShifts>[0]) => [...shiftKeys.lists(), params] as const,
+  detail: (id: string) => [...shiftKeys.all, "detail", id] as const,
   options: () => [...shiftKeys.all, "options"] as const,
   employees: (shiftId: string, params?: Parameters<typeof getShiftEmployees>[1]) =>
     [...shiftKeys.all, "employees", shiftId, params] as const,
@@ -52,6 +54,15 @@ export const shiftKeys = {
     [...shiftKeys.all, "change-requests", params] as const,
 };
 
+function invalidateAttendanceQueries(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: shiftKeys.all });
+  queryClient.invalidateQueries({ queryKey: ["rosters"] });
+  queryClient.invalidateQueries({ queryKey: ["attendance"] });
+  queryClient.invalidateQueries({ queryKey: ["manager"] });
+  queryClient.invalidateQueries({ queryKey: ["employee"] });
+  queryClient.invalidateQueries({ queryKey: ["portal-self-service"] });
+}
+
 export function useShiftsQuery(
   params?: Parameters<typeof getShifts>[0],
   options?: UseQueryOptions<ShiftListResponse, Error, ShiftListResponse>
@@ -59,6 +70,18 @@ export function useShiftsQuery(
   return useQuery({
     queryKey: shiftKeys.list(params),
     queryFn: () => getShifts(params),
+    ...options,
+  });
+}
+
+export function useShiftQuery(
+  id: string,
+  options?: Partial<UseQueryOptions<Shift, Error, Shift>>
+) {
+  return useQuery({
+    queryKey: shiftKeys.detail(id),
+    queryFn: () => getShiftById(id),
+    enabled: !!id,
     ...options,
   });
 }
@@ -84,13 +107,14 @@ export function useCreateShift(
   options?: UseMutationOptions<Shift, Error, ShiftCreatePayload>
 ) {
   const queryClient = useQueryClient();
+  const { onSuccess, ...restOptions } = options ?? {};
   return useMutation({
     mutationFn: createShift,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: shiftKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.options() });
+    ...restOptions,
+    onSuccess: (...args) => {
+      invalidateAttendanceQueries(queryClient);
+      onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -98,14 +122,14 @@ export function useUpdateShift(
   options?: UseMutationOptions<Shift, Error, { id: string; data: Partial<ShiftCreatePayload> }>
 ) {
   const queryClient = useQueryClient();
+  const { onSuccess, ...restOptions } = options ?? {};
   return useMutation({
     mutationFn: ({ id, data }) => updateShift(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: shiftKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.options() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.mySchedule() });
+    ...restOptions,
+    onSuccess: (...args) => {
+      invalidateAttendanceQueries(queryClient);
+      onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -113,14 +137,14 @@ export function useDeleteShift(
   options?: UseMutationOptions<{ success: boolean; reassigned?: boolean }, Error, { id: string; reassignTo?: string }>
 ) {
   const queryClient = useQueryClient();
+  const { onSuccess, ...restOptions } = options ?? {};
   return useMutation({
-    mutationFn: ({ id, reassignTo }) => deleteShift(id, reassignTo ? { reassignTo } : undefined),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: shiftKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.options() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.mySchedule() });
+    mutationFn: ({ id, reassignTo }) => deleteShift(id, reassignTo),
+    ...restOptions,
+    onSuccess: (...args) => {
+      invalidateAttendanceQueries(queryClient);
+      onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -128,13 +152,14 @@ export function useAssignShift(
   options?: UseMutationOptions<ShiftAssignResult, Error, { shiftId: string; payload: ShiftAssignPayload }>
 ) {
   const queryClient = useQueryClient();
+  const { onSuccess, ...restOptions } = options ?? {};
   return useMutation({
     mutationFn: ({ shiftId, payload }) => assignShift(shiftId, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: shiftKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.mySchedule() });
+    ...restOptions,
+    onSuccess: (...args) => {
+      invalidateAttendanceQueries(queryClient);
+      onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -176,13 +201,14 @@ export function useCreateChangeRequest(
   options?: UseMutationOptions<ShiftChangeRequest, Error, CreateChangeRequestPayload>
 ) {
   const queryClient = useQueryClient();
+  const { onSuccess, ...restOptions } = options ?? {};
   return useMutation({
     mutationFn: createChangeRequest,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: shiftKeys.myChangeRequests() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.mySchedule() });
+    ...restOptions,
+    onSuccess: (...args) => {
+      invalidateAttendanceQueries(queryClient);
+      onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -205,6 +231,7 @@ export function useReviewChangeRequest(
   options?: UseMutationOptions<ShiftChangeRequest, Error, { id: string; action: "approve" | "reject" | "cancel"; note?: string }>
 ) {
   const queryClient = useQueryClient();
+  const { onSuccess, ...restOptions } = options ?? {};
   return useMutation({
     mutationFn: async ({ id, action, note }) => {
       switch (action) {
@@ -216,11 +243,10 @@ export function useReviewChangeRequest(
           return cancelChangeRequest(id);
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: shiftKeys.changeRequests() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.myChangeRequests() });
-      queryClient.invalidateQueries({ queryKey: shiftKeys.mySchedule() });
+    ...restOptions,
+    onSuccess: (...args) => {
+      invalidateAttendanceQueries(queryClient);
+      onSuccess?.(...args);
     },
-    ...options,
   });
 }

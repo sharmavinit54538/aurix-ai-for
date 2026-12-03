@@ -23,6 +23,8 @@ export function useAnnouncements(params?: {
     queryKey: [...ANNOUNCEMENTS_QUERY_KEY, params],
     queryFn: () => announcementsApi.getAnnouncements(params),
     staleTime: 60_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   });
 }
 

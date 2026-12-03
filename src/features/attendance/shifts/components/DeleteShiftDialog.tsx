@@ -158,13 +158,13 @@ export function DeleteShiftDialog({ open, onOpenChange, shift, onConfirm, deleti
                   </SelectTrigger>
                   <SelectContent>
                     {loadingOptions ? (
-                      <SelectItem value="" disabled>
+                      <div className="px-2 py-2 text-sm text-muted-foreground">
                         Loading shifts...
-                      </SelectItem>
+                      </div>
                     ) : reassignOptions.length === 0 ? (
-                      <SelectItem value="" disabled>
+                      <div className="px-2 py-2 text-sm text-muted-foreground">
                         No other active shifts available
-                      </SelectItem>
+                      </div>
                     ) : (
                       reassignOptions.map((s) => (
                         <SelectItem key={s.id} value={s.id}>

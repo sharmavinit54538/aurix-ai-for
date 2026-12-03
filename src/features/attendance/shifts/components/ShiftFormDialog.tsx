@@ -29,6 +29,8 @@ interface ShiftFormDialogProps {
   initialData?: Partial<ShiftFormData> | null;
   submitting: boolean;
   isEditing: boolean;
+  assignedEmployeesCount?: number;
+  isDefault?: boolean;
 }
 
 export function ShiftFormDialog({
@@ -38,6 +40,8 @@ export function ShiftFormDialog({
   initialData,
   submitting,
   isEditing,
+  assignedEmployeesCount = 0,
+  isDefault = false,
 }: ShiftFormDialogProps) {
   const form = useForm<ShiftFormData>({
     resolver: zodResolver(shiftFormSchema),
@@ -57,6 +61,24 @@ export function ShiftFormDialog({
     },
     mode: "onChange",
   });
+
+  useEffect(() => {
+    if (!open) return;
+    form.reset({
+      name: "",
+      code: "",
+      startTime: "09:00",
+      endTime: "18:00",
+      gracePeriodMinutes: 15,
+      breakDurationMinutes: 60,
+      nightShift: false,
+      nightPremiumPercent: 0,
+      workingDays: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+      description: "",
+      isActive: true,
+      ...initialData,
+    });
+  }, [open, initialData, form]);
 
   const watchedStartTime = form.watch("startTime");
   const watchedEndTime = form.watch("endTime");
@@ -84,17 +106,19 @@ export function ShiftFormDialog({
   }, [form]);
 
   const handleSubmit = async (data: ShiftFormData) => {
+    if (submitting) return;
     try {
       await onSubmit(data);
       onOpenChange(false);
-    } catch (error) {
-      // Error handled by caller
+    } catch {
+      // Error toast is handled by caller
     }
   };
 
-  const duration = computeShiftDuration(watchedStartTime, watchedEndTime);
-  const workHours = computeWorkHours(watchedStartTime, watchedEndTime, watchedBreakDuration);
-  const overnight = isOvernight(watchedStartTime, watchedEndTime);
+  const hasValidTimes = /^\d{2}:\d{2}$/.test(watchedStartTime || "") && /^\d{2}:\d{2}$/.test(watchedEndTime || "");
+  const duration = hasValidTimes ? computeShiftDuration(watchedStartTime, watchedEndTime) : 0;
+  const workHours = hasValidTimes ? computeWorkHours(watchedStartTime, watchedEndTime, Number.isFinite(watchedBreakDuration) ? watchedBreakDuration : 0) : 0;
+  const overnight = hasValidTimes && isOvernight(watchedStartTime, watchedEndTime);
   const showOvernightHint = overnight && !watchedNightShift;
 
   return (
@@ -106,6 +130,19 @@ export function ShiftFormDialog({
             Configure timing, grace periods, night differentials, and working days for this shift profile.
           </DialogDescription>
         </DialogHeader>
+
+        {isEditing && (assignedEmployeesCount > 0 || isDefault) && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-600 dark:text-amber-300 flex items-start gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold">Schedule impact warning:</span>{" "}
+              {assignedEmployeesCount > 0
+                ? `${assignedEmployeesCount} employee${assignedEmployeesCount === 1 ? "" : "s"} currently follow${assignedEmployeesCount === 1 ? "s" : ""} this shift.`
+                : "This is the default company shift."}{" "}
+              Changes to timings, grace periods, or working days affect upcoming attendance and published schedules.
+            </div>
+          </div>
+        )}
 
         <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4 py-2">
           <div className="grid grid-cols-2 gap-3">
@@ -144,6 +181,9 @@ export function ShiftFormDialog({
                 className="mt-1 h-9 text-xs"
                 aria-invalid={!!errors.startTime || !!errors.endTime}
               />
+              {errors.startTime && (
+                <p className="mt-1 text-[11px] text-destructive" role="alert">{errors.startTime.message}</p>
+              )}
             </div>
             <div>
               <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">End Time *</Label>
@@ -153,6 +193,9 @@ export function ShiftFormDialog({
                 className="mt-1 h-9 text-xs"
                 aria-invalid={!!errors.endTime || !!errors.startTime}
               />
+              {errors.endTime && (
+                <p className="mt-1 text-[11px] text-destructive" role="alert">{errors.endTime.message}</p>
+              )}
             </div>
           </div>
 

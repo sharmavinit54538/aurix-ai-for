@@ -16,6 +16,12 @@ import {
   exportHolidays,
   getHolidayStatistics,
 } from "./attendance/holidaysApi";
+import {
+  getRosters as fetchRostersCanonical,
+  createRoster as createRosterCanonical,
+  updateRoster as updateRosterCanonical,
+  deleteRoster as deleteRosterCanonical,
+} from "./attendance/rostersApi";
 import { resolveCurrentEmployee as resolveCurrentEmployeeFromPortal } from "./attendance/portalSelfServiceApi";
 import type {
   AttendanceRecord,
@@ -24,13 +30,17 @@ import type {
   HolidayItem,
   HolidayRecord,
   HolidayCreatePayload,
+  HolidayUpdatePayload,
   RosterItem,
   RosterEntryRecord,
   RosterCreatePayload,
+  RosterUpdatePayload,
   RosterDayItem,
   ScheduleChangeRequestPayload,
+  Shift,
   ShiftItem,
   ShiftChangeRequest,
+  AttendanceAnalyticsSummary,
   AttendancePunchResult,
   TimelineEventItem,
   FaceAttendanceStatus,
@@ -52,13 +62,17 @@ export type {
   HolidayItem,
   HolidayRecord,
   HolidayCreatePayload,
+  HolidayUpdatePayload,
   RosterItem,
   RosterEntryRecord,
   RosterCreatePayload,
+  RosterUpdatePayload,
   RosterDayItem,
   ScheduleChangeRequestPayload,
+  Shift,
   ShiftItem,
   ShiftChangeRequest,
+  AttendanceAnalyticsSummary,
   AttendancePunchResult,
   TimelineEventItem,
   FaceAttendanceStatus,
@@ -176,13 +190,7 @@ export const endBreak = async (
 
 export const getRosters = async (
   params?: Record<string, unknown>,
-): Promise<RosterItem[]> => {
-  const res = await apiInstance.get("/attendance/rosters", { params });
-  const d = res.data?.data ?? res.data;
-  if (Array.isArray(d)) return d;
-  if (Array.isArray(d?.items)) return d.items;
-  return [];
-};
+): Promise<RosterEntryRecord[]> => fetchRostersCanonical(params);
 
 export const getMyRoster = async (
   month: number,
@@ -207,31 +215,33 @@ export const getMyRoster = async (
 };
 
 export const requestScheduleChange = async (
-  payload: Partial<ScheduleChangeRequestPayload> & Record<string, any>,
+  payload: Partial<ScheduleChangeRequestPayload> & Record<string, unknown>,
 ) => {
-  const res = await apiInstance.post("/attendance/rosters/change-request", payload);
+  const requestedShiftId =
+    payload.requested_shift_id || (payload as { requestedShift?: string }).requestedShift;
+  const effectiveDate =
+    payload.effective_date || (payload as { effectiveDate?: string }).effectiveDate;
+  const res = await apiInstance.post("/attendance/shifts/change-requests", {
+    requested_shift_id: requestedShiftId,
+    start_date: effectiveDate,
+    effective_date: effectiveDate,
+    reason: payload.reason,
+    type: payload.type,
+    notes: payload.notes,
+  });
   return res.data?.data ?? res.data;
 };
 
 export const createRoster = async (
-  data: Partial<RosterCreatePayload>,
-): Promise<RosterItem> => {
-  const res = await apiInstance.post("/attendance/rosters", data);
-  return res.data?.data ?? res.data;
-};
+  data: RosterCreatePayload,
+): Promise<RosterEntryRecord> => createRosterCanonical(data);
 
 export const updateRoster = async (
   id: string,
-  data: Partial<RosterCreatePayload>,
-): Promise<RosterItem> => {
-  const res = await apiInstance.put(`/attendance/rosters/${id}`, data);
-  return res.data?.data ?? res.data;
-};
+  data: RosterUpdatePayload,
+): Promise<RosterEntryRecord> => updateRosterCanonical(id, data);
 
-export const deleteRoster = async (id: string) => {
-  const res = await apiInstance.delete(`/attendance/rosters/${id}`);
-  return res.data?.data ?? res.data ?? { success: true };
-};
+export const deleteRoster = async (id: string) => deleteRosterCanonical(id);
 
 export const getTodayAttendance = async (): Promise<
   TodayAttendanceEmployee[]

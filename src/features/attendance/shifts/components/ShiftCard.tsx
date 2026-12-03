@@ -10,10 +10,11 @@ interface ShiftCardProps {
   onEdit: (shift: Shift) => void;
   onAssign: (shift: Shift) => void;
   onDelete: (shift: Shift) => void;
+  onViewEmployees?: (shift: Shift) => void;
   canEdit: boolean;
 }
 
-export function ShiftCard({ shift, onEdit, onAssign, onDelete, canEdit }: ShiftCardProps) {
+export function ShiftCard({ shift, onEdit, onAssign, onDelete, onViewEmployees, canEdit }: ShiftCardProps) {
   const durationMinutes = shift.duration_minutes;
   const workHours = shift.work_hours;
   const isOvernight = shift.is_overnight;
@@ -88,10 +89,16 @@ export function ShiftCard({ shift, onEdit, onAssign, onDelete, canEdit }: ShiftC
             <Clock className="h-3 w-3 text-sky-500" />
             {shift.break_duration_minutes}m break
           </span>
-          <span className="inline-flex items-center gap-1 rounded-md bg-background/80 border border-border/60 px-2 py-1">
+          <button
+            type="button"
+            onClick={() => onViewEmployees?.(shift)}
+            disabled={!onViewEmployees}
+            className="inline-flex items-center gap-1 rounded-md bg-background/80 border border-border/60 px-2 py-1 hover:border-indigo-500/40 hover:text-foreground transition-colors disabled:pointer-events-none"
+            title={onViewEmployees ? "View assigned employees" : undefined}
+          >
             <Users className="h-3 w-3 text-emerald-500" />
             {shift.assigned_employees_count || 0} assigned
-          </span>
+          </button>
         </div>
 
         {/* Working Days */}
@@ -116,17 +123,31 @@ export function ShiftCard({ shift, onEdit, onAssign, onDelete, canEdit }: ShiftC
 
       {/* Action Buttons */}
       <div className="mt-5 pt-3 border-t border-border/60 flex items-center justify-between gap-2">
-        {canEdit && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onAssign(shift)}
-            className="h-8 gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 hover:border-indigo-500/40"
-          >
-            <Users className="h-3.5 w-3.5" />
-            Assign Team
-          </Button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {canEdit && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!shift.is_active}
+              onClick={() => onAssign(shift)}
+              title={!shift.is_active ? "Activate this shift before assigning employees" : "Assign employees to this shift"}
+              className="h-8 gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 hover:border-indigo-500/40 disabled:opacity-50"
+            >
+              <Users className="h-3.5 w-3.5" />
+              {shift.is_active ? "Assign Team" : "Inactive"}
+            </Button>
+          )}
+          {onViewEmployees && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onViewEmployees(shift)}
+              className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              Details
+            </Button>
+          )}
+        </div>
 
         <div className="flex items-center gap-1">
           {canEdit && (

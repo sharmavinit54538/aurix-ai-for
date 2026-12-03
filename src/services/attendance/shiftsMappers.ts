@@ -18,6 +18,26 @@ import { ApiContractError } from "./types";
 
 const weekDaySchema = z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
 
+function normalizeHHmm(val: unknown): unknown {
+  if (typeof val !== "string") return val;
+  const trimmed = val.trim();
+  const match = trimmed.match(/^(\d{2}:\d{2})(?::\d{2})?$/);
+  return match ? match[1] : trimmed;
+}
+
+function normalizeShiftRaw(data: unknown): unknown {
+  if (!data || typeof data !== "object") return data;
+  const raw = { ...(data as Record<string, unknown>) };
+  if (typeof raw.night_shift !== "boolean" && typeof raw.is_night_shift === "boolean") {
+    raw.night_shift = raw.is_night_shift;
+  }
+  if ("start_time" in raw) raw.start_time = normalizeHHmm(raw.start_time);
+  if ("end_time" in raw) raw.end_time = normalizeHHmm(raw.end_time);
+  if (raw.description === null) raw.description = "";
+  if (raw.color === null) raw.color = "#6366F1";
+  return raw;
+}
+
 const shiftSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
@@ -201,7 +221,8 @@ function logParseError(context: string, payload: unknown, error: z.ZodError): ne
 }
 
 export function mapShift(data: unknown): Shift {
-  const result = shiftSchema.safeParse(data);
+  const normalized = normalizeShiftRaw(data);
+  const result = shiftSchema.safeParse(normalized);
   if (!result.success) {
     logParseError("mapShift", data, result.error);
   }
@@ -209,27 +230,60 @@ export function mapShift(data: unknown): Shift {
 }
 
 export function mapShiftOption(data: unknown): ShiftOption {
-  const result = shiftOptionSchema.safeParse(data);
-  if (result.success) {
-    return result.data;
+  if (data && typeof data === "object") {
+    const raw = { ...(data as Record<string, unknown>) };
+    if ("start_time" in raw) raw.start_time = normalizeHHmm(raw.start_time);
+    if ("end_time" in raw) raw.end_time = normalizeHHmm(raw.end_time);
+    const result = shiftOptionSchema.safeParse(raw);
+    if (result.success) {
+      return result.data;
+    }
+    const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : null;
+    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
+    if (id && name) {
+      return {
+        id,
+        name,
+        code: String(raw.code || name.slice(0, 3).toUpperCase()),
+        start_time: String(raw.start_time || "").slice(0, 5),
+        end_time: String(raw.end_time || "").slice(0, 5),
+        is_overnight: Boolean(raw.is_overnight || raw.night_shift || raw.is_night_shift),
+      };
+    }
+    logParseError("mapShiftOption", data, result.error);
   }
-  const raw = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
-  return {
-    id: String(raw.id || raw.code || raw.name || Math.random()),
-    name: String(raw.name || "Shift"),
-    code: String(raw.code || raw.name?.toString().slice(0, 3).toUpperCase() || "SHF"),
-    start_time: String(raw.start_time || "09:30").slice(0, 5),
-    end_time: String(raw.end_time || "18:30").slice(0, 5),
-    is_overnight: Boolean(raw.is_overnight || raw.night_shift),
-  };
+  const err = shiftOptionSchema.safeParse(data);
+  if (!err.success) {
+    logParseError("mapShiftOption", data, err.error);
+  }
+  return err.data;
 }
 
 export function mapShiftList(data: unknown): ShiftListResponse {
-  const result = shiftListResponseSchema.safeParse(data);
+  const raw =
+    data && typeof data === "object"
+      ? {
+          ...(data as Record<string, unknown>),
+          items: Array.isArray((data as { items?: unknown[] }).items)
+            ? (data as { items: unknown[] }).items.map(normalizeShiftRaw)
+            : (data as { items?: unknown }).items,
+        }
+      : data;
+  const result = shiftListResponseSchema.safeParse(raw);
   if (!result.success) {
     logParseError("mapShiftList", data, result.error);
   }
-  return result.data;
+  const { items, total, page, limit } = result.data;
+  const pages = limit > 0 ? Math.max(1, Math.ceil(total / limit)) : 1;
+  return {
+    items,
+    total,
+    page,
+    limit,
+    pages,
+    has_next: page < pages,
+    has_previous: page > 1,
+  };
 }
 
 export function mapShiftAssignResult(data: unknown): ShiftAssignResult {
@@ -296,22 +350,66 @@ export function mapMyShiftHistory(data: unknown): MyShiftHistory {
   return result.data;
 }
 
-export const shiftCreatePayloadSchema = z.object({
-  name: z.string().min(2).max(50).trim(),
-  code: z.string().min(2).max(20).trim().regex(/^[A-Z0-9_-]+$/),
-  start_time: z.string().regex(/^\d{2}:\d{2}$/),
-  end_time: z.string().regex(/^\d{2}:\d{2}$/),
-  grace_period_minutes: z.number().int().min(0).max(120),
-  break_duration_minutes: z.number().int().min(0).max(180),
-  night_shift: z.boolean(),
-  night_premium_percent: z.number().int().min(0).max(100),
-  working_days: z.array(weekDaySchema).min(1),
-  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
-  description: z.string().max(300).optional(),
-  is_active: z.boolean().optional(),
-});
+function hhmmToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
 
-export const shiftUpdatePayloadSchema = shiftCreatePayloadSchema.partial();
+export const shiftCreatePayloadSchema = z
+  .object({
+    name: z.string().min(2).max(50).trim(),
+    code: z.string().min(2).max(20).trim().regex(/^[A-Z0-9_-]+$/),
+    start_time: z.string().regex(/^\d{2}:\d{2}$/),
+    end_time: z.string().regex(/^\d{2}:\d{2}$/),
+    grace_period_minutes: z.number().int().min(0).max(120),
+    break_duration_minutes: z.number().int().min(0).max(180),
+    night_shift: z.boolean(),
+    night_premium_percent: z.number().int().min(0).max(100),
+    working_days: z.array(weekDaySchema).min(1),
+    color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+    description: z.string().max(300).optional(),
+    is_active: z.boolean().optional(),
+  })
+  .refine((data) => data.start_time !== data.end_time, {
+    message: "Start time and end time cannot be the same",
+    path: ["end_time"],
+  })
+  .refine(
+    (data) => data.night_shift || data.night_premium_percent === 0,
+    {
+      message: "Night premium can only be set when Night Shift is enabled",
+      path: ["night_premium_percent"],
+    }
+  )
+  .refine(
+    (data) => {
+      const start = hhmmToMinutes(data.start_time);
+      const end = hhmmToMinutes(data.end_time);
+      const duration = end > start ? end - start : end + 1440 - start;
+      return data.break_duration_minutes < duration;
+    },
+    {
+      message: "Break duration must be less than shift duration",
+      path: ["break_duration_minutes"],
+    }
+  );
+
+export const shiftUpdatePayloadSchema = z
+  .object({
+    name: z.string().min(2).max(50).trim(),
+    code: z.string().min(2).max(20).trim().regex(/^[A-Z0-9_-]+$/),
+    start_time: z.string().regex(/^\d{2}:\d{2}$/),
+    end_time: z.string().regex(/^\d{2}:\d{2}$/),
+    grace_period_minutes: z.number().int().min(0).max(120),
+    break_duration_minutes: z.number().int().min(0).max(180),
+    night_shift: z.boolean(),
+    night_premium_percent: z.number().int().min(0).max(100),
+    working_days: z.array(weekDaySchema).min(1),
+    color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+    description: z.string().max(300).optional(),
+    is_active: z.boolean().optional(),
+  })
+  .partial();
 
 export type ShiftCreatePayloadInput = z.infer<typeof shiftCreatePayloadSchema>;
 export type ShiftUpdatePayloadInput = z.infer<typeof shiftUpdatePayloadSchema>;
