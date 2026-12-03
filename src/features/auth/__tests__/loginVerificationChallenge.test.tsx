@@ -6,6 +6,8 @@ import { authService } from "@/api";
 import { toast } from "sonner";
 import { aurix } from "@/lib/aurix-store";
 
+vi.mock("@/lib/onboarding-feature", () => ({ isOnboardingFlowEnabled: true }));
+
 const mockNavigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,

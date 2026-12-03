@@ -285,12 +285,14 @@ export function VerifyEmailPage() {
 
       const loginResult = parseLoginResponse(response, effectiveEmail);
       if (loginResult?.status === "authenticated") {
-        persistAuthSession(loginResult.user, { accessToken: loginResult.accessToken });
+        // A successful OTP response can omit verification flags; the OTP result is authoritative.
+        const verifiedUser = { ...loginResult.user, is_verified: true, is_email_verified: true, emailVerified: true };
+        persistAuthSession(verifiedUser, { accessToken: loginResult.accessToken });
         setSuccess(true);
         toast.success(message || "Email verified successfully!");
         clearVerificationStorage();
 
-        const currentUser = aurix.get().user || loginResult.user;
+        const currentUser = aurix.get().user || verifiedUser;
         const destination = resolveTargetRoute(currentUser, redirectParam);
         navigate({ to: destination as any });
         return;

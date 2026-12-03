@@ -15,6 +15,8 @@ import {
 } from "@/lib/auth-route-guards";
 import { isUserAuthenticated } from "@/lib/route-guards";
 
+vi.mock("@/lib/onboarding-feature", () => ({ isOnboardingFlowEnabled: true }));
+
 const mockNavigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
