@@ -107,6 +107,7 @@ import { Route as DashboardTimesheetsRouteImport } from './routes/dashboard.time
 import { Route as DashboardTravelRouteImport } from './routes/dashboard.travel'
 import { Route as DashboardVisitorsRouteImport } from './routes/dashboard.visitors'
 import { Route as DashboardWorkforceRouteImport } from './routes/dashboard.workforce'
+import { Route as EmployeeActivateRouteImport } from './routes/employee.activate'
 import { Route as VerifyDocumentsIndexRouteImport } from './routes/verify-documents.index'
 import { Route as VerifyDocumentsCallbackRouteImport } from './routes/verify-documents.callback'
 import { Route as DashboardAiHubIndexRouteImport } from './routes/dashboard.ai-hub.index'
@@ -823,6 +824,11 @@ const DashboardWorkforceRoute = DashboardWorkforceRouteImport.update({
   id: '/workforce',
   path: '/workforce',
   getParentRoute: () => DashboardRoute,
+} as any)
+const EmployeeActivateRoute = EmployeeActivateRouteImport.update({
+  id: '/employee/activate',
+  path: '/employee/activate',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const VerifyDocumentsIndexRoute = VerifyDocumentsIndexRouteImport.update({
   id: '/',
@@ -2225,6 +2231,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/travel': typeof DashboardTravelRoute
   '/dashboard/visitors': typeof DashboardVisitorsRoute
   '/dashboard/workforce': typeof DashboardWorkforceRouteWithChildren
+  '/employee/activate': typeof EmployeeActivateRoute
   '/verify-documents/callback': typeof VerifyDocumentsCallbackRoute
   '/ai/': typeof AiIndexRoute
   '/blog/': typeof BlogIndexRoute
@@ -2528,6 +2535,7 @@ export interface FileRoutesByTo {
   '/dashboard/timesheets': typeof DashboardTimesheetsRoute
   '/dashboard/travel': typeof DashboardTravelRoute
   '/dashboard/visitors': typeof DashboardVisitorsRoute
+  '/employee/activate': typeof EmployeeActivateRoute
   '/verify-documents/callback': typeof VerifyDocumentsCallbackRoute
   '/ai': typeof AiIndexRoute
   '/blog': typeof BlogIndexRoute
@@ -2847,6 +2855,7 @@ export interface FileRoutesById {
   '/dashboard/travel': typeof DashboardTravelRoute
   '/dashboard/visitors': typeof DashboardVisitorsRoute
   '/dashboard/workforce': typeof DashboardWorkforceRouteWithChildren
+  '/employee/activate': typeof EmployeeActivateRoute
   '/verify-documents/callback': typeof VerifyDocumentsCallbackRoute
   '/ai/': typeof AiIndexRoute
   '/blog/': typeof BlogIndexRoute
@@ -3173,6 +3182,7 @@ export interface FileRouteTypes {
     | '/dashboard/travel'
     | '/dashboard/visitors'
     | '/dashboard/workforce'
+    | '/employee/activate'
     | '/verify-documents/callback'
     | '/ai/'
     | '/blog/'
@@ -3476,6 +3486,7 @@ export interface FileRouteTypes {
     | '/dashboard/timesheets'
     | '/dashboard/travel'
     | '/dashboard/visitors'
+    | '/employee/activate'
     | '/verify-documents/callback'
     | '/ai'
     | '/blog'
@@ -3794,6 +3805,7 @@ export interface FileRouteTypes {
     | '/dashboard/travel'
     | '/dashboard/visitors'
     | '/dashboard/workforce'
+    | '/employee/activate'
     | '/verify-documents/callback'
     | '/ai/'
     | '/blog/'
@@ -4053,6 +4065,7 @@ export interface RootRouteChildren {
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
   AuthVerifyEmailRoute: typeof AuthVerifyEmailRoute
   AuthVerifyResetOtpRoute: typeof AuthVerifyResetOtpRoute
+  EmployeeActivateRoute: typeof EmployeeActivateRoute
   InterviewBookTokenRoute: typeof InterviewBookTokenRoute
   JobsApplyUkeyRoute: typeof JobsApplyUkeyRoute
   PayrollRunsRunIdApprovalRoute: typeof PayrollRunsRunIdApprovalRoute
@@ -4751,6 +4764,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/workforce'
       preLoaderRoute: typeof DashboardWorkforceRouteImport
       parentRoute: typeof DashboardRoute
+    }
+    '/employee/activate': {
+      id: '/employee/activate'
+      path: '/employee/activate'
+      fullPath: '/employee/activate'
+      preLoaderRoute: typeof EmployeeActivateRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/verify-documents/': {
       id: '/verify-documents/'
@@ -7303,6 +7323,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthResetPasswordRoute: AuthResetPasswordRoute,
   AuthVerifyEmailRoute: AuthVerifyEmailRoute,
   AuthVerifyResetOtpRoute: AuthVerifyResetOtpRoute,
+  EmployeeActivateRoute: EmployeeActivateRoute,
   InterviewBookTokenRoute: InterviewBookTokenRoute,
   JobsApplyUkeyRoute: JobsApplyUkeyRoute,
   PayrollRunsRunIdApprovalRoute: PayrollRunsRunIdApprovalRoute,
