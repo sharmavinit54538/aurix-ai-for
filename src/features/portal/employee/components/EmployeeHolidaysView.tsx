@@ -32,6 +32,13 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useAuthReady } from "@/lib/auth-bootstrap";
+import { useAurix } from "@/lib/aurix-store";
+import {
+  formatDateOnly,
+  getCurrentYearMonthDayInTz,
+  getMonthRangeISO,
+  todayInTz,
+} from "@/lib/datetime";
 import { attendanceApi, HolidayRecord } from "@/services/attendanceApi";
 
 interface EmployeeHolidaysViewProps {
@@ -47,14 +54,18 @@ const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
   const authReady = useAuthReady();
+  const { company } = useAurix();
+  const companyTz = company?.timezone;
+  const orgNow = useMemo(() => getCurrentYearMonthDayInTz(companyTz), [companyTz]);
+
   const [holidays, setHolidays] = useState<HolidayRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState<string>("");
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1); // 1-indexed
+  const [selectedYear, setSelectedYear] = useState<number>(orgNow.year);
+  const [selectedMonth, setSelectedMonth] = useState<number>(orgNow.month); // 1-indexed
   const [regionFilter, setRegionFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"month" | "year">("year");
@@ -144,9 +155,19 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
     }
   };
 
-  // Filtered holidays
+  // Filtered holidays — respects regional/branch applicability
   const filteredHolidays = useMemo(() => {
+    const branchLower = branch?.trim().toLowerCase();
     return holidays.filter((h) => {
+      if (h.status === "Archived") return false;
+
+      // Regional holiday applicability: if branch is known, only show matching regional holidays
+      if (h.type === "Regional" && branchLower && h.office && h.office !== "All Offices") {
+        if (h.office.toLowerCase() !== branchLower && regionFilter === "all") {
+          return false;
+        }
+      }
+
       // Search match
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -172,16 +193,16 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
 
       return true;
     });
-  }, [holidays, search, regionFilter, typeFilter]);
+  }, [holidays, search, regionFilter, typeFilter, branch]);
 
-  // Upcoming holidays list (strictly from today onwards)
+  // Upcoming holidays list (strictly from today onwards in company timezone)
   const upcomingHolidays = useMemo(() => {
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = todayInTz(companyTz);
     return filteredHolidays
       .filter((h) => h.date >= todayStr)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 4);
-  }, [filteredHolidays]);
+  }, [filteredHolidays, companyTz]);
 
   // Holidays grouped by month for Year View
   const holidaysByMonth = useMemo(() => {
@@ -205,11 +226,7 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
 
   // Month View calendar cells
   const monthCalendarCells = useMemo(() => {
-    const firstDay = new Date(selectedYear, selectedMonth - 1, 1);
-    let startDayIndex = firstDay.getDay() - 1;
-    if (startDayIndex === -1) startDayIndex = 6; // Sunday to index 6
-
-    const daysCount = new Date(selectedYear, selectedMonth, 0).getDate();
+    const { daysInMonth, firstWeekdayIndex0Mon } = getMonthRangeISO(selectedYear, selectedMonth - 1);
     const cells: {
       dayNum: number;
       dateStr: string;
@@ -218,13 +235,13 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
     }[] = [];
 
     // Leading pad
-    for (let i = 0; i < startDayIndex; i++) {
+    for (let i = 0; i < firstWeekdayIndex0Mon; i++) {
       cells.push(null as any);
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = todayInTz(companyTz);
 
-    for (let d = 1; d <= daysCount; d++) {
+    for (let d = 1; d <= daysInMonth; d++) {
       const dateStr = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
       const matching = filteredHolidays.filter((h) => h.date === dateStr);
       cells.push({
@@ -236,18 +253,14 @@ export function EmployeeHolidaysView({ branch }: EmployeeHolidaysViewProps) {
     }
 
     return cells;
-  }, [selectedYear, selectedMonth, filteredHolidays]);
+  }, [selectedYear, selectedMonth, filteredHolidays, companyTz]);
 
   const getWeekdayName = (dateStr: string) => {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const dateObj = new Date(y, m - 1, d);
-    return dateObj.toLocaleDateString("en-US", { weekday: "long" });
+    return formatDateOnly(dateStr, { weekday: "long" });
   };
 
   const formatDisplayDate = (dateStr: string) => {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const dateObj = new Date(y, m - 1, d);
-    return dateObj.toLocaleDateString("en-US", {
+    return formatDateOnly(dateStr, {
       day: "2-digit",
       month: "long",
       year: "numeric",

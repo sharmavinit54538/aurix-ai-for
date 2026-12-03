@@ -1,9 +1,21 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import Papa from "papaparse";
 import { useAurix } from "@/lib/aurix-store";
 import { useCurrentRole } from "@/lib/use-current-role";
+import { hasPermission } from "@/lib/permissions";
 import { MONTH_NAMES } from "@/lib/constants";
 import { EmployeeHolidaysView } from "@/features/portal/employee/components/EmployeeHolidaysView";
+import { buildSafeCsv } from "@/features/payroll/utils/csvProtection";
+import {
+  getCurrentYearMonthDayInTz,
+  isValidISODate,
+  formatDateOnly,
+  getMonthRangeISO,
+  parseDateISO,
+  todayInTz,
+} from "@/lib/datetime";
 import {
   Palmtree,
   Plus,
@@ -19,19 +31,15 @@ import {
   CalendarDays,
   List,
   Search,
-  Filter,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
   Globe,
-  MapPin,
   Building2,
   CheckCircle2,
   AlertTriangle,
   Printer,
-  Share2,
-  X,
   Loader2,
   AlertCircle,
 } from "lucide-react";
@@ -63,27 +71,52 @@ import {
 
 export type Holiday = HolidayRecord;
 
+type HolidayImportPreviewRow = {
+  rowNumber: number;
+  name: string;
+  date: string;
+  type: "Public" | "Company" | "Regional" | "Optional";
+  office: string;
+  description: string;
+  recurring: boolean;
+  notes: string;
+  status: "valid" | "duplicate" | "error";
+  reason?: string;
+};
+
+const VALID_HOLIDAY_TYPES: Array<"Public" | "Company" | "Regional" | "Optional"> = [
+  "Public",
+  "Company",
+  "Regional",
+  "Optional",
+];
+
+function parseImportHolidayType(raw: string): "Public" | "Company" | "Regional" | "Optional" | null {
+  const val = raw.trim().toLowerCase();
+  if (!val) return null;
+  if (val === "public" || val === "national" || val === "national holiday" || val === "public holiday") return "Public";
+  if (val === "company" || val === "company holiday") return "Company";
+  if (val === "regional" || val === "regional holiday") return "Regional";
+  if (val === "optional" || val === "floating" || val === "optional holiday") return "Optional";
+  return null;
+}
+
 const PRESET_COLORS = [
   { value: "#3B82F6", label: "Blue (Public)" },
   { value: "#10B981", label: "Green (Company)" },
   { value: "#F59E0B", label: "Amber (Regional)" },
   { value: "#8B5CF6", label: "Purple (Optional)" },
   { value: "#EC4899", label: "Pink" },
-  { value: "#EF4444", label: "Red" }
+  { value: "#EF4444", label: "Red" },
 ];
 
-// Deterministic short date formatter — always uses en-US locale (SSR-safe)
+// Deterministic UTC date-only formatters (SSR-safe, never timezone-shifted)
 function fmtShortDate(dateStr: string) {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDateOnly(dateStr, { month: "short", day: "numeric" });
 }
 
-// Deterministic weekday formatter — always uses en-US locale (SSR-safe)
 function fmtWeekday(dateStr: string) {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  return date.toLocaleDateString("en-US", { weekday: "long" });
+  return formatDateOnly(dateStr, { weekday: "long" });
 }
 
 export default function HolidaysPage() {
@@ -92,24 +125,51 @@ export default function HolidaysPage() {
   const pathname = router.location.pathname;
   const searchParams = router.location.search as Record<string, any>;
   const viewParam = searchParams?.view;
-
   const currentRole = useCurrentRole();
   const isEmployee =
     currentRole === "employee" ||
     viewParam === "my" ||
     pathname.startsWith("/dashboard/employee");
 
+  if (isEmployee) {
+    return <EmployeeHolidaysView branch={ws.company?.city || undefined} />;
+  }
+
+  return <HolidaysManagementView />;
+}
+
+function HolidaysManagementView() {
+  const ws = useAurix();
+  const queryClient = useQueryClient();
+  const currentRole = useCurrentRole();
+  const companyTz = ws.company?.timezone;
+  const companyBranch = ws.company?.city || undefined;
+
+  const canWrite =
+    hasPermission(currentRole, "attendance:manage") ||
+    hasPermission(currentRole, "hr:manage") ||
+    hasPermission(currentRole, "workforce:manage");
+
+  const orgDate = useMemo(() => getCurrentYearMonthDayInTz(companyTz), [companyTz]);
+  const sysYear = orgDate.year;
+  const sysMonth = orgDate.monthIndex;
+  const sysDay = orgDate.day;
+
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
 
+  // Operation locks to prevent double-submit
+  const [savingHoliday, setSavingHoliday] = useState(false);
+  const [deletingHoliday, setDeletingHoliday] = useState(false);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
   // Filters
   const [search, setSearch] = useState("");
-  const [countryFilter, setCountryFilter] = useState("all");
-  const [stateFilter, setStateFilter] = useState("all");
   const [officeFilter, setOfficeFilter] = useState("all");
-  const [departmentFilter, setDepartmentFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [yearFilter, setYearFilter] = useState("all");
 
@@ -117,60 +177,43 @@ export default function HolidaysPage() {
   const [selectedHoliday, setSelectedHoliday] = useState<Holiday | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
-  // Add / Edit Modal
+  // Add / Edit / Duplicate Modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"add" | "edit" | "duplicate">("add");
   const [editingHolidayId, setEditingHolidayId] = useState<string | null>(null);
 
-  // Form Fields
+  // Form Fields (persisted backend fields only)
   const [formName, setFormName] = useState("");
   const [formDescription, setFormDescription] = useState("");
-  const [formDate, setFormDate] = useState(() => {
-    const d = new Date();
-    return d.toISOString().split("T")[0];
-  });
-  const [formCountry, setFormCountry] = useState("USA");
-  const [formState, setFormState] = useState("All States");
+  const [formDate, setFormDate] = useState(() => orgDate.iso);
   const [formOffice, setFormOffice] = useState("All Offices");
-  const [formDepartment, setFormDepartment] = useState("All Departments");
   const [formType, setFormType] = useState<"Public" | "Company" | "Regional" | "Optional">("Public");
   const [formColor, setFormColor] = useState("#3B82F6");
   const [formRecurring, setFormRecurring] = useState(false);
-  const [formEveryYear, setFormEveryYear] = useState(true);
-  const [formApplyToAll, setFormApplyToAll] = useState(true);
   const [formNotes, setFormNotes] = useState("");
 
   // Import Modal
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importedFile, setImportedFile] = useState<File | null>(null);
-  const [importPreviewData, setImportPreviewData] = useState<any[]>([]);
+  const [importPreviewData, setImportPreviewData] = useState<HolidayImportPreviewRow[]>([]);
+  const [importParseError, setImportParseError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Delete Confirmation Dialog
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [holidayToDelete, setHolidayToDelete] = useState<Holiday | null>(null);
 
-  // Calendar Navigation
-  const [calendarYear, setCalendarYear] = useState(2026);
-  const [calendarMonth, setCalendarMonth] = useState(5); // June (0-indexed)
+  // Calendar Navigation (defaults cleanly to organization current year & month)
+  const [calendarYear, setCalendarYear] = useState<number>(orgDate.year);
+  const [calendarMonth, setCalendarMonth] = useState<number>(orgDate.monthIndex);
 
-  // Get organization-local current date (avoids SSR mismatch by using client-only ref)
-  const getOrgCurrentDate = () => {
-    if (typeof window === "undefined") return { year: new Date().getFullYear(), month: new Date().getMonth(), day: new Date().getDate() };
-    return { year: new Date().getFullYear(), month: new Date().getMonth(), day: new Date().getDate() };
+  const invalidateRelatedCaches = () => {
+    queryClient.invalidateQueries({ queryKey: ["holidays"] });
+    queryClient.invalidateQueries({ queryKey: ["rosters"] });
+    queryClient.invalidateQueries({ queryKey: ["attendance"] });
+    queryClient.invalidateQueries({ queryKey: ["shifts"] });
+    queryClient.invalidateQueries({ queryKey: ["manager"] });
   };
-  
-  const [orgDate, setOrgDate] = useState(() => getOrgCurrentDate());
-  
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrgDate(getOrgCurrentDate());
-    }
-  }, []);
-
-  const sysYear = orgDate.year;
-  const sysMonth = orgDate.month;
-  const sysDay = orgDate.day;
 
   const loadHolidays = async (showNotice = false) => {
     setLoading(true);
@@ -191,14 +234,33 @@ export default function HolidaysPage() {
   };
 
   useEffect(() => {
-    if (!isEmployee) loadHolidays();
-  }, [calendarYear, yearFilter, isEmployee]);
+    loadHolidays();
+  }, [calendarYear, yearFilter, officeFilter]);
 
   useEffect(() => {
     if (yearFilter !== "all") {
-      setCalendarYear(parseInt(yearFilter, 10));
+      const parsed = parseInt(yearFilter, 10);
+      if (!Number.isNaN(parsed)) setCalendarYear(parsed);
     }
   }, [yearFilter]);
+
+  const officeOptions = useMemo(() => {
+    const set = new Set<string>();
+    if (companyBranch?.trim()) set.add(companyBranch.trim());
+    holidays.forEach((h) => {
+      if (h.office && h.office !== "All Offices") set.add(h.office);
+    });
+    return Array.from(set).sort();
+  }, [holidays, companyBranch]);
+
+  const yearOptions = useMemo(() => {
+    const set = new Set<number>([sysYear - 1, sysYear, sysYear + 1]);
+    holidays.forEach((h) => {
+      const y = Number(h.date?.slice(0, 4));
+      if (Number.isInteger(y) && y > 1900) set.add(y);
+    });
+    return Array.from(set).sort((a, b) => a - b);
+  }, [holidays, sysYear]);
 
   const filteredHolidays = useMemo(() => {
     return holidays.filter((h) => {
@@ -209,20 +271,7 @@ export default function HolidaysPage() {
       ) {
         return false;
       }
-      if (countryFilter !== "all" && h.country !== "Global" && h.country.toLowerCase() !== countryFilter.toLowerCase()) {
-        return false;
-      }
-      if (stateFilter !== "all" && h.state !== "All States" && h.state.toLowerCase() !== stateFilter.toLowerCase()) {
-        return false;
-      }
       if (officeFilter !== "all" && h.office !== "All Offices" && h.office.toLowerCase() !== officeFilter.toLowerCase()) {
-        return false;
-      }
-      if (
-        departmentFilter !== "all" &&
-        h.department !== "All Departments" &&
-        h.department.toLowerCase() !== departmentFilter.toLowerCase()
-      ) {
         return false;
       }
       if (typeFilter !== "all" && h.type.toLowerCase() !== typeFilter.toLowerCase()) {
@@ -234,17 +283,11 @@ export default function HolidaysPage() {
       }
       return true;
     });
-  }, [holidays, search, countryFilter, stateFilter, officeFilter, departmentFilter, typeFilter, yearFilter]);
+  }, [holidays, search, officeFilter, typeFilter, yearFilter]);
 
   const stats = useMemo(() => {
     const active = holidays.filter((h) => h.status === "Active");
-    const upcoming = active.filter((h) => {
-      const [y, m, d] = h.date.split("-").map(Number);
-      if (y > sysYear) return true;
-      if (y === sysYear && m - 1 > sysMonth) return true;
-      if (y === sysYear && m - 1 === sysMonth && d >= sysDay) return true;
-      return false;
-    });
+    const upcoming = active.filter((h) => h.date >= orgDate.iso);
     const publicH = active.filter((h) => h.type === "Public");
     const companyH = active.filter((h) => h.type === "Company");
     const optionalH = active.filter((h) => h.type === "Optional");
@@ -255,31 +298,23 @@ export default function HolidaysPage() {
       company: companyH.length,
       optional: optionalH.length,
     };
-  }, [holidays]);
+  }, [holidays, orgDate.iso]);
 
   const timelineHolidays = useMemo(() => {
     const active = holidays.filter((h) => h.status === "Active");
-    const upcoming = active.filter((h) => {
-      const [y, m, d] = h.date.split("-").map(Number);
-      if (y > sysYear) return true;
-      if (y === sysYear && m - 1 > sysMonth) return true;
-      if (y === sysYear && m - 1 === sysMonth && d >= sysDay) return true;
-      return false;
-    });
-    upcoming.sort((a, b) => a.date.localeCompare(b.date));
+    const upcoming = active.filter((h) => h.date >= orgDate.iso).sort((a, b) => a.date.localeCompare(b.date));
 
     const todayList: Holiday[] = [];
     const tomorrowList: Holiday[] = [];
     const nextWeekList: Holiday[] = [];
     const nextMonthList: Holiday[] = [];
     const laterList: Holiday[] = [];
+    const sysUtc = Date.UTC(sysYear, sysMonth, sysDay);
 
     upcoming.forEach((h) => {
-      const [hY, hM, hD] = h.date.split("-").map(Number);
-      const hDate = new Date(hY, hM - 1, hD);
-      const sysDate = new Date(sysYear, sysMonth, sysDay);
-      const diffDays = Math.ceil((hDate.getTime() - sysDate.getTime()) / (1000 * 60 * 60 * 24));
-
+      const hParsed = parseDateISO(h.date);
+      if (!hParsed) return;
+      const diffDays = Math.round((hParsed.getTime() - sysUtc) / (1000 * 60 * 60 * 24));
       if (diffDays === 0) todayList.push(h);
       else if (diffDays === 1) tomorrowList.push(h);
       else if (diffDays <= 7) nextWeekList.push(h);
@@ -288,7 +323,7 @@ export default function HolidaysPage() {
     });
 
     return { today: todayList, tomorrow: tomorrowList, nextWeek: nextWeekList, nextMonth: nextMonthList, later: laterList };
-  }, [holidays]);
+  }, [holidays, orgDate.iso, sysYear, sysMonth, sysDay]);
 
   const categoryCounts = useMemo(() => {
     const active = holidays.filter((h) => h.status === "Active");
@@ -300,15 +335,14 @@ export default function HolidaysPage() {
     };
   }, [holidays]);
 
-  const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
-  const getFirstDayOfMonth = (year: number, month: number) => new Date(year, month, 1).getDay();
-
   const calendarCells = useMemo(() => {
-    const totalDays = getDaysInMonth(calendarYear, calendarMonth);
-    const firstDay = getFirstDayOfMonth(calendarYear, calendarMonth);
+    const range = getMonthRangeISO(calendarYear, calendarMonth);
+    const totalDays = range.daysInMonth;
+    // Standard Sunday=0 calendar header ["Sun", "Mon", ...]
+    const firstDay = new Date(Date.UTC(calendarYear, calendarMonth, 1)).getUTCDay();
     const prevMonth = calendarMonth === 0 ? 11 : calendarMonth - 1;
     const prevYear = calendarMonth === 0 ? calendarYear - 1 : calendarYear;
-    const prevMonthDays = getDaysInMonth(prevYear, prevMonth);
+    const prevMonthDays = getMonthRangeISO(prevYear, prevMonth).daysInMonth;
     const prevCells = [];
     for (let i = firstDay - 1; i >= 0; i--) {
       prevCells.push({ day: prevMonthDays - i, month: prevMonth, year: prevYear, isPadding: true });
@@ -327,19 +361,13 @@ export default function HolidaysPage() {
     return [...prevCells, ...currentCells, ...nextCells];
   }, [calendarYear, calendarMonth]);
 
-  if (isEmployee) {
-    return <EmployeeHolidaysView branch={ws.company?.city || undefined} />;
-  }
-
   const resetFilters = () => {
     setSearch("");
-    setCountryFilter("all");
-    setStateFilter("all");
     setOfficeFilter("all");
-    setDepartmentFilter("all");
     setTypeFilter("all");
-    setYearFilter("2026");
-    toast.success("Filters reset successfully");
+    setYearFilter("all");
+    setCalendarYear(orgDate.year);
+    setCalendarMonth(orgDate.monthIndex);
   };
 
   const handlePrevMonth = () => {
@@ -362,21 +390,29 @@ export default function HolidaysPage() {
     setIsDetailsOpen(true);
   };
 
-  const openAddModal = (mode: "add" | "edit" | "duplicate", holiday?: Holiday) => {
+  const openAddModal = (mode: "add" | "edit" | "duplicate", holiday?: Holiday, overrideDate?: string) => {
+    if (!canWrite) return;
     setModalMode(mode);
     if (mode === "add") {
       setEditingHolidayId(null);
-      setFormName(""); setFormDescription(""); setFormDate("2026-06-25");
-      setFormCountry("USA"); setFormState("All States"); setFormOffice("All Offices");
-      setFormDepartment("All Departments"); setFormType("Public"); setFormColor("#3B82F6");
-      setFormRecurring(false); setFormEveryYear(true); setFormApplyToAll(true); setFormNotes("");
+      setFormName("");
+      setFormDescription("");
+      setFormDate(overrideDate || todayInTz(companyTz));
+      setFormOffice("All Offices");
+      setFormType("Public");
+      setFormColor("#3B82F6");
+      setFormRecurring(false);
+      setFormNotes("");
     } else if (holiday) {
-      setEditingHolidayId(holiday.id);
-      setFormName(holiday.name); setFormDescription(holiday.description);
-      setFormDate(holiday.date); setFormCountry(holiday.country); setFormState(holiday.state);
-      setFormOffice(holiday.office); setFormDepartment(holiday.department); setFormType(holiday.type);
-      setFormColor(holiday.color || "#3B82F6"); setFormRecurring(holiday.recurring);
-      setFormEveryYear(holiday.everyYear); setFormApplyToAll(holiday.applyToAll); setFormNotes(holiday.notes || "");
+      setEditingHolidayId(mode === "edit" ? holiday.id : null);
+      setFormName(mode === "duplicate" ? `${holiday.name} (Copy)` : holiday.name);
+      setFormDescription(holiday.description || "");
+      setFormDate(holiday.date);
+      setFormOffice(holiday.office || "All Offices");
+      setFormType(holiday.type);
+      setFormColor(holiday.color || "#3B82F6");
+      setFormRecurring(holiday.recurring);
+      setFormNotes(holiday.notes || "");
     }
     setIsAddModalOpen(true);
   };
@@ -384,105 +420,177 @@ export default function HolidaysPage() {
   // Save Holiday to backend
   const handleSaveHoliday = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formName.trim()) { toast.error("Holiday name is required"); return; }
-    if (!formDate) { toast.error("Holiday date is required"); return; }
+    if (savingHoliday) return;
+    const trimmedName = formName.trim();
+    if (!trimmedName) {
+      toast.error("Holiday name is required");
+      return;
+    }
+    if (!isValidISODate(formDate)) {
+      toast.error("Please provide a valid holiday date (YYYY-MM-DD)");
+      return;
+    }
 
+    const normOffice = (formOffice.trim() || "All Offices").toLowerCase();
+    const hasDuplicate = holidays.some((h) => {
+      if (modalMode === "edit" && h.id === editingHolidayId) return false;
+      return h.date === formDate && (h.office || "All Offices").toLowerCase() === normOffice;
+    });
+    if (hasDuplicate) {
+      toast.error(`A holiday already exists on ${formDate} for "${formOffice.trim() || "All Offices"}".`);
+      return;
+    }
+
+    setSavingHoliday(true);
     try {
+      const payload: HolidayCreatePayload = {
+        name: trimmedName,
+        description: formDescription.trim(),
+        date: formDate,
+        type: formType,
+        office: formOffice.trim() || "All Offices",
+        branch: formOffice.trim() || "All Offices",
+        color: formColor,
+        recurring: formRecurring,
+        everyYear: formRecurring,
+        applyToAll: !formOffice.trim() || normOffice === "all offices",
+        notes: formNotes.trim(),
+      };
+
       if (modalMode === "add" || modalMode === "duplicate") {
-        const created = await attendanceApi.createHoliday({
-          name: formName,
-          description: formDescription,
-          date: formDate,
-          type: formType,
-          country: formCountry,
-          state: formState,
-          office: formOffice,
-          department: formDepartment,
-          color: formColor,
-          recurring: formRecurring,
-          everyYear: formEveryYear,
-          applyToAll: formApplyToAll,
-          notes: formNotes,
-        });
-        setHolidays((prev) => [created, ...prev]);
-        toast.success(`Holiday "${formName}" created successfully on backend`);
+        await attendanceApi.createHoliday(payload);
+        toast.success(`Holiday "${trimmedName}" created successfully`);
       } else if (modalMode === "edit" && editingHolidayId) {
-        const updated = await attendanceApi.updateHoliday(editingHolidayId, {
-          name: formName,
-          description: formDescription,
-          date: formDate,
-          type: formType,
-          country: formCountry,
-          state: formState,
-          office: formOffice,
-          department: formDepartment,
-          color: formColor,
-          recurring: formRecurring,
-          everyYear: formEveryYear,
-          applyToAll: formApplyToAll,
-          notes: formNotes,
-        });
-        setHolidays((prev) => prev.map((h) => (h.id === editingHolidayId ? updated : h)));
-        toast.success(`Holiday "${formName}" updated successfully on backend`);
+        await attendanceApi.updateHoliday(editingHolidayId, payload);
+        toast.success(`Holiday "${trimmedName}" updated successfully`);
       }
       setIsAddModalOpen(false);
+      invalidateRelatedCaches();
+      await loadHolidays();
     } catch (err: any) {
       toast.error(err?.message || "Failed to save holiday to backend");
+    } finally {
+      setSavingHoliday(false);
     }
   };
 
   const triggerDeleteHoliday = (holiday: Holiday) => {
+    if (!canWrite) return;
     setHolidayToDelete(holiday);
     setIsDeleteConfirmOpen(true);
   };
 
   const confirmDeleteHoliday = async () => {
-    if (!holidayToDelete) return;
+    if (!holidayToDelete || deletingHoliday) return;
+    setDeletingHoliday(true);
     try {
       await attendanceApi.deleteHoliday(holidayToDelete.id);
-      setHolidays((prev) => prev.filter((h) => h.id !== holidayToDelete.id));
       setIsDeleteConfirmOpen(false);
       setIsDetailsOpen(false);
       toast.success(`Deleted holiday "${holidayToDelete.name}"`);
+      invalidateRelatedCaches();
+      await loadHolidays();
     } catch (err: any) {
       toast.error(err?.message || "Failed to delete holiday on backend");
+    } finally {
+      setDeletingHoliday(false);
     }
   };
 
   const toggleArchiveHoliday = async (holiday: Holiday) => {
+    if (!canWrite || archivingId) return;
     const nextStatus = holiday.status === "Active" ? "Archived" : "Active";
+    setArchivingId(holiday.id);
     try {
       if (nextStatus === "Archived") {
         await attendanceApi.archiveHoliday(holiday.id);
       } else {
         await attendanceApi.restoreHoliday(holiday.id);
       }
-      setHolidays((prev) => prev.map((h) => (h.id === holiday.id ? { ...h, status: nextStatus, updatedDate: new Date().toISOString().split("T")[0] } : h)));
-      toast.success(`Holiday "${holiday.name}" has been ${nextStatus === "Archived" ? "archived" : "unarchived"} on backend`);
+      toast.success(`Holiday "${holiday.name}" ${nextStatus === "Archived" ? "archived" : "restored"} on backend`);
+      setIsDetailsOpen(false);
+      invalidateRelatedCaches();
+      await loadHolidays();
     } catch (err: any) {
-      toast.error(err?.message || `Failed to ${nextStatus === "Archived" ? "archive" : "unarchive"} holiday`);
+      toast.error(err?.message || `Failed to ${nextStatus === "Archived" ? "archive" : "restore"} holiday`);
+    } finally {
+      setArchivingId(null);
     }
-    setIsDetailsOpen(false);
   };
 
-  // Export — uses backend API
+  // Export — uses backend API with formula-safe client CSV fallback if export route unavailable
   const exportHolidaysCSV = async () => {
+    if (exporting) return;
+    setExporting(true);
     try {
       const year = yearFilter !== "all" ? Number(yearFilter) : calendarYear;
       const branch = officeFilter !== "all" ? officeFilter : undefined;
-      const blob = await attendanceApi.exportHolidays({ year, branch });
+      let blob: Blob | null = null;
+      let usedFallback = false;
+
+      try {
+        blob = await attendanceApi.exportHolidays({ year, branch });
+      } catch (err: any) {
+        if (err?.code === "ENDPOINT_UNAVAILABLE" || err?.status === 404 || err?.status === 405 || err?.status === 501) {
+          const csvString = buildSafeCsv(
+            ["Name", "Date", "Type", "Office / Branch", "Status", "Recurring", "Description"],
+            filteredHolidays.map((h) => [
+              h.name,
+              h.date,
+              h.type,
+              h.office || "All Offices",
+              h.status,
+              h.recurring ? "Yes" : "No",
+              h.description || "",
+            ])
+          );
+          blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
+          usedFallback = true;
+        } else {
+          throw err;
+        }
+      }
+
+      if (!blob) throw new Error("No export data available");
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute("download", `ofc360_holidays_${new Date().toISOString().split("T")[0]}.csv`);
+      link.setAttribute("download", `ofc360_holidays_${todayInTz(companyTz)}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-      toast.success("CSV export completed successfully!");
+      toast.success(
+        usedFallback
+          ? "Exported filtered holidays as formula-safe CSV"
+          : "CSV export completed successfully"
+      );
     } catch (err: any) {
       toast.error(err?.message || "Failed to export holidays");
+    } finally {
+      setExporting(false);
     }
+  };
+
+  const downloadSampleTemplate = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const csv = buildSafeCsv(
+      ["holiday_name", "holiday_date", "holiday_type", "branch", "description", "is_recurring"],
+      [
+        ["New Year's Day", `${sysYear}-01-01`, "Public", "All Offices", "Annual statutory holiday", "true"],
+        ["Company Foundation Day", `${sysYear}-08-15`, "Company", companyBranch || "All Offices", "Organization anniversary", "true"],
+      ]
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", "holidays_import_template.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+    toast.success("Sample CSV template downloaded");
   };
 
   const handleDragOver = (e: React.DragEvent) => e.preventDefault();
@@ -496,121 +604,185 @@ export default function HolidaysPage() {
 
   const processImportedFile = (file: File) => {
     setImportedFile(file);
+    setImportParseError(null);
+    setImportPreviewData([]);
+
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
+      setImportParseError("Excel (.xlsx/.xls) preview is not supported in browser. Please save as UTF-8 CSV and re-upload.");
+      return;
+    }
+    if (!lower.endsWith(".csv")) {
+      setImportParseError("Unsupported file format. Please upload a .csv file.");
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const content = e.target?.result as string;
-        if (!content || !content.trim()) {
-          setImportPreviewData([]);
-          toast.error("The selected file is empty");
+        const content = String(e.target?.result ?? "");
+        if (!content.trim()) {
+          setImportParseError("The selected CSV file is empty.");
           return;
         }
 
-        if (file.name.endsWith(".json")) {
-          const parsed = JSON.parse(content);
-          if (Array.isArray(parsed)) {
-            setImportPreviewData(parsed);
-            toast.success(`Loaded ${parsed.length} holidays for preview`);
-            return;
-          }
-        }
+        const parsed = Papa.parse<Record<string, string>>(content, {
+          header: true,
+          skipEmptyLines: "greedy",
+          transformHeader: (h) => h.trim().toLowerCase(),
+        });
 
-        const lines = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        if (lines.length <= 1) {
-          setImportPreviewData([]);
-          toast.error("CSV file contains no data rows");
+        const fields = parsed.meta.fields ?? [];
+        const hasNameCol = fields.some((f) => ["name", "holiday", "holiday_name", "title"].includes(f));
+        const hasDateCol = fields.some((f) => ["date", "holiday_date", "day"].includes(f));
+        const hasTypeCol = fields.some((f) => ["type", "holiday_type", "category"].includes(f));
+
+        if (!hasNameCol || !hasDateCol || !hasTypeCol) {
+          setImportParseError(
+            "Missing required CSV headers. Required columns: holiday_name (or name), holiday_date (or date), holiday_type (or type)."
+          );
           return;
         }
 
-        const parseLine = (line: string) => {
-          const result: string[] = [];
-          let current = "";
-          let inQuotes = false;
-          for (let i = 0; i < line.length; i++) {
-            const char = line[i];
-            if (char === '"') {
-              inQuotes = !inQuotes;
-            } else if (char === "," && !inQuotes) {
-              result.push(current.trim());
-              current = "";
-            } else {
-              current += char;
-            }
-          }
-          result.push(current.trim());
-          return result.map((s) => s.replace(/^"|"$/g, "").trim());
-        };
+        if (parsed.data.length === 0) {
+          setImportParseError("CSV file contains no data rows.");
+          return;
+        }
 
-        const headers = parseLine(lines[0]).map((h) => h.toLowerCase());
-        const rows = lines.slice(1).map((line) => {
-          const cols = parseLine(line);
-          const getCol = (names: string[], fallback = "") => {
-            for (const name of names) {
-              const idx = headers.indexOf(name.toLowerCase());
-              if (idx !== -1 && cols[idx] !== undefined) return cols[idx];
-            }
-            return fallback;
-          };
+        const existingKeys = new Set(
+          holidays.map((h) => `${h.date}|${(h.office || "All Offices").toLowerCase()}`)
+        );
+        const seenInCsv = new Set<string>();
+
+        const previewRows: HolidayImportPreviewRow[] = parsed.data.map((raw, idx) => {
+          const rowNum = idx + 2; // 1-based accounting for header row
+          const rawName = (raw.holiday_name ?? raw.name ?? raw.holiday ?? raw.title ?? "").trim();
+          const rawDate = (raw.holiday_date ?? raw.date ?? raw.day ?? "").trim();
+          const rawType = (raw.holiday_type ?? raw.type ?? raw.category ?? "").trim();
+          const office = (raw.branch ?? raw.office ?? raw.location ?? "").trim() || "All Offices";
+          const description = (raw.description ?? raw.desc ?? "").trim();
+          const notes = (raw.notes ?? "").trim();
+          const recurringRaw = (raw.is_recurring ?? raw.recurring ?? "").trim().toLowerCase();
+          const recurring = recurringRaw === "true" || recurringRaw === "1" || recurringRaw === "yes";
+
+          const parsedType = parseImportHolidayType(rawType);
+          const errors: string[] = [];
+          if (!rawName) errors.push("Missing holiday name");
+          if (!isValidISODate(rawDate)) errors.push("Invalid or missing date (YYYY-MM-DD required)");
+          if (!parsedType) errors.push(`Invalid type "${rawType || "(empty)"}"`);
+
+          const dupKey = `${rawDate}|${office.toLowerCase()}`;
+          let status: HolidayImportPreviewRow["status"] = "valid";
+          let reason: string | undefined;
+
+          if (errors.length > 0) {
+            status = "error";
+            reason = errors.join("; ");
+          } else if (existingKeys.has(dupKey) || seenInCsv.has(dupKey)) {
+            status = "duplicate";
+            reason = "Duplicate date and branch";
+          } else {
+            seenInCsv.add(dupKey);
+          }
+
           return {
-            name: getCol(["name", "holiday", "holiday_name", "title"], cols[0] || "Holiday"),
-            date: getCol(["date", "holiday_date", "day"], cols[1] || new Date().toISOString().split("T")[0]),
-            type: getCol(["type", "holiday_type", "category"], cols[2] || "Public"),
-            country: getCol(["country"], cols[3] || "All"),
-            state: getCol(["state", "region"], cols[4] || "All States"),
-            office: getCol(["office", "location"], cols[5] || "All Offices"),
-            department: getCol(["department", "dept"], cols[6] || "All Departments"),
-            description: getCol(["description", "desc", "notes"], cols[7] || ""),
+            rowNumber: rowNum,
+            name: rawName || "(Missing Name)",
+            date: rawDate || "(Missing Date)",
+            type: parsedType ?? "Public",
+            office,
+            description,
+            recurring,
+            notes,
+            status,
+            reason,
           };
-        }).filter((r) => r.name);
+        });
 
-        setImportPreviewData(rows);
-        toast.success(`Parsed ${rows.length} holidays from ${file.name}`);
+        setImportPreviewData(previewRows);
       } catch {
-        toast.error("Failed to parse file for preview");
+        setImportParseError("Failed to parse CSV file. Verify UTF-8 encoding and column formatting.");
         setImportPreviewData([]);
       }
     };
     reader.onerror = () => {
-      toast.error("Failed to read file");
+      setImportParseError("Failed to read file.");
       setImportPreviewData([]);
     };
     reader.readAsText(file);
   };
 
+  const validImportRows = useMemo(
+    () => importPreviewData.filter((r) => r.status === "valid"),
+    [importPreviewData]
+  );
+  const duplicateImportRows = useMemo(
+    () => importPreviewData.filter((r) => r.status === "duplicate"),
+    [importPreviewData]
+  );
+  const invalidImportRows = useMemo(
+    () => importPreviewData.filter((r) => r.status === "error"),
+    [importPreviewData]
+  );
+
   const handleConfirmImport = async () => {
-    if (importPreviewData.length === 0 && !importedFile) {
-      toast.error("No data available to import");
+    if (importing || validImportRows.length === 0) {
+      toast.error("No valid non-duplicate rows ready to import");
       return;
     }
 
+    setImporting(true);
     try {
-      if (importedFile) {
-        const res = await attendanceApi.importHolidays(importedFile);
-        toast.success(`Imported ${res.importedCount} holidays to backend`);
+      const payloads: HolidayCreatePayload[] = validImportRows.map((row) => ({
+        name: row.name,
+        description: row.description,
+        date: row.date,
+        type: row.type,
+        office: row.office,
+        branch: row.office,
+        color:
+          row.type === "Public"
+            ? "#3B82F6"
+            : row.type === "Company"
+              ? "#10B981"
+              : row.type === "Regional"
+                ? "#F59E0B"
+                : "#8B5CF6",
+        recurring: row.recurring,
+        everyYear: row.recurring,
+        applyToAll: row.office === "All Offices",
+        notes: row.notes,
+      }));
+
+      const res = await attendanceApi.importHolidays(payloads);
+      const totalRejected = res.rejectedCount + invalidImportRows.length;
+      const totalSkipped = res.skippedCount + duplicateImportRows.length;
+
+      if (res.importedCount > 0 && res.errors.length === 0 && totalRejected === 0 && totalSkipped === 0) {
+        toast.success(`Imported ${res.importedCount} holidays successfully.`);
+      } else if (res.importedCount > 0) {
+        toast.warning(
+          `Partial import: ${res.importedCount} imported, ${totalSkipped} skipped (duplicates), ${totalRejected} rejected.`
+        );
       } else {
-        const payloads: HolidayCreatePayload[] = importPreviewData.map((row) => ({
-          name: row.name,
-          description: row.description,
-          date: row.date,
-          type: row.type,
-          country: row.country,
-          state: row.state,
-          office: row.office,
-          department: row.department,
-          color: row.type === "Public" ? "#3B82F6" : row.type === "Company" ? "#10B981" : "#F59E0B",
-          recurring: true,
-          everyYear: true,
-          applyToAll: true,
-        }));
-        const res = await attendanceApi.importHolidays(payloads);
-        toast.success(`Imported ${res.importedCount} holidays to backend`);
+        toast.error(
+          `Import completed with 0 created (${totalSkipped} skipped, ${totalRejected} rejected). ${res.errors[0]?.message || ""}`
+        );
       }
+
+      invalidateRelatedCaches();
       await loadHolidays();
-      setIsImportModalOpen(false);
-      setImportedFile(null);
-      setImportPreviewData([]);
+      if (res.importedCount > 0) {
+        setIsImportModalOpen(false);
+        setImportedFile(null);
+        setImportPreviewData([]);
+        setImportParseError(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
     } catch (err: any) {
       toast.error(err?.message || "Failed to import holidays to backend");
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -637,15 +809,20 @@ export default function HolidaysPage() {
         description="Manage public, regional, and company holidays."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(true)} className="h-9 border-border bg-card/40 text-xs hover:bg-accent/60">
-              <Upload className="mr-2 h-3.5 w-3.5" /> Import Holidays
+            {canWrite && (
+              <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(true)} className="h-9 border-border bg-card/40 text-xs hover:bg-accent/60">
+                <Upload className="mr-2 h-3.5 w-3.5" /> Import Holidays
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={exportHolidaysCSV} disabled={exporting} className="h-9 border-border bg-card/40 text-xs hover:bg-accent/60">
+              {exporting ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-2 h-3.5 w-3.5" />}
+              Export CSV
             </Button>
-            <Button variant="outline" size="sm" onClick={exportHolidaysCSV} className="h-9 border-border bg-card/40 text-xs hover:bg-accent/60">
-              <Download className="mr-2 h-3.5 w-3.5" /> Export CSV
-            </Button>
-            <Button size="sm" onClick={() => openAddModal("add")} className="h-9 bg-primary text-xs text-primary-foreground shadow-glow hover:bg-primary/95">
-              <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Holiday
-            </Button>
+            {canWrite && (
+              <Button size="sm" onClick={() => openAddModal("add")} className="h-9 bg-primary text-xs text-primary-foreground shadow-glow hover:bg-primary/95">
+                <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Holiday
+              </Button>
+            )}
           </div>
         }
       />
@@ -702,28 +879,24 @@ export default function HolidaysPage() {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search holiday name/info…" className="h-9 pl-9 border-border text-xs focus:ring-1 focus:ring-ring focus:border-border" />
             </div>
 
-            {[
-              { icon: Filter, label: "Country", value: countryFilter, set: setCountryFilter, opts: [["all","All Countries"],["usa","USA"],["india","India"],["global","Global"]] },
-              { icon: MapPin, label: "State", value: stateFilter, set: setStateFilter, opts: [["all","All States"],["delhi","Delhi"],["california","California"],["karnataka","Karnataka"]] },
-              { icon: Building2, label: "Office", value: officeFilter, set: setOfficeFilter, opts: [["all","All Offices"],["san francisco hq","San Francisco HQ"],["bengaluru tech park","Bengaluru Tech Park"]] },
-            ].map(({ icon: Icon, label, value, set, opts }) => (
-              <div key={label} className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card/60 px-2.5 py-1.5 text-xs text-muted-foreground">
-                <Icon className="h-3 w-3" />
-                <span>{label}:</span>
-                <select value={value} onChange={(e) => set(e.target.value)} className="bg-transparent font-medium text-foreground outline-none cursor-pointer">
-                  {opts.map(([v, l]) => <option key={v} value={v} className="bg-background">{l}</option>)}
-                </select>
-              </div>
-            ))}
+            <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card/60 px-2.5 py-1.5 text-xs text-muted-foreground">
+              <Building2 className="h-3 w-3" />
+              <span>Office:</span>
+              <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)} className="bg-transparent font-medium text-foreground outline-none cursor-pointer">
+                <option value="all" className="bg-background">All Offices</option>
+                {officeOptions.map((o) => (
+                  <option key={o} value={o} className="bg-background">{o}</option>
+                ))}
+              </select>
+            </div>
 
             <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card/60 px-2.5 py-1.5 text-xs text-muted-foreground">
               <span>Type:</span>
               <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="bg-transparent font-medium text-foreground outline-none cursor-pointer">
                 <option value="all" className="bg-background">All Types</option>
-                <option value="public" className="bg-background">Public</option>
-                <option value="company" className="bg-background">Company</option>
-                <option value="regional" className="bg-background">Regional</option>
-                <option value="optional" className="bg-background">Optional</option>
+                {VALID_HOLIDAY_TYPES.map((t) => (
+                  <option key={t} value={t.toLowerCase()} className="bg-background">{t}</option>
+                ))}
               </select>
             </div>
 
@@ -731,8 +904,9 @@ export default function HolidaysPage() {
               <span>Year:</span>
               <select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="bg-transparent font-medium text-foreground outline-none cursor-pointer">
                 <option value="all" className="bg-background">All Years</option>
-                <option value="2026" className="bg-background">2026</option>
-                <option value="2025" className="bg-background">2025</option>
+                {yearOptions.map((y) => (
+                  <option key={y} value={String(y)} className="bg-background">{y}</option>
+                ))}
               </select>
             </div>
 
@@ -755,16 +929,27 @@ export default function HolidaysPage() {
       {/* Main Grid View */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
         <div className="lg:col-span-3 space-y-6">
-          {filteredHolidays.length === 0 ? (
+          {loading ? (
+            <div className="rounded-2xl border border-border bg-card/40 p-6 space-y-3" aria-label="Loading holidays">
+              <div className="h-8 w-48 animate-pulse rounded-lg bg-muted/50" />
+              <div className="grid grid-cols-7 gap-2">
+                {Array.from({ length: 14 }).map((_, i) => (
+                  <div key={i} className="h-20 animate-pulse rounded-xl bg-muted/30" />
+                ))}
+              </div>
+            </div>
+          ) : filteredHolidays.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border bg-card/30 py-16 text-center">
               <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl bg-muted text-muted-foreground/80">
-                <Palmtree className="h-6 w-6 animate-pulse" />
+                <Palmtree className="h-6 w-6" />
               </div>
               <h2 className="font-display text-lg font-semibold tracking-tight">No holidays found</h2>
               <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">No holidays match your current filter settings.</p>
               <div className="mt-6 flex justify-center gap-2">
                 <Button size="sm" onClick={resetFilters} className="h-9 text-xs border border-border bg-card/60" variant="outline">Clear Filters</Button>
-                <Button size="sm" onClick={() => openAddModal("add")} className="h-9 text-xs bg-primary text-primary-foreground shadow-glow hover:bg-primary/95">Create First Holiday</Button>
+                {canWrite && (
+                  <Button size="sm" onClick={() => openAddModal("add")} className="h-9 text-xs bg-primary text-primary-foreground shadow-glow hover:bg-primary/95">Create First Holiday</Button>
+                )}
               </div>
             </div>
           ) : viewMode === "calendar" ? (
@@ -782,7 +967,7 @@ export default function HolidaysPage() {
                   <button onClick={handlePrevMonth} className="rounded-lg border border-border bg-card/50 p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Previous month">
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <button onClick={() => { setCalendarMonth(orgDate.month); setCalendarYear(orgDate.year); }} className="rounded-lg border border-border bg-card/50 px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">Today</button>
+                  <button onClick={() => { setCalendarMonth(orgDate.monthIndex); setCalendarYear(orgDate.year); }} className="rounded-lg border border-border bg-card/50 px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">Today</button>
                   <button onClick={handleNextMonth} className="rounded-lg border border-border bg-card/50 p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Next month">
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -796,19 +981,20 @@ export default function HolidaysPage() {
               <div className="grid grid-cols-7 bg-border/5">
                 {calendarCells.map((cell, idx) => {
                   const isToday = cell.year === sysYear && cell.month === sysMonth && cell.day === sysDay;
-                  const isWeekend = new Date(cell.year, cell.month, cell.day).getDay() === 0 || new Date(cell.year, cell.month, cell.day).getDay() === 6;
+                  const utcDay = new Date(Date.UTC(cell.year, cell.month, cell.day)).getUTCDay();
+                  const isWeekend = utcDay === 0 || utcDay === 6;
                   const cellHolidays = filteredHolidays.filter((h) => isSameDay(h.date, cell.year, cell.month, cell.day));
 
                   return (
                     <div
                       key={idx}
                       onClick={() => {
-                        if (cellHolidays.length > 0) openHolidayDetails(cellHolidays[0]);
-                        else {
+                        if (cellHolidays.length > 0) {
+                          openHolidayDetails(cellHolidays[0]);
+                        } else if (canWrite) {
                           const monthStr = String(cell.month + 1).padStart(2, "0");
                           const dayStr = String(cell.day).padStart(2, "0");
-                          setFormDate(`${cell.year}-${monthStr}-${dayStr}`);
-                          openAddModal("add");
+                          openAddModal("add", undefined, `${cell.year}-${monthStr}-${dayStr}`);
                         }
                       }}
                       className={`group relative min-h-[92px] border-b border-r border-border p-2 transition-all hover:bg-accent/15 cursor-pointer ${cell.isPadding ? "text-muted-foreground/35" : "text-foreground"} ${isWeekend ? "bg-muted/10" : "bg-card/30"} ${isToday ? "ring-1 ring-inset ring-blue-500/80 bg-blue-500/5" : ""}`}
@@ -848,8 +1034,8 @@ export default function HolidaysPage() {
                       <th className="px-5 py-3">Date</th>
                       <th className="px-5 py-3">Day</th>
                       <th className="px-5 py-3">Holiday Type</th>
-                      <th className="px-5 py-3">Country</th>
                       <th className="px-5 py-3">Office Scope</th>
+                      <th className="px-5 py-3">Recurring</th>
                       <th className="px-5 py-3">Status</th>
                       <th className="px-5 py-3">Created By</th>
                       <th className="px-5 py-3 text-right">Actions</th>
@@ -857,9 +1043,9 @@ export default function HolidaysPage() {
                   </thead>
                   <tbody>
                     {filteredHolidays.map((h) => {
-                      // Use deterministic locale-fixed formatter (SSR-safe)
                       const dayName = fmtWeekday(h.date);
                       const isArchived = h.status === "Archived";
+                      const creatorLabel = h.createdBy || "—";
                       const typeBadge = {
                         Public: "bg-blue-500/10 text-blue-400 border-blue-500/30",
                         Company: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
@@ -881,24 +1067,32 @@ export default function HolidaysPage() {
                           <td className="px-5 py-3.5 text-xs text-muted-foreground font-mono">{h.date}</td>
                           <td className="px-5 py-3.5 text-xs text-muted-foreground">{dayName}</td>
                           <td className="px-5 py-3.5"><Badge variant="outline" className={`text-[10px] font-semibold py-0.5 px-2 ${typeBadge}`}>{h.type}</Badge></td>
-                          <td className="px-5 py-3.5 text-xs text-muted-foreground">{h.country}</td>
-                          <td className="px-5 py-3.5 text-xs text-muted-foreground"><span className="truncate max-w-[120px] inline-block" title={h.office}>{h.office}</span></td>
+                          <td className="px-5 py-3.5 text-xs text-muted-foreground"><span className="truncate max-w-[120px] inline-block" title={h.office}>{h.office || "All Offices"}</span></td>
+                          <td className="px-5 py-3.5 text-xs text-muted-foreground">{h.recurring ? "Annual" : "One-time"}</td>
                           <td className="px-5 py-3.5">
                             <Badge variant={isArchived ? "outline" : "secondary"} className={`text-[9px] py-0.5 px-1.5 capitalize font-medium ${isArchived ? "text-muted-foreground border-border bg-muted/15" : "text-emerald-400 bg-emerald-500/10 border-emerald-500/20"}`}>{h.status}</Badge>
                           </td>
                           <td className="px-5 py-3.5 text-xs text-muted-foreground">
                             <div className="flex items-center gap-1.5">
-                              <div className="h-4 w-4 rounded-full bg-accent/60 grid place-items-center text-[9px] text-foreground font-semibold">{h.createdBy.charAt(0)}</div>
-                              <span className="text-[11px] truncate max-w-[90px]">{h.createdBy}</span>
+                              {h.createdBy && (
+                                <div className="h-4 w-4 rounded-full bg-accent/60 grid place-items-center text-[9px] text-foreground font-semibold">
+                                  {creatorLabel.charAt(0)}
+                                </div>
+                              )}
+                              <span className="text-[11px] truncate max-w-[90px]">{creatorLabel}</span>
                             </div>
                           </td>
                           <td className="px-5 py-3.5 text-right">
                             <div className="flex items-center justify-end gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
-                              <button onClick={() => openHolidayDetails(h)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="View Details"><Eye className="h-3.5 w-3.5" /></button>
-                              <button onClick={() => openAddModal("edit", h)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit"><Edit className="h-3.5 w-3.5" /></button>
-                              <button onClick={() => openAddModal("duplicate", h)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Duplicate"><Copy className="h-3.5 w-3.5" /></button>
-                              <button onClick={() => toggleArchiveHoliday(h)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title={isArchived ? "Activate" : "Archive"}><Archive className="h-3.5 w-3.5" /></button>
-                              <button onClick={() => triggerDeleteHoliday(h)} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
+                              <button onClick={() => openHolidayDetails(h)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="View Details" aria-label={`View ${h.name}`}><Eye className="h-3.5 w-3.5" /></button>
+                              {canWrite && (
+                                <>
+                                  <button onClick={() => openAddModal("edit", h)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit" aria-label={`Edit ${h.name}`}><Edit className="h-3.5 w-3.5" /></button>
+                                  <button onClick={() => openAddModal("duplicate", h)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Duplicate" aria-label={`Duplicate ${h.name}`}><Copy className="h-3.5 w-3.5" /></button>
+                                  <button onClick={() => toggleArchiveHoliday(h)} disabled={archivingId === h.id} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50" title={isArchived ? "Restore" : "Archive"} aria-label={isArchived ? `Restore ${h.name}` : `Archive ${h.name}`}><Archive className="h-3.5 w-3.5" /></button>
+                                  <button onClick={() => triggerDeleteHoliday(h)} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Delete" aria-label={`Delete ${h.name}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -917,11 +1111,15 @@ export default function HolidaysPage() {
             <h3 className="font-display text-sm font-semibold tracking-tight text-foreground mb-4">Quick Actions</h3>
             <div className="space-y-2">
               {[
-                { icon: Plus, label: "Add Holiday", color: "text-blue-500", onClick: () => openAddModal("add") },
-                { icon: Upload, label: "Import Holidays", color: "text-emerald-500", onClick: () => setIsImportModalOpen(true) },
+                ...(canWrite
+                  ? [
+                      { icon: Plus, label: "Add Holiday", color: "text-blue-500", onClick: () => openAddModal("add") },
+                      { icon: Upload, label: "Import Holidays", color: "text-emerald-500", onClick: () => setIsImportModalOpen(true) },
+                    ]
+                  : []),
                 { icon: Download, label: "Export CSV", color: "text-purple-500", onClick: exportHolidaysCSV },
                 { icon: Printer, label: "Print List", color: "text-amber-500", onClick: () => window.print() },
-                { icon: CheckCircle2, label: "Sync Calendar", color: "text-blue-400", onClick: () => { navigator.clipboard.writeText(window.location.href); toast.success("Calendar link copied to clipboard"); } },
+                { icon: CheckCircle2, label: "Copy Calendar Link", color: "text-blue-400", onClick: () => { navigator.clipboard.writeText(window.location.href); toast.success("Calendar link copied to clipboard"); } },
               ].map(({ icon: Icon, label, color, onClick }) => (
                 <Button key={label} variant="outline" onClick={onClick} className="w-full h-10 justify-start text-xs border-border bg-card/30 hover:bg-accent gap-2.5 px-3">
                   <Icon className={`h-4 w-4 ${color} shrink-0`} />
@@ -998,10 +1196,14 @@ export default function HolidaysPage() {
                 {selectedHoliday?.type}
               </Badge>
               <div className="flex items-center gap-1.5">
-                <button onClick={() => selectedHoliday && openAddModal("edit", selectedHoliday)} className="rounded p-1.5 border border-border text-muted-foreground hover:text-foreground hover:bg-accent" title="Edit Holiday"><Edit className="h-4 w-4" /></button>
-                <button onClick={() => selectedHoliday && openAddModal("duplicate", selectedHoliday)} className="rounded p-1.5 border border-border text-muted-foreground hover:text-foreground hover:bg-accent" title="Duplicate Holiday"><Copy className="h-4 w-4" /></button>
-                <button onClick={() => selectedHoliday && toggleArchiveHoliday(selectedHoliday)} className="rounded p-1.5 border border-border text-muted-foreground hover:text-foreground hover:bg-accent" title={selectedHoliday?.status === "Active" ? "Archive" : "Unarchive"}><Archive className="h-4 w-4" /></button>
-                <button onClick={() => selectedHoliday && triggerDeleteHoliday(selectedHoliday)} className="rounded p-1.5 border border-destructive/20 text-destructive/80 hover:bg-destructive/10 hover:text-destructive" title="Delete Holiday"><Trash2 className="h-4 w-4" /></button>
+                {canWrite && (
+                  <>
+                    <button onClick={() => selectedHoliday && openAddModal("edit", selectedHoliday)} className="rounded p-1.5 border border-border text-muted-foreground hover:text-foreground hover:bg-accent" title="Edit Holiday"><Edit className="h-4 w-4" /></button>
+                    <button onClick={() => selectedHoliday && openAddModal("duplicate", selectedHoliday)} className="rounded p-1.5 border border-border text-muted-foreground hover:text-foreground hover:bg-accent" title="Duplicate Holiday"><Copy className="h-4 w-4" /></button>
+                    <button onClick={() => selectedHoliday && toggleArchiveHoliday(selectedHoliday)} disabled={archivingId === selectedHoliday?.id} className="rounded p-1.5 border border-border text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-50" title={selectedHoliday?.status === "Active" ? "Archive" : "Restore"}><Archive className="h-4 w-4" /></button>
+                    <button onClick={() => selectedHoliday && triggerDeleteHoliday(selectedHoliday)} className="rounded p-1.5 border border-destructive/20 text-destructive/80 hover:bg-destructive/10 hover:text-destructive" title="Delete Holiday"><Trash2 className="h-4 w-4" /></button>
+                  </>
+                )}
               </div>
             </div>
             <SheetTitle className="mt-4 font-display text-xl font-bold tracking-tight text-foreground">{selectedHoliday?.name}</SheetTitle>
@@ -1022,17 +1224,32 @@ export default function HolidaysPage() {
             </div>
 
             <div className="space-y-3.5 border-b border-border/80 pb-4">
-              {[
-                ["Country Scope", selectedHoliday?.country],
-                ["Region / State", selectedHoliday?.state],
-                ["Office Location", selectedHoliday?.office],
-                ["Department", selectedHoliday?.department],
-              ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span className="font-semibold text-foreground">{value}</span>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Status</span>
+                <Badge variant="outline" className="text-[10px] py-0 px-2">{selectedHoliday?.status || "Active"}</Badge>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Office / Branch Scope</span>
+                <span className="font-semibold text-foreground">{selectedHoliday?.office || "All Offices"}</span>
+              </div>
+              {selectedHoliday?.country && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Country</span>
+                  <span className="font-semibold text-foreground">{selectedHoliday.country}</span>
                 </div>
-              ))}
+              )}
+              {selectedHoliday?.state && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Region / State</span>
+                  <span className="font-semibold text-foreground">{selectedHoliday.state}</span>
+                </div>
+              )}
+              {selectedHoliday?.department && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Department</span>
+                  <span className="font-semibold text-foreground">{selectedHoliday.department}</span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-3 border-b border-border/80 pb-4">
@@ -1041,19 +1258,19 @@ export default function HolidaysPage() {
                 <Badge variant="outline" className="text-[10px] py-0 px-2">{selectedHoliday?.recurring ? "Yes" : "No"}</Badge>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Apply to All Employees</span>
-                <Badge variant="outline" className="text-[10px] py-0 px-2">{selectedHoliday?.applyToAll ? "Yes" : "No"}</Badge>
+                <span className="text-muted-foreground">Applies Company-Wide</span>
+                <Badge variant="outline" className="text-[10px] py-0 px-2">{selectedHoliday?.applyToAll ? "Yes" : "Branch Scoped"}</Badge>
               </div>
             </div>
 
             <div className="space-y-2 border-b border-border/80 pb-4">
-              <span className="text-[10px] uppercase font-bold text-muted-foreground">Notes & Special Instructions</span>
+              <span className="text-muted-foreground text-[10px] uppercase font-bold">Notes & Special Instructions</span>
               <p className="text-muted-foreground leading-normal italic">{selectedHoliday?.notes || "No special notes configured for this holiday."}</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4 text-[10px] text-muted-foreground pt-2">
-              <div><span>Created By:</span><p className="font-medium text-foreground/80 mt-0.5">{selectedHoliday?.createdBy}</p></div>
-              <div><span>Last Updated:</span><p className="font-medium text-foreground/80 mt-0.5">{selectedHoliday?.updatedDate}</p></div>
+              <div><span>Created By:</span><p className="font-medium text-foreground/80 mt-0.5">{selectedHoliday?.createdBy || "—"}</p></div>
+              <div><span>Last Updated:</span><p className="font-medium text-foreground/80 mt-0.5">{selectedHoliday?.updatedDate || "—"}</p></div>
             </div>
           </div>
         </SheetContent>
@@ -1092,42 +1309,24 @@ export default function HolidaysPage() {
                   <option value="Optional">Optional Holiday</option>
                 </select>
               </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-muted-foreground">Country</label>
-                <select value={formCountry} onChange={(e) => setFormCountry(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring">
-                  <option value="Global">Global / Universal</option>
-                  <option value="USA">USA</option>
-                  <option value="India">India</option>
-                  <option value="UK">United Kingdom</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-muted-foreground">State / Region</label>
-                <select value={formState} onChange={(e) => setFormState(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring">
-                  <option value="All States">All States</option>
-                  <option value="California">California</option>
-                  <option value="Delhi">Delhi</option>
-                  <option value="Karnataka">Karnataka</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-muted-foreground">Office Location</label>
-                <select value={formOffice} onChange={(e) => setFormOffice(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring">
-                  <option value="All Offices">All Offices</option>
-                  <option value="San Francisco HQ">San Francisco HQ</option>
-                  <option value="Bengaluru Tech Park">Bengaluru Tech Park</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-muted-foreground">Department Scope</label>
-                <select value={formDepartment} onChange={(e) => setFormDepartment(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring">
-                  <option value="All Departments">All Departments</option>
-                  <option value="Engineering">Engineering</option>
-                  <option value="Product">Product</option>
-                  <option value="Marketing">Marketing</option>
-                  <option value="Sales">Sales</option>
-                  <option value="HR">HR & Ops</option>
-                </select>
+              <div className="space-y-1 col-span-2">
+                <label className="font-semibold text-muted-foreground">Office / Branch Scope</label>
+                <Input
+                  value={formOffice}
+                  onChange={(e) => setFormOffice(e.target.value)}
+                  placeholder='All Offices or exact branch name (e.g. "HQ")'
+                  list="holiday-branch-options"
+                  className="h-9 text-xs border-border"
+                />
+                <datalist id="holiday-branch-options">
+                  <option value="All Offices" />
+                  {officeOptions.map((o) => (
+                    <option key={o} value={o} />
+                  ))}
+                </datalist>
+                <p className="text-[10px] text-muted-foreground">
+                  Use "All Offices" for company-wide holidays, or enter a branch name for Regional/Office-specific holidays.
+                </p>
               </div>
               <div className="col-span-2 space-y-2 pt-1">
                 <label className="text-xs font-semibold text-muted-foreground block">Calendar Color Theme</label>
@@ -1178,80 +1377,87 @@ export default function HolidaysPage() {
                   </label>
                 </div>
               </div>
-              <div className="col-span-2 grid grid-cols-2 gap-3 py-1 bg-muted/10 rounded-xl px-3 border border-border">
-                {[
-                  { label: "Recurring Holiday", id: "recurring", value: formRecurring, set: setFormRecurring },
-                  { label: "Every Year", id: "everyYear", value: formEveryYear, set: setFormEveryYear },
-                ].map(({ label, id, value, set }) => (
-                  <div key={id} className="flex items-center justify-between">
-                    <label className="font-medium text-foreground cursor-pointer" htmlFor={id}>{label}</label>
-                    <input type="checkbox" id={id} checked={value} onChange={(e) => set(e.target.checked)} className="h-3.5 w-3.5 rounded text-primary focus:ring-primary accent-primary" />
-                  </div>
-                ))}
-                <div className="flex items-center justify-between col-span-2 border-t border-border pt-2 mt-1">
-                  <label className="font-medium text-foreground cursor-pointer" htmlFor="applyAll">Apply to All Employees</label>
-                  <input type="checkbox" id="applyAll" checked={formApplyToAll} onChange={(e) => setFormApplyToAll(e.target.checked)} className="h-3.5 w-3.5 rounded text-primary focus:ring-primary accent-primary" />
-                </div>
+              <div className="col-span-2 flex items-center justify-between py-2 bg-muted/10 rounded-xl px-3 border border-border">
+                <label className="font-medium text-foreground cursor-pointer" htmlFor="recurring">Recurring Every Year</label>
+                <input type="checkbox" id="recurring" checked={formRecurring} onChange={(e) => setFormRecurring(e.target.checked)} className="h-3.5 w-3.5 rounded text-primary focus:ring-primary accent-primary" />
               </div>
               <div className="col-span-2 space-y-1">
                 <label className="font-semibold text-muted-foreground">Special Notes</label>
                 <textarea value={formNotes} onChange={(e) => setFormNotes(e.target.value)} placeholder="Any operational guidelines…" rows={2} className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring" />
               </div>
-              <div className="col-span-2 space-y-1">
-                <label className="font-semibold text-muted-foreground">Upload Holiday Icon (Optional)</label>
-                <div className="flex items-center gap-2 border border-dashed border-border rounded-lg px-3 py-2 bg-muted/5">
-                  <Palmtree className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-[10px] text-muted-foreground flex-1">Upload SVG/PNG icon for custom visual lists</span>
-                  <Button type="button" variant="outline" size="sm" disabled className="h-6 text-[10px] border-border bg-card opacity-50 cursor-not-allowed" title="Custom icon upload endpoint not available on server">Not Supported</Button>
-                </div>
-              </div>
             </div>
 
             <DialogFooter className="pt-2 border-t border-border gap-2">
-              <Button type="button" variant="ghost" onClick={() => setIsAddModalOpen(false)} className="h-9 border-border bg-transparent hover:bg-muted text-xs">Cancel</Button>
-              <Button type="submit" className="h-9 bg-primary text-primary-foreground hover:bg-primary/95 text-xs">Save Changes</Button>
+              <Button type="button" variant="ghost" onClick={() => setIsAddModalOpen(false)} disabled={savingHoliday} className="h-9 border-border bg-transparent hover:bg-muted text-xs">Cancel</Button>
+              <Button type="submit" disabled={savingHoliday} className="h-9 bg-primary text-primary-foreground hover:bg-primary/95 text-xs gap-1.5">
+                {savingHoliday && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Save Changes
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
       {/* Import Modal */}
-      <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
-        <DialogContent className="max-w-xl border border-border bg-card p-6 shadow-2xl backdrop-blur-xl sm:rounded-2xl max-h-[90vh] overflow-y-auto">
+      <Dialog open={isImportModalOpen} onOpenChange={(o) => { if (!importing) setIsImportModalOpen(o); }}>
+        <DialogContent className="max-w-2xl border border-border bg-card p-6 shadow-2xl backdrop-blur-xl sm:rounded-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="font-display text-lg font-semibold tracking-tight text-foreground">Import Holidays from CSV/Excel</DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">Bulk upload public and custom regional holidays instantly.</DialogDescription>
+            <DialogTitle className="font-display text-lg font-semibold tracking-tight text-foreground">Import Holidays from CSV</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">Bulk upload public, regional, company, or optional holidays using a validated CSV file.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-xs">
-            <div onDragOver={handleDragOver} onDrop={handleDrop} onClick={() => fileInputRef.current?.click()} className="border-2 border-dashed border-border/80 rounded-2xl bg-muted/5 p-8 text-center cursor-pointer hover:bg-muted/15 transition-all flex flex-col items-center justify-center space-y-2 group">
-              <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".csv,.xlsx,.xls" className="hidden" />
+            <div onDragOver={handleDragOver} onDrop={handleDrop} onClick={() => !importing && fileInputRef.current?.click()} className="border-2 border-dashed border-border/80 rounded-2xl bg-muted/5 p-8 text-center cursor-pointer hover:bg-muted/15 transition-all flex flex-col items-center justify-center space-y-2 group">
+              <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".csv" className="hidden" />
               <div className="h-10 w-10 rounded-xl bg-muted text-muted-foreground/80 grid place-items-center group-hover:scale-105 transition-transform"><FileSpreadsheet className="h-5 w-5 text-emerald-500" /></div>
               <div className="space-y-0.5">
-                <span className="font-semibold text-foreground">{importedFile ? importedFile.name : "Drag & drop CSV/Excel here"}</span>
-                <p className="text-[10px] text-muted-foreground">or click to select file from your system (Max 10MB)</p>
+                <span className="font-semibold text-foreground">{importedFile ? importedFile.name : "Drag & drop CSV here"}</span>
+                <p className="text-[10px] text-muted-foreground">or click to select a .csv file (required: holiday_name, holiday_date, holiday_type)</p>
               </div>
             </div>
             <div className="flex items-center justify-between px-1">
-              <span className="text-[10px] text-muted-foreground">Follow sample layout parameters for clean import.</span>
-              <a href="#" onClick={(e) => { e.preventDefault(); toast.success("Sample template downloaded"); }} className="text-[10px] text-blue-400 hover:underline flex items-center gap-1 font-semibold">
+              <span className="text-[10px] text-muted-foreground">Dates must use YYYY-MM-DD format.</span>
+              <a href="#template" onClick={downloadSampleTemplate} className="text-[10px] text-blue-400 hover:underline flex items-center gap-1 font-semibold">
                 <Download className="h-2.5 w-2.5" /> Download sample template
               </a>
             </div>
+            {importParseError && (
+              <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{importParseError}</span>
+              </div>
+            )}
             {importPreviewData.length > 0 && (
               <div className="space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">File Data Preview ({importPreviewData.length} records found)</span>
-                <div className="max-h-[140px] overflow-y-auto rounded-lg border border-border bg-card/60">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span>File Data Preview ({importPreviewData.length} rows)</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-emerald-400">{validImportRows.length} Valid</span>
+                    {duplicateImportRows.length > 0 && <span className="text-amber-400">{duplicateImportRows.length} Duplicates</span>}
+                    {invalidImportRows.length > 0 && <span className="text-destructive">{invalidImportRows.length} Invalid</span>}
+                  </div>
+                </div>
+                <div className="max-h-[180px] overflow-y-auto rounded-lg border border-border bg-card/60">
                   <table className="w-full text-left text-[11px] border-collapse">
                     <thead className="bg-muted/20 text-muted-foreground border-b border-border sticky top-0">
-                      <tr><th className="px-3 py-1.5">Name</th><th className="px-3 py-1.5">Date</th><th className="px-3 py-1.5">Type</th><th className="px-3 py-1.5">Scope</th></tr>
+                      <tr><th className="px-3 py-1.5">Row</th><th className="px-3 py-1.5">Name</th><th className="px-3 py-1.5">Date</th><th className="px-3 py-1.5">Type</th><th className="px-3 py-1.5">Branch</th><th className="px-3 py-1.5">Validation</th></tr>
                     </thead>
                     <tbody>
-                      {importPreviewData.map((row, idx) => (
-                        <tr key={idx} className="border-b border-border/60 hover:bg-muted/10">
+                      {importPreviewData.map((row) => (
+                        <tr key={row.rowNumber} className={`border-b border-border/60 ${row.status === "error" ? "bg-destructive/5" : row.status === "duplicate" ? "bg-amber-500/5" : "hover:bg-muted/10"}`}>
+                          <td className="px-3 py-1.5 font-mono text-muted-foreground">#{row.rowNumber}</td>
                           <td className="px-3 py-1.5 font-medium text-foreground">{row.name}</td>
                           <td className="px-3 py-1.5 font-mono text-muted-foreground">{row.date}</td>
                           <td className="px-3 py-1.5"><span className="text-[9px] px-1.5 py-0.5 rounded bg-muted/60 text-foreground font-semibold">{row.type}</span></td>
-                          <td className="px-3 py-1.5 text-muted-foreground">{row.country} - {row.office}</td>
+                          <td className="px-3 py-1.5 text-muted-foreground">{row.office}</td>
+                          <td className="px-3 py-1.5">
+                            {row.status === "valid" ? (
+                              <span className="text-emerald-400 font-semibold">Valid</span>
+                            ) : (
+                              <span className={row.status === "duplicate" ? "text-amber-400 font-medium" : "text-destructive font-medium"}>
+                                {row.reason}
+                              </span>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1260,15 +1466,18 @@ export default function HolidaysPage() {
               </div>
             )}
             <DialogFooter className="pt-2 border-t border-border gap-2">
-              <Button type="button" variant="ghost" onClick={() => { setIsImportModalOpen(false); setImportedFile(null); setImportPreviewData([]); }} className="h-9 border-border bg-transparent text-xs">Cancel</Button>
-              <Button type="button" onClick={handleConfirmImport} disabled={importPreviewData.length === 0} className="h-9 bg-primary text-primary-foreground hover:bg-primary/95 text-xs disabled:opacity-50">Import {importPreviewData.length} Holidays</Button>
+              <Button type="button" variant="ghost" disabled={importing} onClick={() => { setIsImportModalOpen(false); setImportedFile(null); setImportPreviewData([]); setImportParseError(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} className="h-9 border-border bg-transparent text-xs">Cancel</Button>
+              <Button type="button" onClick={handleConfirmImport} disabled={importing || validImportRows.length === 0} className="h-9 bg-primary text-primary-foreground hover:bg-primary/95 text-xs disabled:opacity-50 gap-1.5">
+                {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Import {validImportRows.length} Valid Holidays
+              </Button>
             </DialogFooter>
           </div>
         </DialogContent>
       </Dialog>
 
       {/* Delete Confirmation */}
-      <Dialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
+      <Dialog open={isDeleteConfirmOpen} onOpenChange={(o) => { if (!deletingHoliday) setIsDeleteConfirmOpen(o); }}>
         <DialogContent className="max-w-md border border-border bg-card p-6 shadow-2xl backdrop-blur-xl sm:rounded-2xl">
           <DialogHeader className="flex flex-row items-start gap-4">
             <div className="rounded-full bg-destructive/10 p-2 text-destructive shrink-0 mt-1"><AlertTriangle className="h-5 w-5" /></div>
@@ -1279,8 +1488,11 @@ export default function HolidaysPage() {
           </DialogHeader>
           <p className="text-xs text-muted-foreground leading-normal px-1">This action will remove the holiday from calendar schedules and operation timesheets.</p>
           <DialogFooter className="pt-2 border-t border-border gap-2">
-            <Button type="button" variant="ghost" onClick={() => setIsDeleteConfirmOpen(false)} className="h-9 border-border bg-transparent text-xs">Cancel</Button>
-            <Button type="button" onClick={confirmDeleteHoliday} className="h-9 bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs">Delete Holiday</Button>
+            <Button type="button" variant="ghost" disabled={deletingHoliday} onClick={() => setIsDeleteConfirmOpen(false)} className="h-9 border-border bg-transparent text-xs">Cancel</Button>
+            <Button type="button" disabled={deletingHoliday} onClick={confirmDeleteHoliday} className="h-9 bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs gap-1.5">
+              {deletingHoliday && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Delete Holiday
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -53,6 +53,9 @@ export function AnnouncementFormDialog({
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [visibility, setVisibility] = useState<AnnouncementVisibility>("ALL_EMPLOYEES");
+  const [targetRole, setTargetRole] = useState("");
+  const [targetDesignation, setTargetDesignation] = useState("");
+  const [targetEmployeeIds, setTargetEmployeeIds] = useState("");
   const [priority, setPriority] = useState<AnnouncementPriority>("MEDIUM");
   const [department, setDepartment] = useState<string | null>(null);
   const [branch, setBranch] = useState<string | null>(null);
@@ -95,6 +98,9 @@ export function AnnouncementFormDialog({
       setDescription(announcement.description ?? "");
       setCategory(announcement.category ?? "");
       setVisibility(announcement.visibility ?? "ALL_EMPLOYEES");
+      setTargetRole(announcement.target_role ?? "");
+      setTargetDesignation(announcement.target_designation ?? "");
+      setTargetEmployeeIds(announcement.target_employee_ids?.join(", ") ?? "");
       setPriority(announcement.priority ?? "MEDIUM");
       setDepartment(announcement.department ?? null);
       setBranch(announcement.branch ?? null);
@@ -106,6 +112,9 @@ export function AnnouncementFormDialog({
       setDescription("");
       setCategory("");
       setVisibility("ALL_EMPLOYEES");
+      setTargetRole("");
+      setTargetDesignation("");
+      setTargetEmployeeIds("");
       setPriority("MEDIUM");
       setDepartment(null);
       setBranch(null);
@@ -147,6 +156,9 @@ export function AnnouncementFormDialog({
           description: description.trim(),
           category: category.trim() || undefined,
           visibility: visibility || undefined,
+          target_role: targetRole.trim() || null,
+          target_designation: targetDesignation.trim() || null,
+          target_employee_ids: targetEmployeeIds.split(",").map((id) => id.trim()).filter(Boolean),
           priority: priority || undefined,
           department: department || undefined,
           branch: branch || undefined,
@@ -162,6 +174,9 @@ export function AnnouncementFormDialog({
           description: description.trim(),
           category: category.trim() || undefined,
           visibility: visibility || "ALL_EMPLOYEES",
+          target_role: targetRole.trim() || null,
+          target_designation: targetDesignation.trim() || null,
+          target_employee_ids: targetEmployeeIds.split(",").map((id) => id.trim()).filter(Boolean),
           priority: priority || "MEDIUM",
           department: department || null,
           branch: branch || null,
@@ -275,6 +290,8 @@ export function AnnouncementFormDialog({
                     <SelectItem value="ALL_EMPLOYEES">All Employees</SelectItem>
                     <SelectItem value="DEPARTMENT">Department</SelectItem>
                     <SelectItem value="BRANCH">Branch</SelectItem>
+                    <SelectItem value="LOCATION">Location</SelectItem>
+                    <SelectItem value="DESIGNATION">Designation</SelectItem>
                     <SelectItem value="ROLE">Role</SelectItem>
                     <SelectItem value="CUSTOM">Custom</SelectItem>
                   </SelectContent>
@@ -304,6 +321,25 @@ export function AnnouncementFormDialog({
                 )}
               </div>
             </div>
+
+            {visibility === "ROLE" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="target-role">Target role</Label>
+                <Input id="target-role" value={targetRole} onChange={(e) => setTargetRole(e.target.value)} placeholder="employee, manager, or hr_admin" required />
+              </div>
+            )}
+            {visibility === "DESIGNATION" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="target-designation">Target designation</Label>
+                <Input id="target-designation" value={targetDesignation} onChange={(e) => setTargetDesignation(e.target.value)} required />
+              </div>
+            )}
+            {visibility === "CUSTOM" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="target-employees">Employee user IDs</Label>
+                <Input id="target-employees" value={targetEmployeeIds} onChange={(e) => setTargetEmployeeIds(e.target.value)} placeholder="Comma-separated user IDs" required />
+              </div>
+            )}
 
             {/* Department and Branch Row */}
             <div className="grid grid-cols-2 gap-3">

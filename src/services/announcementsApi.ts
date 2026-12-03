@@ -2,7 +2,7 @@ import apiInstance from "@/api/apiInstance";
 
 export type AnnouncementPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 export type AnnouncementStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
-export type AnnouncementVisibility = "ALL_EMPLOYEES" | "DEPARTMENT" | "BRANCH" | "ROLE" | "CUSTOM";
+export type AnnouncementVisibility = "ALL_EMPLOYEES" | "DEPARTMENT" | "BRANCH" | "LOCATION" | "DESIGNATION" | "ROLE" | "CUSTOM";
 
 export interface Announcement {
   id: string;
@@ -13,6 +13,9 @@ export interface Announcement {
   department: string | null;
   branch: string | null;
   visibility: AnnouncementVisibility;
+  target_role?: string | null;
+  target_designation?: string | null;
+  target_employee_ids?: string[] | null;
   publish_date: string;
   expiry_date: string | null;
   is_pinned: boolean;
@@ -33,6 +36,9 @@ export interface CreateAnnouncementInput {
   department?: string | null;
   branch?: string | null;
   visibility?: AnnouncementVisibility;
+  target_role?: string | null;
+  target_designation?: string | null;
+  target_employee_ids?: string[] | null;
   publish_date: string;
   expiry_date?: string | null;
   is_pinned?: boolean;
@@ -47,6 +53,9 @@ export interface UpdateAnnouncementInput {
   department?: string | null;
   branch?: string | null;
   visibility?: AnnouncementVisibility;
+  target_role?: string | null;
+  target_designation?: string | null;
+  target_employee_ids?: string[] | null;
   publish_date?: string;
   expiry_date?: string | null;
   is_pinned?: boolean;

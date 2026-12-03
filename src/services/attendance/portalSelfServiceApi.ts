@@ -389,8 +389,7 @@ export async function getMyRoster(
   
   try {
     const res = await api.get("attendance/shifts/me/schedule");
-    const data = res as { data?: unknown } | unknown;
-    shiftSchedule = (data as { data?: unknown })?.data ?? data;
+    shiftSchedule = extractObjectPayload<typeof shiftSchedule>(res);
   } catch {
     // Shift schedule not available
   }
@@ -405,33 +404,40 @@ export async function getMyRoster(
     };
   }
 
-  // Use shift schedule data if available, otherwise fall back to minimal defaults
+  // Use shift schedule data if available (do NOT invent shift hours if missing from backend)
   const currentShift = shiftSchedule?.current_shift;
   const shiftDef = {
-    shiftName: currentShift?.name || assignedShiftName || "Morning Shift",
-    startTime: currentShift?.start_time || "09:00",
-    endTime: currentShift?.end_time || "18:00",
-    workingHours: currentShift 
-      ? Math.round((parseTimeToMinutes(currentShift.end_time) - parseTimeToMinutes(currentShift.start_time) + (currentShift.is_overnight ? 1440 : 0) - currentShift.break_duration_mins) / 60)
-      : 8,
-    breakDuration: currentShift ? `${currentShift.break_duration_mins} min` : "1 Hour",
-    breakWindow: "01:00 PM – 02:00 PM",
-    gracePeriodMinutes: currentShift?.grace_period_mins ?? 15,
-    nightPremiumPercent: currentShift?.night_shift ? 15 : 0,
-    workingDays: currentShift?.working_days || ["Mon", "Tue", "Wed", "Thu", "Fri"],
+    shiftName: currentShift?.name || assignedShiftName || "Assigned Schedule",
+    startTime: currentShift?.start_time || "—",
+    endTime: currentShift?.end_time || "—",
+    workingHours: currentShift
+      ? Math.max(
+          0,
+          Math.round(
+            ((parseTimeToMinutes(currentShift.end_time) -
+              parseTimeToMinutes(currentShift.start_time) +
+              (currentShift.is_overnight ? 1440 : 0) -
+              currentShift.break_duration_mins) /
+              60) *
+              10
+          ) / 10
+        )
+      : null,
+    workingDays: currentShift?.working_days || [],
   };
 
-  const daysInMonth = new Date(targetYear, targetMonth, 0).getDate();
+  const daysInMonth = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
   const entries: RosterDayItem[] = [];
 
   for (let day = 1; day <= daysInMonth; day++) {
-    const d = new Date(targetYear, targetMonth - 1, day);
+    const d = new Date(Date.UTC(targetYear, targetMonth - 1, day));
     const dateStr = `${targetYear}-${String(targetMonth).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    const dayName = d.toLocaleDateString("en-US", { weekday: "long" });
-    const dayOfWeek = d.getDay();
-    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-    const dayShort = d.toLocaleDateString("en-US", { weekday: "short" });
-    const isWorkingDay = shiftDef.workingDays.some(wd => wd.toLowerCase() === dayShort.toLowerCase());
+    const dayName = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(d);
+    const dayShort = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(d);
+    const isWorkingDay =
+      shiftDef.workingDays.length === 0
+        ? true
+        : shiftDef.workingDays.some((wd) => wd.toLowerCase() === dayShort.toLowerCase());
 
     // Check if explicit backend roster exists for this day
     const explicit = backendRosters.find((r) => r.date === dateStr);
@@ -509,18 +515,23 @@ export async function getMyRoster(
  */
 export async function requestScheduleChange(payload: ScheduleChangeRequestPayload): Promise<{ success: boolean; message: string }> {
   try {
+    const requestedShiftId = payload.requested_shift_id || (payload as { requestedShift?: string }).requestedShift;
+    const effectiveDate = payload.effective_date || (payload as { effectiveDate?: string }).effectiveDate;
     const res = await api.post("attendance/shifts/change-requests", {
-      requested_shift_id: payload.requestedShift,
-      effective_date: payload.effectiveDate,
+      requested_shift_id: requestedShiftId,
+      start_date: effectiveDate,
+      effective_date: effectiveDate,
       reason: payload.reason,
+      type: payload.type,
+      notes: payload.notes,
     });
-    const data = res as { data?: unknown } | unknown;
+    const data = res as { data?: unknown; message?: string } | unknown;
     return {
       success: true,
       message: (data as { message?: string })?.message || "Your shift change request has been submitted for approval.",
     };
   } catch (err: any) {
-    const errorCode = err?.response?.data?.detail?.code;
+    const errorCode = err?.response?.data?.detail?.code ?? err?.data?.detail?.code;
     if (errorCode === "CHANGE_REQUEST_INVALID_STATE") {
       throw new Error("You already have a pending shift change request.");
     }
