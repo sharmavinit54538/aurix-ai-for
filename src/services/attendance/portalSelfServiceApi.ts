@@ -38,8 +38,29 @@ export async function resolveCurrentEmployee(): Promise<{
   const user = ws.user;
   if (!user) return null;
 
-  // For employee self-service, check workspace cache and profile
+  // The authenticated profile endpoint returns the company employee code.
+  // The employee directory endpoint below may be unavailable to employees.
   if (user.role === "employee") {
+    try {
+      const res = await apiInstance.get("/employees/me");
+      const profile = res.data?.data ?? res.data;
+      if (profile?.id) {
+        return {
+          id: String(profile.id),
+          employee_id: String(profile.employee_id || profile.employee_code || ""),
+          full_name: `${profile.first_name || ""} ${profile.last_name || ""}`.trim() || profile.full_name || user.fullName,
+          email: profile.company_email || profile.personal_email || user.email,
+          shift: profile.shift || null,
+          branch: profile.branch || null,
+          work_location: profile.work_location || null,
+          department: profile.department || null,
+          designation: profile.designation || profile.job_title || profile.role_name || null,
+        };
+      }
+    } catch {
+      // Keep cached profile data available if the profile request fails.
+    }
+
     const localMatch = ws.employees?.find(
       (e) => e.email === user.email || e.id === user.id
     );
@@ -75,7 +96,7 @@ export async function resolveCurrentEmployee(): Promise<{
     if (match) {
       return {
         id: match.id,
-        employee_id: match.employee_id || match.id,
+        employee_id: match.employee_id || match.employee_code || "",
         full_name: `${match.first_name || ""} ${match.last_name || ""}`.trim() || match.full_name || user.fullName,
         email: match.company_email || match.personal_email || user.email,
         shift: match.shift || null,
