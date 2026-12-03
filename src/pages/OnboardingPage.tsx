@@ -191,7 +191,7 @@ export function OnboardingPage() {
     setTokenLoading(true);
     setTokenError(null);
     setTokenAlreadyCompleted(false);
-    api.get(`onboarding/validate?token=${token}`)
+    api.get(`onboarding/validate?token=${encodeURIComponent(token)}`)
       .then((res: any) => {
         if (res.success) {
           setEmpData(res.data);
@@ -538,12 +538,12 @@ export function OnboardingPage() {
               {tokenAlreadyCompleted ? <CheckCircle2 className="h-6 w-6" /> : <Clock className="h-6 w-6" />}
             </div>
             <h2 className="font-display text-xl font-semibold tracking-tight text-foreground">
-              {tokenAlreadyCompleted ? "Onboarding Already Completed" : "Invitation Expired"}
+              {tokenAlreadyCompleted ? "Onboarding Already Completed" : "Invitation Unavailable"}
             </h2>
             <p className="mt-3 text-sm text-muted-foreground">
               {tokenAlreadyCompleted
                 ? "Your onboarding has already been completed. This setup step can only be done once."
-                : "Invitation expired. Request new invitation."}
+                : tokenError}
             </p>
             <div className="mt-6">
               {tokenAlreadyCompleted && ws.user && getAccessToken() ? (

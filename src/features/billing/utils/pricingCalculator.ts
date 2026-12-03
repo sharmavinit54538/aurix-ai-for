@@ -23,6 +23,7 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
   {
     id: "starter_hr",
     name: "Starter HR",
+    valueProposition: "Essential HR for growing teams",
     tagline: "Core HR, attendance, and employee directory for growing teams.",
     basePriceMonthly: 2499,
     basePriceDisplay: "₹2,499",
@@ -37,6 +38,7 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
   {
     id: "business_hr",
     name: "Business HR",
+    valueProposition: "Full HR & payroll automation",
     tagline: "Full payroll compliance, workflows, and multi-stage approvals.",
     basePriceMonthly: 4999,
     basePriceDisplay: "₹4,999",
@@ -52,6 +54,7 @@ export const OFFICIAL_OFC360_PLANS: readonly PricingPlanDefinition[] = [
   {
     id: "enterprise",
     name: "Enterprise",
+    valueProposition: "Custom architecture at scale",
     tagline: "Custom SLAs, multi-entity setup, and dedicated deployment.",
     basePriceMonthly: 9999,
     basePriceDisplay: "₹9,999",
@@ -601,22 +604,11 @@ export function normalizeVerifyPaymentResponse(
   };
 }
 
-export function isAlreadySubscribedToSelection(
+export function getSubscriptionPlanId(
   subscription: OrganizationSubscription | null | undefined,
-  planId: OfficialPlanId,
-  employeeCount: number,
-): boolean {
-  if (!subscription) return false;
-  const subStatus = String(
-    subscription.status || subscription.access_status || subscription.payment_status || "",
-  )
-    .trim()
-    .toLowerCase();
-  if (subStatus !== "active" && subStatus !== "paid" && subStatus !== "verified") {
-    return false;
-  }
-
-  const matchedPlan = resolveOfficialPlanId(
+): OfficialPlanId | null {
+  if (!subscription) return null;
+  return resolveOfficialPlanId(
     String(
       subscription.plan_code ||
         subscription.plan_id ||
@@ -625,18 +617,18 @@ export function isAlreadySubscribedToSelection(
         "",
     ),
   );
+}
 
-  if (matchedPlan !== planId) return false;
+export function isAlreadySubscribedToSelection(
+  subscription: OrganizationSubscription | null | undefined,
+  planId: OfficialPlanId,
+  employeeCount: number,
+): boolean {
+  if (!hasActiveSubscriptionStatus(subscription)) return false;
+  if (getSubscriptionPlanId(subscription) !== planId) return false;
 
-  const currentLimit =
-    subscription.employee_limit ??
-    subscription.max_employees ??
-    subscription.maxLicenses ??
-    subscription.total_seats ??
-    subscription.seats ??
-    0;
-
-  return Number(currentLimit) === employeeCount;
+  const currentLimit = getSubscriptionSeatLimit(subscription) ?? 0;
+  return currentLimit === employeeCount;
 }
 
 export function classifyBillingApiError(error: unknown): {

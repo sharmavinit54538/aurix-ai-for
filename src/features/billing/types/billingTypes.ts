@@ -20,6 +20,7 @@ export type PaymentFlowState =
 export interface PricingPlanDefinition {
   id: OfficialPlanId;
   name: string;
+  valueProposition: string;
   tagline: string;
   basePriceMonthly: number;
   basePriceDisplay: string;

@@ -58,22 +58,38 @@ export const PricingBreakdown: React.FC<PricingBreakdownProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-muted-foreground">Selected Employee Seats</dt>
+          <dt className="text-muted-foreground">Included Employee Seats</dt>
+          <dd
+            data-testid="breakdown-included-employees"
+            className="font-medium text-foreground tabular-nums text-right"
+          >
+            {estimate.includedEmployees} seats
+          </dd>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-muted-foreground">Additional Seats</dt>
+          <dd
+            data-testid="breakdown-extra-employees"
+            className="font-medium text-foreground tabular-nums text-right"
+          >
+            {estimate.extraEmployees} seats
+          </dd>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-muted-foreground">Total Selected Seats</dt>
           <dd
             data-testid="breakdown-selected-employees"
             className="font-semibold text-foreground tabular-nums text-right"
           >
             {estimate.selectedEmployees} seats
-            <span className="ml-1 font-normal text-muted-foreground">
-              ({estimate.includedEmployees} incl.
-              {estimate.extraEmployees > 0 ? ` + ${estimate.extraEmployees} extra` : ""})
-            </span>
           </dd>
         </div>
 
         <div className="border-t border-border pt-2 flex items-center justify-between gap-3">
           <dt className="text-muted-foreground">
-            Monthly Subscription ({estimate.includedEmployees} incl.)
+            Base Plan ({estimate.includedEmployees} incl.)
           </dt>
           <dd
             data-testid="breakdown-base-amount"
@@ -85,7 +101,7 @@ export const PricingBreakdown: React.FC<PricingBreakdownProps> = ({
 
         <div className="flex items-center justify-between gap-3">
           <dt className="text-muted-foreground">
-            Additional Employee Charges ({estimate.extraEmployees} ×{" "}
+            Additional Seat Charges ({estimate.extraEmployees} ×{" "}
             {formatINR(estimate.perEmployeeRate)})
           </dt>
           <dd
@@ -97,7 +113,7 @@ export const PricingBreakdown: React.FC<PricingBreakdownProps> = ({
         </div>
 
         <div className="border-t border-border pt-2 flex items-center justify-between gap-3">
-          <dt className="font-medium text-foreground">Monthly Subtotal</dt>
+          <dt className="font-medium text-foreground">Monthly Subscription Amount</dt>
           <dd
             data-testid="breakdown-monthly-subtotal"
             className="font-semibold text-foreground tabular-nums text-right shrink-0"
@@ -107,7 +123,7 @@ export const PricingBreakdown: React.FC<PricingBreakdownProps> = ({
         </div>
 
         <div className="flex items-start justify-between gap-3 text-xs">
-          <dt className="text-muted-foreground shrink-0">Applicable GST & Taxes</dt>
+          <dt className="text-muted-foreground shrink-0">Applicable GST</dt>
           <dd
             data-testid="breakdown-taxes"
             className="font-medium text-muted-foreground tabular-nums text-right"

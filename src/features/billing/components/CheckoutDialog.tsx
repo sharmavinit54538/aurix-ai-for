@@ -8,7 +8,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { formatINR } from "../utils/pricingCalculator";
 import { PricingBreakdown } from "./PricingBreakdown";
 import { PaymentStatusBanner } from "./PaymentStatusBanner";
 import type {
@@ -65,10 +64,6 @@ export const CheckoutDialog: React.FC<CheckoutDialogProps> = ({
   const isPayDisabled =
     isBusy || !validation.valid || paymentState === "already_subscribed";
 
-  const payableAmount = authoritativeQuote
-    ? formatINR(authoritativeQuote.finalPayableRupees)
-    : formatINR(estimate.monthlySubtotal);
-
   return (
     <Dialog
       open={open}
@@ -86,39 +81,48 @@ export const CheckoutDialog: React.FC<CheckoutDialogProps> = ({
       >
         <DialogHeader className="space-y-1 text-left pr-8">
           <DialogTitle className="text-lg font-semibold tracking-tight text-foreground">
-            {isVerified ? "Subscription activated" : `Subscribe to ${estimate.planName}`}
+            {isVerified ? "Subscription activated" : "Order Summary"}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             {isVerified
               ? "Your payment has been verified with the OFC360 billing server."
-              : `${estimate.selectedEmployees} employee seats · Monthly billing via Razorpay`}
+              : `${estimate.planName} · ${estimate.selectedEmployees} employee seats · Monthly billing`}
           </DialogDescription>
         </DialogHeader>
 
         {/* Organization Details */}
-        {(organizationName || billingEmail) && (
-          <div
-            data-testid="checkout-organization-details"
-            className="rounded-xl border border-border bg-muted/35 px-3.5 py-2.5 text-xs space-y-1.5"
-          >
-            {organizationName && (
-              <div className="flex items-center justify-between gap-3">
-                <span className="shrink-0 text-muted-foreground">Organization</span>
-                <span className="min-w-0 truncate font-medium text-foreground text-right">
-                  {organizationName}
-                </span>
-              </div>
-            )}
-            {billingEmail && (
-              <div className="flex items-center justify-between gap-3">
-                <span className="shrink-0 text-muted-foreground">Billing Account</span>
-                <span className="min-w-0 truncate font-medium text-foreground/85 text-right">
-                  {billingEmail}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
+        <div
+          data-testid="checkout-organization-details"
+          className="rounded-xl border border-border bg-muted/35 px-3.5 py-2.5 text-xs space-y-1.5"
+        >
+          {organizationName || billingEmail ? (
+            <>
+              {organizationName && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="shrink-0 text-muted-foreground">Organization</span>
+                  <span className="min-w-0 truncate font-medium text-foreground text-right">
+                    {organizationName}
+                  </span>
+                </div>
+              )}
+              {billingEmail && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="shrink-0 text-muted-foreground">Billing Account</span>
+                  <span className="min-w-0 truncate font-medium text-foreground/85 text-right">
+                    {billingEmail}
+                  </span>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 text-muted-foreground">Organization</span>
+              <span className="min-w-0 truncate font-medium text-muted-foreground text-right">
+                Verified from signed-in account
+              </span>
+            </div>
+          )}
+        </div>
 
         {/* Payment Lifecycle Status / Verification Receipt / Errors */}
         {paymentState !== "loading_plans" && (
@@ -189,7 +193,7 @@ export const CheckoutDialog: React.FC<CheckoutDialogProps> = ({
               ) : (
                 <>
                   <CreditCard className="h-4 w-4" aria-hidden="true" />
-                  <span>Pay {payableAmount} with Razorpay</span>
+                  <span>Proceed to Secure Payment</span>
                 </>
               )}
             </Button>

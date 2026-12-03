@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import {
   DEFAULT_INCLUDED_EMPLOYEES,
   formatINR,
+  getSubscriptionPlanId,
   getSubscriptionSeatLimit,
   hasActiveSubscriptionStatus,
-  resolveOfficialPlanId,
 } from "../utils/pricingCalculator";
 import { OFC360_SALES_EMAIL } from "./EnterpriseContactModal";
 import type {
@@ -63,7 +63,7 @@ export const SubscriptionOverview: React.FC<SubscriptionOverviewProps> = ({
   const isNoneStatus = statusRaw.toLowerCase() === "none" || !rawPlanName.trim();
   const isActive = hasActiveSubscriptionStatus(subscription);
 
-  const resolvedActivePlanId = resolveOfficialPlanId(rawPlanName);
+  const resolvedActivePlanId = getSubscriptionPlanId(subscription);
   const checkoutTargetPlan: OfficialPlanId =
     resolvedActivePlanId === "starter_hr" ? "starter_hr" : "business_hr";
 
@@ -242,7 +242,11 @@ export const SubscriptionOverview: React.FC<SubscriptionOverviewProps> = ({
             <span>Add Employee Seats</span>
           </Button>
 
-          {isActive && resolvedActivePlanId && resolvedActivePlanId !== "enterprise" && (
+          {subscription &&
+            !isNoneStatus &&
+            resolvedActivePlanId &&
+            resolvedActivePlanId !== "enterprise" &&
+            !isActive && (
             <Button
               type="button"
               variant="outline"
@@ -263,12 +267,15 @@ export const SubscriptionOverview: React.FC<SubscriptionOverviewProps> = ({
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
-            Downgrade or cancel via{" "}
+            Need to downgrade or cancel?{" "}
             <a
-              href={`mailto:${OFC360_SALES_EMAIL}?subject=Subscription%20Change%20Request`}
+              href={`mailto:${OFC360_SALES_EMAIL}?subject=${encodeURIComponent(
+                `Subscription Cancellation / Change Request (${planDisplayName})`
+              )}`}
+              data-testid="action-cancel-support-link"
               className="font-medium text-primary hover:underline"
             >
-              {OFC360_SALES_EMAIL}
+              Request cancellation or downgrade
             </a>
           </span>
         </div>

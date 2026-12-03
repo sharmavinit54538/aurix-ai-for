@@ -1,5 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Lock, Moon, Sun } from "lucide-react";
+import {
+  ArrowLeft,
+  Building2,
+  FileText,
+  Lock,
+  Moon,
+  Receipt,
+  Settings2,
+  Sun,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { billingPaymentApi } from "@/services/billingPaymentApi";
 import { useAurix } from "@/lib/aurix-store";
 import { useTheme } from "@/components/site/ThemeProvider";
@@ -10,6 +26,8 @@ import {
   calculatePlanEstimate,
   classifyBillingApiError,
   getFallbackBackendPlanId,
+  getSubscriptionSeatLimit,
+  hasActiveSubscriptionStatus,
   isAlreadySubscribedToSelection,
   mergeBackendPlansWithOfficialCatalog,
   normalizeVerifyPaymentResponse,
@@ -23,6 +41,7 @@ import { CheckoutDialog } from "./CheckoutDialog";
 import { PaymentStatusBanner } from "./PaymentStatusBanner";
 import { EnterpriseContactModal } from "./EnterpriseContactModal";
 import { ManageSubscriptionView } from "./ManageSubscriptionView";
+import { BillingHistory } from "./BillingHistory";
 import type {
   AuthoritativeOrderQuote,
   BillingInvoiceRecord,
@@ -94,11 +113,14 @@ export const PricingAndBillingExperience: React.FC<
     String(initialEmployeeCount)
   );
 
-  // Checkout Dialog & Enterprise Contact Modal
+  // Checkout Dialog, Billing Dialogs & Enterprise Contact Modal
   const [isCheckoutDialogOpen, setIsCheckoutDialogOpen] =
     useState<boolean>(false);
   const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] =
     useState<boolean>(false);
+  const [isPaymentHistoryOpen, setIsPaymentHistoryOpen] =
+    useState<boolean>(false);
+  const [isGstInvoicesOpen, setIsGstInvoicesOpen] = useState<boolean>(false);
 
   // Payment Flow State Machine
   const [paymentState, setPaymentState] =
@@ -657,9 +679,78 @@ export const PricingAndBillingExperience: React.FC<
               Upgrade your plan
             </h1>
             <p className="text-sm text-muted-foreground">
-              Simple monthly plans for your workforce. Every self-serve plan includes 50 employees.
+              Choose the right plan for your organization's workforce.
             </p>
           </header>
+
+          {/* Compact Current Subscription Status Pill (only when real backend subscription exists) */}
+          {(() => {
+            const subPlanLabel = String(
+              subscription?.plan_name ||
+                subscription?.plan ||
+                subscription?.plan_code ||
+                subscription?.plan_id ||
+                ""
+            ).trim();
+            const subStatusRaw = String(
+              subscription?.status ||
+                subscription?.access_status ||
+                subscription?.payment_status ||
+                ""
+            ).trim();
+            const hasRealSub =
+              Boolean(subscription) &&
+              Boolean(subPlanLabel) &&
+              subStatusRaw.toLowerCase() !== "none" &&
+              subStatusRaw.toLowerCase() !== "";
+
+            if (!hasRealSub) return null;
+
+            const isSubActive = hasActiveSubscriptionStatus(subscription);
+            const seatLimit = getSubscriptionSeatLimit(subscription);
+            const nextBilling =
+              subscription?.next_billing_date ||
+              subscription?.nextBillingDate ||
+              subscription?.current_period_end ||
+              null;
+
+            return (
+              <div className="flex justify-center">
+                <div
+                  data-testid="active-subscription-strip"
+                  className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs text-muted-foreground"
+                >
+                  <span className="font-medium text-foreground capitalize">
+                    {subPlanLabel}
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+                      isSubActive
+                        ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {subStatusRaw}
+                  </span>
+                  {seatLimit !== null && (
+                    <span className="tabular-nums">{seatLimit} seats</span>
+                  )}
+                  {nextBilling && (
+                    <span className="tabular-nums">
+                      Next billing: {nextBilling}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleManageLinkClick}
+                    className="font-medium text-primary hover:underline cursor-pointer"
+                  >
+                    Manage Subscription
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Ephemeral payment notification if checkout modal was closed mid-flow */}
           {hasTransientPageAlert && (
@@ -707,29 +798,124 @@ export const PricingAndBillingExperience: React.FC<
               paymentState === "verifying_payment"
             }
             onSelectPlan={handleSelectPlan}
+            onManageSubscription={handleManageLinkClick}
             onContactEnterpriseSales={() => setIsEnterpriseModalOpen(true)}
             onRetryPlans={fetchBackendPlans}
           />
 
-          {/* 6 & 7. Small Secure Payment Info & Manage Subscription Link */}
-          <footer className="space-y-2 pt-2 text-center">
-            <p className="inline-flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
-              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Secured by Razorpay · GST calculated at checkout</span>
-            </p>
-            <div>
+          {/* 6. Compact Billing Management Links */}
+          <footer className="space-y-3 border-t border-border/70 pt-5 text-center">
+            <nav
+              aria-label="Billing management"
+              data-testid="billing-management-nav"
+              className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs"
+            >
+              {(mode === "workspace_billing" || Boolean(currentUser)) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleManageLinkClick}
+                    data-testid="manage-subscription-link"
+                    className="inline-flex items-center gap-1.5 font-medium text-foreground/85 hover:text-primary transition-colors cursor-pointer"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Manage Subscription</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsPaymentHistoryOpen(true)}
+                    data-testid="open-payment-history-link"
+                    className="inline-flex items-center gap-1.5 font-medium text-foreground/85 hover:text-primary transition-colors cursor-pointer"
+                  >
+                    <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Payment History</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsGstInvoicesOpen(true)}
+                    data-testid="open-gst-invoices-link"
+                    className="inline-flex items-center gap-1.5 font-medium text-foreground/85 hover:text-primary transition-colors cursor-pointer"
+                  >
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Download GST Invoices</span>
+                  </button>
+                </>
+              )}
+
               <button
                 type="button"
-                onClick={handleManageLinkClick}
-                data-testid="manage-subscription-link"
-                className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                onClick={() => setIsEnterpriseModalOpen(true)}
+                data-testid="open-contact-sales-link"
+                className="inline-flex items-center gap-1.5 font-medium text-foreground/85 hover:text-primary transition-colors cursor-pointer"
               >
-                Manage subscription and billing
+                <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Contact Sales</span>
               </button>
-            </div>
+            </nav>
+
+            <p className="inline-flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Secured by Razorpay · Applicable GST calculated at checkout</span>
+            </p>
           </footer>
         </div>
       )}
+
+      {/* Payment History Dialog */}
+      <Dialog open={isPaymentHistoryOpen} onOpenChange={setIsPaymentHistoryOpen}>
+        <DialogContent
+          data-testid="payment-history-dialog"
+          className="sm:max-w-2xl rounded-2xl border border-border bg-card text-card-foreground p-5 sm:p-6"
+        >
+          <DialogHeader className="space-y-1 text-left pr-8">
+            <DialogTitle className="text-lg font-semibold text-foreground">
+              Payment History
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Transaction history and payment verification status from the OFC360 billing server.
+            </DialogDescription>
+          </DialogHeader>
+          <BillingHistory
+            viewSection="payments"
+            paymentHistory={paymentHistory}
+            invoices={invoices}
+            isLoading={isLoadingBillingData}
+            historyError={historyError}
+            invoicesError={invoicesError}
+            onInspectPayment={(paymentId) => {
+              setIsPaymentHistoryOpen(false);
+              void handleCheckPendingPaymentStatus(paymentId);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+
+      {/* Download GST Invoices Dialog */}
+      <Dialog open={isGstInvoicesOpen} onOpenChange={setIsGstInvoicesOpen}>
+        <DialogContent
+          data-testid="gst-invoices-dialog"
+          className="sm:max-w-2xl rounded-2xl border border-border bg-card text-card-foreground p-5 sm:p-6"
+        >
+          <DialogHeader className="space-y-1 text-left pr-8">
+            <DialogTitle className="text-lg font-semibold text-foreground">
+              GST & Subscription Invoices
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Download issued GST invoices for verified subscription payments.
+            </DialogDescription>
+          </DialogHeader>
+          <BillingHistory
+            viewSection="invoices"
+            paymentHistory={paymentHistory}
+            invoices={invoices}
+            isLoading={isLoadingBillingData}
+            historyError={historyError}
+            invoicesError={invoicesError}
+          />
+        </DialogContent>
+      </Dialog>
 
       {/* Compact Checkout Dialog (replaces permanent 4th checkout summary column) */}
       <CheckoutDialog

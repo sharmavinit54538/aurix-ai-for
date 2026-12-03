@@ -103,8 +103,18 @@ describe("OFC360 Redesigned Pricing, Checkout Dialog & Manage Subscription Flow 
     // Main screen elements
     expect(screen.getByTestId("pricing-back-button")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Upgrade your plan" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Choose the right plan for your organization's workforce.")
+    ).toBeInTheDocument();
     expect(screen.getByTestId("employee-seat-selector")).toBeInTheDocument();
+    expect(screen.getByTestId("billing-management-nav")).toBeInTheDocument();
     expect(screen.getByTestId("manage-subscription-link")).toBeInTheDocument();
+    expect(screen.getByTestId("open-payment-history-link")).toBeInTheDocument();
+    expect(screen.getByTestId("open-gst-invoices-link")).toBeInTheDocument();
+    expect(screen.getByTestId("open-contact-sales-link")).toBeInTheDocument();
+
+    // No fake active subscription strip when subscription is null
+    expect(screen.queryByTestId("active-subscription-strip")).not.toBeInTheDocument();
 
     // Heavy dashboard sections & permanent checkout summary must NOT appear on main screen
     expect(screen.queryByTestId("checkout-dialog")).not.toBeInTheDocument();
@@ -114,6 +124,7 @@ describe("OFC360 Redesigned Pricing, Checkout Dialog & Manage Subscription Flow 
 
     // Verify Plan 1: Starter HR
     expect(screen.getByTestId("plan-calculated-total-starter_hr")).toHaveTextContent("₹2,499");
+    expect(screen.getByTestId("plan-included-employees-starter_hr")).toHaveTextContent("50 employees included");
     expect(screen.getByTestId("plan-rate-note-starter_hr")).toHaveTextContent("50 employees included");
     expect(screen.getByTestId("plan-cta-starter_hr")).toHaveTextContent("Get Started");
     expect(screen.getByTestId("plan-features-list-starter_hr")).toHaveTextContent("Employee Directory");
@@ -126,6 +137,7 @@ describe("OFC360 Redesigned Pricing, Checkout Dialog & Manage Subscription Flow 
 
     // Verify Plan 3: Enterprise
     expect(screen.getByTestId("plan-base-price-enterprise")).toHaveTextContent("₹9,999+");
+    expect(screen.getByTestId("plan-included-employees-enterprise")).toHaveTextContent("Custom employee limits");
     expect(screen.getByTestId("plan-rate-note-enterprise")).toHaveTextContent("Custom contract");
     expect(screen.getByTestId("plan-cta-enterprise")).toHaveTextContent("Contact Sales");
   });
@@ -254,14 +266,18 @@ describe("OFC360 Redesigned Pricing, Checkout Dialog & Manage Subscription Flow 
     fireEvent.click(screen.getByTestId("plan-cta-business_hr"));
 
     expect(screen.getByTestId("checkout-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("checkout-dialog")).toHaveTextContent("Order Summary");
     expect(screen.getByTestId("checkout-organization-details")).toHaveTextContent("Acme India Pvt Ltd");
     expect(screen.getByTestId("checkout-organization-details")).toHaveTextContent("aarav@acme.in");
     expect(screen.getByTestId("breakdown-selected-plan")).toHaveTextContent("Business HR");
+    expect(screen.getByTestId("breakdown-included-employees")).toHaveTextContent("50 seats");
+    expect(screen.getByTestId("breakdown-extra-employees")).toHaveTextContent("30 seats");
     expect(screen.getByTestId("breakdown-selected-employees")).toHaveTextContent("80 seats");
     expect(screen.getByTestId("breakdown-base-amount")).toHaveTextContent("₹4,999");
     expect(screen.getByTestId("breakdown-extra-amount")).toHaveTextContent("₹2,070");
     expect(screen.getByTestId("breakdown-monthly-subtotal")).toHaveTextContent("₹7,069/month");
     expect(screen.getByTestId("breakdown-taxes")).toHaveTextContent("Calculated by server at checkout");
+    expect(screen.getByTestId("proceed-to-payment-btn")).toHaveTextContent("Proceed to Secure Payment");
 
     fireEvent.click(screen.getByTestId("proceed-to-payment-btn"));
 
@@ -578,5 +594,85 @@ describe("OFC360 Redesigned Pricing, Checkout Dialog & Manage Subscription Flow 
     expect(screen.getByTestId("payment-history-section")).toHaveTextContent("pay_rzp_999");
     expect(screen.getByTestId("payment-history-section")).toHaveTextContent("order_rzp_999");
     expect(screen.getByTestId("billing-invoices-section")).toHaveTextContent("2026-12-01");
+  });
+
+  it("displays Your current plan cleanly, prevents duplicate active purchases, and opens Payment History / GST Invoices dialogs", async () => {
+    mockedApi.getSubscription.mockResolvedValueOnce({
+      plan_code: "starter",
+      plan_name: "Starter HR",
+      status: "active",
+      employee_limit: 50,
+      next_billing_date: "2026-12-31",
+      amount: 2499,
+    });
+    mockedApi.getPaymentHistory.mockResolvedValueOnce([
+      {
+        id: "pay_dlg_1",
+        payment_id: "pay_dlg_1",
+        order_id: "order_dlg_1",
+        plan_name: "Starter HR",
+        employee_count: 50,
+        amount: 2948.82,
+        currency: "INR",
+        status: "captured",
+      },
+    ]);
+    mockedApi.getInvoices.mockResolvedValueOnce([
+      {
+        id: "inv_dlg_1",
+        invoice_number: "INV-2026-888",
+        date: "2026-12-02",
+        amount: 2948.82,
+        currency: "INR",
+        status: "paid",
+        pdf_url: "https://api.ofc360.com/invoices/inv_dlg_1.pdf",
+      },
+    ]);
+
+    render(<PricingAndBillingExperience mode="workspace_billing" />);
+    await waitFor(() => {
+      expect(screen.getByTestId("active-subscription-strip")).toBeInTheDocument();
+    });
+
+    // Status strip shows actual plan, status, seat count, and next billing date
+    const strip = screen.getByTestId("active-subscription-strip");
+    expect(strip).toHaveTextContent("Starter HR");
+    expect(strip).toHaveTextContent("active");
+    expect(strip).toHaveTextContent("50 seats");
+    expect(strip).toHaveTextContent("2026-12-31");
+
+    // Current plan badge and disabled CTA at matching seat count
+    expect(screen.getByTestId("active-plan-badge-starter_hr")).toHaveTextContent("Your current plan");
+    const starterCta = screen.getByTestId("plan-cta-starter_hr");
+    expect(starterCta).toHaveTextContent("Your current plan");
+    expect(starterCta).toBeDisabled();
+
+    // Higher tier upgrade CTA remains enabled
+    const businessCta = screen.getByTestId("plan-cta-business_hr");
+    expect(businessCta).toHaveTextContent("Upgrade to Business");
+    expect(businessCta).not.toBeDisabled();
+
+    // Increasing seats enables Starter seat expansion
+    fireEvent.change(screen.getByTestId("employee-count-input"), {
+      target: { value: "65" },
+    });
+    expect(screen.getByTestId("plan-cta-starter_hr")).toHaveTextContent("Add Seats (65)");
+    expect(screen.getByTestId("plan-cta-starter_hr")).not.toBeDisabled();
+
+    // Bottom navigation opens Payment History Dialog cleanly
+    fireEvent.click(screen.getByTestId("open-payment-history-link"));
+    expect(screen.getByTestId("payment-history-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("payment-history-section")).toHaveTextContent("pay_dlg_1");
+    expect(screen.queryByTestId("billing-invoices-section")).not.toBeInTheDocument();
+
+    // Close dialog and open GST Invoices Dialog cleanly
+    fireEvent.click(screen.getByRole("button", { name: /close/i }));
+    fireEvent.click(screen.getByTestId("open-gst-invoices-link"));
+    expect(screen.getByTestId("gst-invoices-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("billing-invoices-section")).toHaveTextContent("INV-2026-888");
+    expect(screen.getByTestId("invoice-download-inv_dlg_1")).toHaveAttribute(
+      "href",
+      "https://api.ofc360.com/invoices/inv_dlg_1.pdf"
+    );
   });
 });

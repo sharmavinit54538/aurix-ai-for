@@ -229,6 +229,7 @@ This inventory maps every TanStack route file to its rendering component and pri
 | `src/routes/dashboard/recruitment/verification.tsx` | `lazyFeaturePage` | Static/Hardcoded |
 | `src/routes/dashboard/recruitment/workforce-planning.tsx` | `lazyFeaturePage` | Static/Hardcoded |
 | `src/routes/employee-onboarding.tsx` | `Inline/RouteComponent` | Static/Hardcoded |
+| `src/routes/employee.activate.tsx` | `OnboardingPage` (public employee invitation activation) | API |
 | `src/routes/faq.tsx` | `SiteLayout` | Static/Hardcoded |
 | `src/routes/features.tsx` | `SiteLayout` | Static/Hardcoded |
 | `src/routes/forgot-password.tsx` | `ForgotPasswordPage` | Static/Hardcoded |

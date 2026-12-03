@@ -14,6 +14,7 @@ export interface BillingHistoryProps {
   historyError: string | null;
   invoicesError: string | null;
   onInspectPayment?: (paymentId: string) => void;
+  viewSection?: "all" | "payments" | "invoices";
 }
 
 function resolveInvoiceDownloadUrl(rawUrl?: string): string | undefined {
@@ -34,10 +35,21 @@ export const BillingHistory: React.FC<BillingHistoryProps> = ({
   historyError,
   invoicesError,
   onInspectPayment,
+  viewSection = "all",
 }) => {
+  const showPayments = viewSection === "all" || viewSection === "payments";
+  const showInvoices = viewSection === "all" || viewSection === "invoices";
+
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+    <div
+      className={
+        viewSection === "all"
+          ? "grid grid-cols-1 gap-5 lg:grid-cols-2"
+          : "grid grid-cols-1 gap-5"
+      }
+    >
       {/* Payment Transaction History (`GET /api/v1/payments/history`) */}
+      {showPayments && (
       <section
         aria-labelledby="payment-history-heading"
         data-testid="payment-history-section"
@@ -162,8 +174,10 @@ export const BillingHistory: React.FC<BillingHistoryProps> = ({
           </div>
         )}
       </section>
+      )}
 
       {/* GST & Subscription Invoices (`GET /api/v1/billing/invoices`) */}
+      {showInvoices && (
       <section
         aria-labelledby="billing-invoices-heading"
         data-testid="billing-invoices-section"
@@ -267,6 +281,7 @@ export const BillingHistory: React.FC<BillingHistoryProps> = ({
           </div>
         )}
       </section>
+      )}
     </div>
   );
 };
