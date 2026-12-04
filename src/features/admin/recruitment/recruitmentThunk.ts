@@ -101,27 +101,33 @@ export const upsertJob = createAsyncThunk<unknown, Job, { rejectValue: string }>
   "recruitment/upsertJob",
   async (job, thunkAPI) => {
     try {
-      const minExp = parseInt(job.experience || "0", 10) || 0;
-      const maxExp = parseInt(job.experience?.split("-")?.[1] || "0", 10) || null;
+      const minExp = job.minExperience ?? (parseInt(job.experience || "0", 10) || 0);
+      const maxExp =
+        job.maxExperience ??
+        (job.experience?.includes("-") ? parseInt(job.experience.split("-")[1] || "", 10) || null : null);
+      const empTypeMap: Record<string, string> = {
+        "Full-time": "FULL_TIME",
+        "Part-time": "PART_TIME",
+        Contract: "CONTRACT",
+        Internship: "INTERN",
+        Temporary: "TEMPORARY",
+        Freelance: "FREELANCE",
+      };
       const payload = {
         title: job.title,
+        category: job.category || undefined,
         department: job.department,
         designation: job.title,
-        employment_type:
-          job.employmentType === "Full-time"
-            ? "FULL_TIME"
-            : job.employmentType === "Part-time"
-              ? "PART_TIME"
-              : job.employmentType === "Contract"
-                ? "CONTRACT"
-                : job.employmentType === "Internship"
-                  ? "INTERN"
-                  : "FULL_TIME",
-        experience_required: job.experience || "3-5 yrs",
+        employment_type: empTypeMap[job.employmentType] || "FULL_TIME",
+        work_mode: job.workMode === "Onsite" ? "On-site" : job.workMode || "On-site",
+        currency: job.currency || "INR",
+        experience_level: job.experienceLevel || undefined,
+        experience_required: job.experience || undefined,
         min_experience: minExp,
         max_experience: maxExp,
-        min_salary: job.salaryMin || 0,
-        max_salary: job.salaryMax || 0,
+        min_salary: job.salaryMin > 0 ? job.salaryMin : null,
+        max_salary: job.salaryMax > 0 ? job.salaryMax : null,
+        salary_visible: Boolean(job.salaryVisible),
         location: job.location,
         vacancies: job.vacancies || 1,
         job_description: job.description || "",
@@ -131,14 +137,17 @@ export const upsertJob = createAsyncThunk<unknown, Job, { rejectValue: string }>
         requirements: Array.isArray(job.requirements)
           ? job.requirements.join("\n")
           : job.requirements,
-        benefits: Array.isArray(job.benefits) ? job.benefits.join("\n") : job.benefits,
+        benefits: Array.isArray(job.benefits) && job.benefits.length > 0 ? job.benefits.join("\n") : null,
+        application_deadline: job.applicationDeadline || null,
+        referral_enabled: Boolean(job.referralEnabled),
+        referral_bonus_amount:
+          job.referralEnabled && job.referralBonusAmount != null ? job.referralBonusAmount : null,
+        referral_deadline: job.referralEnabled ? job.referralDeadline || null : null,
+        referral_eligibility: job.referralEnabled ? job.referralEligibility || null : null,
+        referral_instructions: job.referralEnabled ? job.referralInstructions || null : null,
+        application_form_config: job.applicationFormConfig ?? undefined,
         status: job.status === "active" ? "PUBLISHED" : job.status.toUpperCase(),
-        rounds:
-          job.department?.toLowerCase().includes("engineer") ||
-          job.department?.toLowerCase().includes("tech") ||
-          job.department?.toLowerCase().includes("data")
-            ? ["Screening", "Technical", "Manager", "HR"]
-            : ["Screening", "Domain Assessment", "Manager", "HR"],
+        rounds: ["Screening", "Role Evaluation", "HR Round"],
         skills: job.skills || [],
       };
 

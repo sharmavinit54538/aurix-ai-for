@@ -28,6 +28,7 @@ import {
   FileSignature,
   FileText,
   Folder,
+  Gift,
   Globe,
   HandCoins,
   Home,
@@ -273,6 +274,11 @@ const EMPLOYEE_NAV_SECTIONS: SidebarNavSection[] = [
         to: "/dashboard/performance",
         label: "Performance",
         icon: Target,
+      },
+      {
+        to: "/dashboard/employee/referrals",
+        label: "Employee Referrals",
+        icon: Gift,
       },
       {
         to: "/dashboard/exit",

@@ -1,4 +1,5 @@
 import type {
+  ApplicationFormConfig,
   Candidate,
   EmploymentType,
   HumanDecision,
@@ -14,31 +15,60 @@ import type {
   Stage,
 } from "../types";
 
+function mapBackendEmploymentType(raw: unknown): EmploymentType {
+  const norm = String(raw ?? "FULL_TIME").trim().toUpperCase().replace(/[-\s]+/g, "_");
+  switch (norm) {
+    case "PART_TIME":
+      return "Part-time";
+    case "CONTRACT":
+    case "FIXED_TERM":
+      return "Contract";
+    case "INTERN":
+    case "INTERNSHIP":
+      return "Internship";
+    case "TEMPORARY":
+      return "Temporary";
+    case "FREELANCE":
+      return "Freelance";
+    default:
+      return "Full-time";
+  }
+}
+
+function mapBackendWorkMode(raw: unknown): Job["workMode"] {
+  const norm = String(raw ?? "On-site").trim().toLowerCase();
+  if (norm === "remote") return "Remote";
+  if (norm === "hybrid") return "Hybrid";
+  if (norm === "field-based" || norm === "field based" || norm === "field") return "Field-based";
+  return "On-site";
+}
+
 export function mapJobToFrontend(j: Record<string, unknown>): Job {
   const skills = j.skills as Array<{ skill_name?: string } | string> | undefined;
   const applications = j.applications as unknown[] | undefined;
+  const minExp = Number(j.min_experience ?? 0);
+  const maxExp = j.max_experience != null ? Number(j.max_experience) : undefined;
 
   return {
     id: String(j.id ?? ""),
     title: String(j.title ?? ""),
+    category: j.category ? String(j.category) : undefined,
     department: String(j.department ?? ""),
-    employmentType: (j.employment_type === "FULL_TIME"
-      ? "Full-time"
-      : j.employment_type === "PART_TIME"
-        ? "Part-time"
-        : j.employment_type === "CONTRACT"
-          ? "Contract"
-          : j.employment_type === "INTERN"
-            ? "Internship"
-            : j.employment_type || "Full-time") as EmploymentType,
-    experience: String(j.experience_required ?? `${j.min_experience || 0}-${j.max_experience || 0} yrs`),
+    employmentType: mapBackendEmploymentType(j.employment_type),
+    experienceLevel: j.experience_level ? String(j.experience_level) : undefined,
+    experience:
+      String(j.experience_required ?? "").trim() ||
+      (maxExp != null ? `${minExp}-${maxExp} yrs` : `${minExp}+ yrs`),
+    minExperience: minExp,
+    maxExperience: maxExp,
     skills: skills?.map((s) => (typeof s === "object" && s?.skill_name ? s.skill_name : String(s))) || [],
-    salaryMin: Number(j.min_salary || 0),
-    salaryMax: Number(j.max_salary || 0),
-    currency: "INR",
+    salaryMin: Number(j.min_salary ?? 0),
+    salaryMax: Number(j.max_salary ?? 0),
+    salaryVisible: Boolean(j.salary_visible ?? false),
+    currency: String(j.currency || "INR"),
     vacancies: Number(j.vacancies || 1),
-    location: String(j.location || "Bengaluru"),
-    workMode: String(j.work_mode || "Onsite") as Job["workMode"],
+    location: String(j.location || ""),
+    workMode: mapBackendWorkMode(j.work_mode),
     description: String(j.job_description || ""),
     responsibilities:
       typeof j.responsibilities === "string"
@@ -58,6 +88,15 @@ export function mapJobToFrontend(j: Record<string, unknown>): Job {
         : Array.isArray(j.benefits)
           ? (j.benefits as string[])
           : [],
+    applicationDeadline: j.application_deadline ? String(j.application_deadline) : undefined,
+    referralEnabled: Boolean(j.referral_enabled ?? false),
+    referralBonusAmount: j.referral_bonus_amount != null ? Number(j.referral_bonus_amount) : null,
+    referralDeadline: j.referral_deadline ? String(j.referral_deadline) : null,
+    referralEligibility: j.referral_eligibility ? String(j.referral_eligibility) : null,
+    referralInstructions: j.referral_instructions ? String(j.referral_instructions) : null,
+    applicationFormConfig: (j.application_form_config as ApplicationFormConfig | undefined) ?? undefined,
+    uniqueKey: j.unique_key ? String(j.unique_key) : undefined,
+    publicUrl: j.public_url ? String(j.public_url) : undefined,
     hiringManager: "Hiring Manager",
     recruiter: "Recruiter",
     status: (String(j.status ?? "").toLowerCase() === "published"

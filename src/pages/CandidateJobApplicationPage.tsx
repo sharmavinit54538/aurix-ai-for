@@ -1,548 +1,337 @@
-import { statusBadgeClass } from "@/lib/status-styles";
-import { Link, useParams } from "@tanstack/react-router";
-import { useEffect, useState, useMemo, useRef } from "react";
-import axios from "axios";
-import { 
-  Briefcase, 
-  MapPin, 
-  Clock, 
-  DollarSign,
-  IndianRupee,
-  CheckCircle2,
-  AlertCircle, 
-  UploadCloud, 
-  FileText, 
-  User, 
-  Mail, 
-  Phone, 
-  Globe, 
+import { useEffect, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import { useParams } from "@tanstack/react-router";
+import {
+  AlertCircle,
+  Briefcase,
   Building2,
-  GraduationCap,
-  Linkedin,
-  Check,
-  ChevronRight,
-  Trash2,
-  RefreshCw,
-  ShieldCheck,
-  Award,
-  Send,
-  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  Clock,
   FileCheck,
-  ExternalLink,
-  Layers
+  Gift,
+  Linkedin,
+  Loader2,
+  MapPin,
+  Send,
+  Trash2,
+  UploadCloud,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetTrigger,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { normalizeJobDescription } from "@/features/admin/recruitment/utils/normalizeJobDescription";
+import { getErrorMessage } from "@/api/utils";
+import { recruitmentApi } from "@/services/recruitmentApi";
+import type { ApplicationFormConfig } from "@/features/admin/recruitment/types";
 
-const COUNTRY_CODES = [
-  { code: "+91", label: "+91 (India)", flag: "🇮🇳" },
-  { code: "+1", label: "+1 (US/Canada)", flag: "🇺🇸" },
-  { code: "+44", label: "+44 (UK)", flag: "🇬🇧" },
-  { code: "+65", label: "+65 (Singapore)", flag: "🇸🇬" },
-  { code: "+971", label: "+971 (UAE)", flag: "🇦🇪" },
-  { code: "+49", label: "+49 (Germany)", flag: "🇩🇪" },
-  { code: "+61", label: "+61 (Australia)", flag: "🇦🇺" },
-];
+interface PublicJobDetail {
+  id: string;
+  title: string;
+  slug: string;
+  category?: string | null;
+  department: string;
+  designation?: string | null;
+  employment_type: string;
+  work_mode?: string | null;
+  currency?: string | null;
+  experience_level?: string | null;
+  experience_required?: string | null;
+  min_experience?: number;
+  max_experience?: number | null;
+  salary_visible?: boolean;
+  min_salary?: number | string | null;
+  max_salary?: number | string | null;
+  location: string;
+  vacancies?: number;
+  job_description: string;
+  responsibilities?: string | null;
+  requirements?: string | null;
+  benefits?: string | null;
+  application_deadline?: string | null;
+  referral_enabled?: boolean;
+  application_form_config?: ApplicationFormConfig | null;
+  company_name?: string;
+  company_logo_url?: string | null;
+  unique_key?: string | null;
+  skills?: Array<{ id?: string; skill_name?: string } | string>;
+}
 
-const QUALIFICATION_OPTIONS = [
-  "B.Tech / B.E. (Computer Science / IT)",
-  "B.Sc / BCA / Information Technology",
-  "M.Tech / M.S. (Computer Science / Data Science)",
-  "MCA / Master of Computer Applications",
-  "Bachelor's Degree (Any Discipline)",
-  "Master's Degree / MBA",
-  "Doctorate / Ph.D.",
-  "Diploma / Associate Degree",
-  "Self-Taught / Bootcamp Graduate",
-];
+const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = [".pdf", ".doc", ".docx"];
 
-const NOTICE_PERIOD_OPTIONS = [
-  "Immediate (Serving Notice / Ready to Join)",
-  "15 Days or Less",
-  "30 Days (1 Month)",
-  "45 Days",
-  "60 Days (2 Months)",
-  "90 Days (3 Months)",
-];
+function resolveApiAssetUrl(pathOrUrl?: string | null): string | null {
+  if (!pathOrUrl) return null;
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  const rawBase = ((import.meta.env.VITE_API_URL as string) || "https://api.ofc360.com")
+    .trim()
+    .replace(/\/+$/, "");
+  const normalizedBase = /^https?:\/\//i.test(rawBase) ? rawBase : `https://${rawBase}`;
+  return `${normalizedBase}${pathOrUrl.startsWith("/") ? "" : "/"}${pathOrUrl}`;
+}
 
-const getPublicCareersApiUrl = () => {
-  let rawApiUrl = ((import.meta.env.VITE_API_URL as string) || "https://api.ofc360.com").trim().replace(/\/$/, "");
-  if (!rawApiUrl.startsWith("http://") && !rawApiUrl.startsWith("https://")) {
-    rawApiUrl = `https://${rawApiUrl}`;
+function formatSalary(
+  currency: string,
+  minVal?: number | string | null,
+  maxVal?: number | string | null,
+): string | null {
+  const minNum = minVal != null && minVal !== "" ? Number(minVal) : null;
+  const maxNum = maxVal != null && maxVal !== "" ? Number(maxVal) : null;
+  if (minNum == null && maxNum == null) return null;
+  const fmt = (n: number) =>
+    Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(n);
+  if (minNum != null && maxNum != null) return `${currency} ${fmt(minNum)} – ${fmt(maxNum)}`;
+  if (minNum != null) return `From ${currency} ${fmt(minNum)}`;
+  return `Up to ${currency} ${fmt(maxNum!)}`;
+}
+
+function formatEmploymentType(raw: string): string {
+  const norm = raw.trim().toUpperCase().replace(/[-\s]+/g, "_");
+  const map: Record<string, string> = {
+    FULL_TIME: "Full-time",
+    PART_TIME: "Part-time",
+    CONTRACT: "Contract",
+    INTERN: "Internship",
+    INTERNSHIP: "Internship",
+    TEMPORARY: "Temporary",
+    FREELANCE: "Freelance",
+  };
+  return map[norm] || raw;
+}
+
+function readReferralQueryCode(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return (params.get("ref") || "").trim();
+  } catch {
+    return "";
   }
-  rawApiUrl = rawApiUrl.replace(/www\.api\.ofc360\.com/g, "api.ofc360.com");
-  return `${rawApiUrl}/api/public/careers`;
-};
+}
 
-const PUBLIC_API_URL = getPublicCareersApiUrl();
+export function CandidateJobApplicationPage() {
+  const { ukey = "" } = useParams({ strict: false }) as { ukey?: string };
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-export default function JobApplyPage() {
-  const { ukey } = useParams({ strict: false }) as { ukey?: string };
-  
-  const [job, setJob] = useState<any>(null);
+  const [job, setJob] = useState<PublicJobDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [applyMode, setApplyMode] = useState<"job" | "channel">("job");
+  const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
+  const [logoFailed, setLogoFailed] = useState(false);
 
-  // Form Fields - Personal Info
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
+  // Application form fields
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [countryCode, setCountryCode] = useState("+91");
   const [phone, setPhone] = useState("");
-
-  // Location
-  const [city, setCity] = useState("");
-  const [state, setState] = useState("");
-  const [country, setCountry] = useState("India");
-
-  // Professional Details
-  const [experienceYears, setExperienceYears] = useState("");
-  const [highestQualification, setHighestQualification] = useState("");
-  const [currentCompany, setCurrentCompany] = useState("");
-  const [currentDesignation, setCurrentDesignation] = useState("");
-
-  // Compensation & Notice
-  const [currentCtc, setCurrentCtc] = useState("");
-  const [expectedCtc, setExpectedCtc] = useState("");
-  const [noticePeriod, setNoticePeriod] = useState("");
-
-  // Online Profiles & Note
+  const [currentLocation, setCurrentLocation] = useState("");
+  const [totalExperience, setTotalExperience] = useState("0");
+  const [relevantSkills, setRelevantSkills] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
-  const [portfolioUrl, setPortfolioUrl] = useState("");
   const [coverLetter, setCoverLetter] = useState("");
-  
-  // File & State
   const [resumeFile, setResumeFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [declarationChecked, setDeclarationChecked] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [privacyConsent, setPrivacyConsent] = useState(false);
+  const [referralCode, setReferralCode] = useState<string>(() => readReferralQueryCode());
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submittedAppId, setSubmittedAppId] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const qRef = readReferralQueryCode();
+    if (qRef) setReferralCode(qRef);
+  }, []);
 
-    async function fetchJobDetails() {
-      if (!ukey) {
-        setError("Invalid job application link.");
-        setLoading(false);
-        return;
-      }
+  useEffect(() => {
+    if (!ukey) {
+      setUnavailableReason("Invalid or missing job application link.");
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    const fetchJob = async () => {
+      setLoading(true);
+      setUnavailableReason(null);
+      setLogoFailed(false);
       try {
-        setLoading(true);
-        setError(null);
-
-        let apiData: any = null;
-        let mode: "job" | "channel" = "job";
-
-        // 1. First, attempt direct job lookup by ID or slug (/public/careers/{ukey})
-        try {
-          const res = await axios.get(`${PUBLIC_API_URL}/${ukey}`);
-          if (res.data && res.data.success && res.data.data) {
-            apiData = res.data.data;
-            mode = "job";
-          }
-        } catch {
-          // Direct job lookup failed, will attempt channel lookup
+        const res = (await recruitmentApi.getPublicCareerByUkey(ukey)) as PublicJobDetail;
+        if (!cancelled) {
+          setJob(res);
         }
-
-        // 2. If not found via direct job lookup, try unique publish channel key (/public/careers/apply/{ukey})
-        if (!apiData) {
-          try {
-            const res = await axios.get(`${PUBLIC_API_URL}/apply/${ukey}`);
-            if (res.data && res.data.success && res.data.data) {
-              apiData = res.data.data;
-              mode = "channel";
-            } else {
-              if (active) {
-                setError(res.data?.message || "Job position not found or no longer active.");
-                setJob(null);
-              }
-              return;
-            }
-          } catch (chanErr: any) {
-            if (active) {
-              setError(chanErr.response?.data?.message || "Job position not found or unavailable.");
-              setJob(null);
-            }
-            return;
-          }
-        }
-
-        if (!active) return;
-
-        if (apiData) {
-          setApplyMode(mode);
-
-          const normalizedJd = normalizeJobDescription(
-            apiData.job_description || apiData.jobDescription
+      } catch (err) {
+        if (!cancelled) {
+          setUnavailableReason(
+            getErrorMessage(
+              err,
+              "This job position is closed, expired, or no longer accepting applications.",
+            ),
           );
-
-          // Skills normalization
-          let resolvedSkills: Array<{ id?: string; skill_name: string }> = [];
-          if (Array.isArray(apiData.skills) && apiData.skills.length > 0) {
-            resolvedSkills = apiData.skills.map((s: any) =>
-              typeof s === "string" ? { skill_name: s } : { ...s, skill_name: s?.skill_name || String(s) }
-            );
-          } else if (normalizedJd.requiredSkills?.length) {
-            resolvedSkills = normalizedJd.requiredSkills.map((name) => ({ skill_name: name }));
-          }
-
-          // Responsibilities
-          let resolvedResp = apiData.responsibilities;
-          if (!resolvedResp || (Array.isArray(resolvedResp) && resolvedResp.length === 0)) {
-            resolvedResp = normalizedJd.responsibilities || [];
-          }
-
-          // Requirements
-          let resolvedReq = apiData.requirements;
-          if (!resolvedReq || (Array.isArray(resolvedReq) && resolvedReq.length === 0)) {
-            resolvedReq = normalizedJd.qualifications || [];
-          }
-
-          // Benefits
-          let resolvedBen = apiData.benefits;
-          if (!resolvedBen || (Array.isArray(resolvedBen) && resolvedBen.length === 0)) {
-            resolvedBen = normalizedJd.benefits || [];
-          }
-
-          // Description
-          const resolvedDesc =
-            normalizedJd.summary ||
-            normalizedJd.aboutRole ||
-            normalizedJd.plainText ||
-            (typeof apiData.job_description === "string" && !apiData.job_description.trim().startsWith("{")
-              ? apiData.job_description
-              : apiData.jobDescription || "");
-
-          setJob({
-            ...apiData,
-            title: apiData.title || normalizedJd.title || "Open Position",
-            location: apiData.location || normalizedJd.location || "Remote",
-            employmentType:
-              apiData.employment_type ||
-              apiData.employmentType ||
-              normalizedJd.employmentType ||
-              "Full-time",
-            experienceRequired:
-              apiData.experience_required ||
-              apiData.experienceRequired ||
-              normalizedJd.experience?.text ||
-              (apiData.min_experience ? `${apiData.min_experience}-${apiData.max_experience || 0} yrs` : ""),
-            salaryMin:
-              apiData.min_salary ?? apiData.salaryMin ?? normalizedJd.salaryRange?.min,
-            salaryMax:
-              apiData.max_salary ?? apiData.salaryMax ?? normalizedJd.salaryRange?.max,
-            jobDescription: resolvedDesc,
-            skills: resolvedSkills,
-            responsibilities: resolvedResp,
-            requirements: resolvedReq,
-            benefits: resolvedBen,
-            aboutCompany: apiData.about_company || apiData.aboutCompany || "",
-          });
-        }
-      } catch (err: any) {
-        if (active) {
-          setError(err.response?.data?.message || "Job position not found or unavailable.");
           setJob(null);
         }
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
-    }
+    };
 
-    fetchJobDetails();
-
+    void fetchJob();
     return () => {
-      active = false;
+      cancelled = true;
     };
   }, [ukey]);
 
-  const formattedSalary = useMemo(() => {
-    const min = typeof job?.salaryMin === "number" ? job.salaryMin : Number(job?.salaryMin) || 0;
-    const max = typeof job?.salaryMax === "number" ? job.salaryMax : Number(job?.salaryMax) || 0;
-    if (!min && !max) return null;
-
-    const formatAmount = (num: number) => {
-      if (!num) return "";
-      if (num >= 100000) return `${(num / 100000).toFixed(1)}L`;
-      if (num >= 1000) return `${(num / 1000).toFixed(0)}K`;
-      return `${num}L`;
+  const formCfg: ApplicationFormConfig = useMemo(() => {
+    const raw = job?.application_form_config || {};
+    return {
+      skills: raw.skills || "optional",
+      linkedin: raw.linkedin || "optional",
+      cover_letter: raw.cover_letter || "optional",
+      current_location: raw.current_location || "required",
     };
+  }, [job]);
 
-    if (min && max) {
-      return `₹${formatAmount(min)} - ₹${formatAmount(max)} CTC`;
-    }
-    if (min) {
-      return `₹${formatAmount(min)}+ CTC`;
-    }
-    return null;
-  }, [job?.salaryMin, job?.salaryMax]);
+  const companyName = job?.company_name?.trim() || "OFC360";
+  const companyInitials = companyName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "OF";
+  const logoSrc = useMemo(() => resolveApiAssetUrl(job?.company_logo_url), [job?.company_logo_url]);
 
-  const responsibilitiesList: string[] = useMemo(() => {
-    if (Array.isArray(job?.responsibilities)) return job.responsibilities;
-    if (typeof job?.responsibilities === "string") {
-      return job.responsibilities.split("\n").filter((s: string) => s.trim().length > 0);
-    }
-    return [];
-  }, [job?.responsibilities]);
+  const skillChips = useMemo(() => {
+    if (!job?.skills) return [];
+    return job.skills
+      .map((s) => (typeof s === "string" ? s : s.skill_name || ""))
+      .filter(Boolean);
+  }, [job?.skills]);
 
-  const requirementsList: string[] = useMemo(() => {
-    if (Array.isArray(job?.requirements)) return job.requirements;
-    if (typeof job?.requirements === "string") {
-      return job.requirements.split("\n").filter((s: string) => s.trim().length > 0);
-    }
-    return [];
-  }, [job?.requirements]);
+  const salaryRangeText = useMemo(() => {
+    if (!job?.salary_visible) return null;
+    return formatSalary(job.currency || "INR", job.min_salary, job.max_salary);
+  }, [job]);
 
-  const benefitsList: string[] = useMemo(() => {
-    if (Array.isArray(job?.benefits)) return job.benefits;
-    if (typeof job?.benefits === "string") {
-      return job.benefits.split("\n").filter((s: string) => s.trim().length > 0);
-    }
-    return [];
-  }, [job?.benefits]);
+  const experienceText = useMemo(() => {
+    if (!job) return "";
+    if (job.experience_required?.trim()) return job.experience_required.trim();
+    if (job.experience_level === "Fresher") return "Fresher (0 years)";
+    const minExp = job.min_experience ?? 0;
+    const maxExp = job.max_experience;
+    return maxExp != null ? `${minExp} – ${maxExp} years` : `${minExp}+ years`;
+  }, [job]);
 
-  const validateFile = (file: File): boolean => {
-    const ext = file.name.split(".").pop()?.toLowerCase();
-    if (ext !== "pdf" && ext !== "doc" && ext !== "docx") {
-      toast.error("Invalid file format. Only PDF, DOC, or DOCX are permitted.");
-      return false;
+  const handleFileChange = (file?: File | null) => {
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    const hasAllowedExt = ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext));
+    if (!hasAllowedExt) {
+      toast.error("Please upload your resume as PDF, DOC, or DOCX.");
+      return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("File size exceeds 5MB limit.");
-      return false;
+    if (file.size > MAX_RESUME_BYTES) {
+      toast.error("Resume file size must be 5 MB or less.");
+      return;
     }
-    return true;
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const file = e.target.files[0];
-      if (validateFile(file)) {
-        setResumeFile(file);
-        setErrors((prev) => {
-          const next = { ...prev };
-          delete next.resume;
-          return next;
-        });
-        toast.success(`Resume attached: ${file.name}`);
-      }
+    if (file.size === 0) {
+      toast.error("Selected resume file is empty.");
+      return;
     }
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const file = e.dataTransfer.files[0];
-      if (validateFile(file)) {
-        setResumeFile(file);
-        setErrors((prev) => {
-          const next = { ...prev };
-          delete next.resume;
-          return next;
-        });
-        toast.success(`Resume uploaded: ${file.name}`);
-      }
-    }
-  };
-
-  const removeResumeFile = () => {
-    setResumeFile(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-    toast.info("Resume removed. Please upload an updated file.");
-  };
-
-  const handleBlur = (field: string) => {
-    setTouched((prev) => ({ ...prev, [field]: true }));
-    validateForm();
-  };
-
-  const validateForm = (): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    if (!resumeFile) {
-      newErrors.resume = "Resume is required (PDF, DOC, DOCX up to 5MB)";
-    }
-    if (!firstName.trim()) {
-      newErrors.firstName = "First name is required";
-    }
-    if (!lastName.trim()) {
-      newErrors.lastName = "Last name is required";
-    }
-    if (!email.trim()) {
-      newErrors.email = "Email address is required";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      newErrors.email = "Please enter a valid email address";
-    }
-    if (!phone.trim()) {
-      newErrors.phone = "Phone number is required";
-    } else if (phone.replace(/\D/g, "").length < 7) {
-      newErrors.phone = "Please enter a valid phone number (minimum 7 digits)";
-    }
-    if (!city.trim()) {
-      newErrors.city = "City is required";
-    }
-    if (!state.trim()) {
-      newErrors.state = "State is required";
-    }
-    if (!country.trim()) {
-      newErrors.country = "Country is required";
-    }
-    if (!experienceYears.trim()) {
-      newErrors.experienceYears = "Experience is required";
-    }
-    if (!highestQualification.trim()) {
-      newErrors.highestQualification = "Please select highest qualification";
-    }
-    if (!declarationChecked) {
-      newErrors.declaration = "You must accept the candidate declaration to submit";
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    setResumeFile(file);
+    setSubmitError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || !job) return;
 
-    // Mark all as touched
-    setTouched({
-      firstName: true,
-      lastName: true,
-      email: true,
-      phone: true,
-      city: true,
-      state: true,
-      country: true,
-      experienceYears: true,
-      highestQualification: true,
-      declaration: true,
-      resume: true,
-    });
-
-    if (!validateForm()) {
-      toast.error("Please fill out all mandatory fields marked with an asterisk (*).");
+    if (!fullName.trim()) {
+      setSubmitError("Please enter your full name.");
+      return;
+    }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setSubmitError("Please enter a valid email address.");
+      return;
+    }
+    if (!phone.trim() || phone.replace(/\D/g, "").length < 7) {
+      setSubmitError("Please enter a valid mobile number.");
+      return;
+    }
+    if (!currentLocation.trim()) {
+      setSubmitError("Please enter your current city or location.");
+      return;
+    }
+    const expNum = Number(totalExperience || 0);
+    if (Number.isNaN(expNum) || expNum < 0) {
+      setSubmitError("Total experience must be 0 or greater.");
+      return;
+    }
+    if (!resumeFile) {
+      setSubmitError("Please upload your resume (PDF, DOC, or DOCX).");
+      return;
+    }
+    if (formCfg.skills === "required" && !relevantSkills.trim()) {
+      setSubmitError("Relevant skills are required for this role.");
+      return;
+    }
+    if (formCfg.linkedin === "required" && !linkedinUrl.trim()) {
+      setSubmitError("LinkedIn profile URL is required for this role.");
+      return;
+    }
+    if (formCfg.cover_letter === "required" && !coverLetter.trim()) {
+      setSubmitError("A cover letter is required for this role.");
+      return;
+    }
+    if (!privacyConsent) {
+      setSubmitError("Please confirm the privacy consent checkbox to submit your application.");
       return;
     }
 
+    setSubmitError(null);
     setSubmitting(true);
+
     try {
-      const fullPhone = `${countryCode} ${phone}`.trim();
       const formData = new FormData();
-      if (resumeFile) {
-        formData.append("resume_file", resumeFile);
-      }
+      const nameParts = fullName.trim().split(/\s+/);
+      const firstName = nameParts[0] || fullName.trim();
+      const lastName = nameParts.slice(1).join(" ");
+
+      formData.append("full_name", fullName.trim());
       formData.append("first_name", firstName);
       formData.append("last_name", lastName);
-      formData.append("email", email);
-      formData.append("phone", fullPhone);
-      formData.append("city", city);
-      formData.append("state", state);
-      formData.append("country", country);
-      formData.append("experience_years", experienceYears || "0");
-      formData.append("declaration_checked", String(declarationChecked));
-
-      if (highestQualification) formData.append("highest_qualification", highestQualification);
-      if (currentCompany) formData.append("current_company", currentCompany);
-      if (currentDesignation) formData.append("current_designation", currentDesignation);
-      if (currentCtc) formData.append("current_ctc", currentCtc);
-      if (expectedCtc) formData.append("expected_ctc", expectedCtc);
-      if (noticePeriod) formData.append("notice_period", noticePeriod);
-      if (linkedinUrl) formData.append("linkedin_url", linkedinUrl);
-      if (portfolioUrl) formData.append("portfolio_url", portfolioUrl);
-      if (coverLetter) formData.append("cover_letter", coverLetter);
-
-      // Choose primary endpoint based on mode, with automatic fallback
-      const candidateKey = job?.id || job?.slug || ukey;
-      const targetEndpoints =
-        applyMode === "channel"
-          ? [
-              `${PUBLIC_API_URL}/apply/${ukey}`,
-              `${PUBLIC_API_URL}/${candidateKey}/apply`,
-            ]
-          : [
-              `${PUBLIC_API_URL}/${candidateKey}/apply`,
-              `${PUBLIC_API_URL}/apply/${ukey}`,
-            ];
-
-      let res: any = null;
-      let lastErr: any = null;
-
-      for (const endpoint of targetEndpoints) {
-        try {
-          res = await axios.post(endpoint, formData, {
-            headers: {
-              "Content-Type": "multipart/form-data",
-            },
-          });
-          if (res?.data?.success) {
-            break;
-          }
-        } catch (err: any) {
-          lastErr = err;
-          // If 404 or 405, fallback to the next candidate endpoint
-          if (err.response?.status !== 404 && err.response?.status !== 405) {
-            throw err;
-          }
-        }
+      formData.append("email", email.trim());
+      formData.append("phone", phone.trim());
+      formData.append("current_location", currentLocation.trim());
+      formData.append("city", currentLocation.trim());
+      formData.append("experience_years", String(expNum));
+      if (relevantSkills.trim()) {
+        formData.append("skills", relevantSkills.trim());
       }
-
-      if (!res && lastErr) {
-        throw lastErr;
+      if (linkedinUrl.trim()) {
+        formData.append("linkedin_url", linkedinUrl.trim());
       }
-
-      if (res?.data?.success) {
-        setSuccess(true);
-        toast.success("Application submitted successfully!");
-      } else {
-        toast.error(res?.data?.message || "Failed to submit application. Please review your details.");
+      if (coverLetter.trim()) {
+        formData.append("cover_letter", coverLetter.trim());
       }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "An error occurred while submitting your application.");
+      if (referralCode && job.referral_enabled) {
+        formData.append("referral_code", referralCode);
+      }
+      formData.append("privacy_consent", "true");
+      formData.append("declaration_checked", "true");
+      formData.append("resume_file", resumeFile);
+
+      const res = (await recruitmentApi.applyPublicCareerByUkey(ukey, formData)) as Record<
+        string,
+        unknown
+      >;
+      setSubmittedAppId(String(res?.id || "SUBMITTED"));
+      toast.success("Application submitted successfully!");
+    } catch (err) {
+      const msg = getErrorMessage(
+        err,
+        "Unable to submit your application. Please review your entries and try again.",
+      );
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -550,996 +339,363 @@ export default function JobApplyPage() {
 
   if (loading) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center bg-background py-12 px-4">
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <div className="relative h-14 w-14">
-            <div className="absolute inset-0 rounded-full border-4 border-border" />
-            <div className="absolute inset-0 rounded-full border-4 border-primary border-t-transparent animate-spin" />
-          </div>
-          <div className="text-center space-y-1">
-            <p className="text-sm font-semibold text-foreground tracking-wide">Loading position details...</p>
-            <p className="text-xs text-muted-foreground">Fetching opportunities from OFC360 Talent Network</p>
-          </div>
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Loading job opening details...</p>
         </div>
       </div>
     );
   }
 
-  if (error || !job) {
+  if (unavailableReason || !job) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center bg-background py-12 px-4 text-center">
-        <div className="relative z-10 max-w-md w-full bg-card border border-border rounded-3xl p-8 sm:p-10 shadow-2xl">
-          <div className="mx-auto rounded-2xl bg-destructive/10 border border-destructive/20 p-4 text-destructive w-fit">
-            <AlertCircle className="h-10 w-10" />
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 text-center space-y-4">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-destructive/10 text-destructive">
+            <AlertCircle className="h-6 w-6" />
           </div>
-          <h1 className="mt-5 text-xl sm:text-2xl font-bold tracking-tight text-foreground font-display">
-            Position Not Available
-          </h1>
-          <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-            {error || "This job opening does not exist or is no longer accepting applications."}
+          <h1 className="text-xl font-semibold text-foreground">Position Unavailable</h1>
+          <p className="text-sm text-muted-foreground">
+            {unavailableReason ||
+              "This job posting is closed, expired, or no longer accepting applications."}
           </p>
-          <div className="mt-6 flex justify-center">
-            <Button
-              asChild
-              className="rounded-xl h-10 px-5 text-xs font-semibold cursor-pointer"
-            >
-              <Link to="/dashboard">Return to Dashboard</Link>
-            </Button>
-          </div>
         </div>
       </div>
     );
   }
 
-  if (success) {
+  if (submittedAppId) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center bg-background py-12 px-4 text-center">
-        <div className="relative z-10 max-w-lg w-full bg-card border border-border rounded-3xl p-8 sm:p-10 shadow-2xl">
-          <div className={`mx-auto rounded-2xl p-4 w-fit border ${statusBadgeClass("approved")}`}>
-            <CheckCircle2 className="h-12 w-12" />
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-8 text-center space-y-4">
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-500">
+            <CheckCircle2 className="h-7 w-7" />
           </div>
-          
-          <h1 className="mt-6 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground font-display">
-            Application Submitted!
-          </h1>
-          
-          <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-            Thank you for applying for the <span className="font-semibold text-foreground">{job?.title}</span> role at OFC360. Your profile is now with our hiring committee.
+          <h1 className="text-2xl font-semibold text-foreground">Application Submitted</h1>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Thank you, <span className="font-medium text-foreground">{fullName}</span>. Your
+            application for <span className="font-medium text-foreground">{job.title}</span> at{" "}
+            <span className="font-medium text-foreground">{companyName}</span> has been recorded.
           </p>
-          
-          <div className="mt-6 p-5 rounded-2xl bg-muted/40 border border-border text-left w-full space-y-3">
-            <div className="flex items-center justify-between border-b border-border pb-2.5">
-              <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Submission Receipt</span>
-              <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${statusBadgeClass("active")}`}>Active Review</span>
-            </div>
-            
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between items-center py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Candidate Name:</span>
-                <span className="font-semibold text-foreground">{firstName} {lastName}</span>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Email:</span>
-                <span className="font-semibold text-foreground">{email}</span>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-border/50">
-                <span className="text-muted-foreground">Role:</span>
-                <span className="font-semibold text-foreground">{job?.title}</span>
-              </div>
-              <div className="flex justify-between items-center py-1">
-                <span className="text-muted-foreground">Resume Attached:</span>
-                <span className="font-semibold text-foreground truncate max-w-[200px] flex items-center gap-1">
-                  <FileCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
-                  <span className="truncate">{resumeFile?.name}</span>
-                </span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-            <Button 
-              onClick={() => window.location.reload()}
-              variant="outline" 
-              className="rounded-xl h-11 px-6 text-xs font-semibold"
-            >
-              Submit Another Application
-            </Button>
-            <Button 
-              asChild
-              className="rounded-xl h-11 px-6 text-xs font-bold"
-            >
-              <Link to="/dashboard">
-                Go to Platform Dashboard
-              </Link>
-            </Button>
+          <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
+            Application Reference ID:{" "}
+            <span className="font-mono font-medium text-foreground">{submittedAppId}</span>
           </div>
         </div>
       </div>
     );
   }
-
 
   return (
-    <Sheet>
-      <div className="min-h-screen bg-background text-foreground relative overflow-x-hidden pb-24">
-        {/* Ambient atmospheric lighting */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[400px] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/10 to-transparent pointer-events-none" />
-
-        {/* Top Header Navigation */}
-        <header className="border-b border-border bg-background sticky top-0 z-40 px-4 sm:px-8 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link to="/dashboard" className="flex items-center hover:opacity-90 transition-opacity" title="OFC360">
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border bg-card/80 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 sm:px-6 py-4">
+          <div className="flex items-center gap-3 min-w-0">
+            {logoSrc && !logoFailed ? (
               <img
-                src="/favicon.svg"
-                alt="OFC360"
-                className="h-8 w-8 object-contain "
+                src={logoSrc}
+                alt={`${companyName} logo`}
+                onError={() => setLogoFailed(true)}
+                className="h-10 w-10 rounded-xl border border-border bg-background object-contain p-1 shrink-0"
               />
-            </Link>
-          </div>
-        </header>
-
-        {/* Slide-out Role Details Drawer */}
-        <SheetContent 
-          side="left" 
-          className="w-full sm:max-w-xl bg-card border-r border-border text-foreground p-0 flex flex-col z-50 overflow-hidden shadow-2xl"
-        >
-          <div className="p-5 sm:p-6 border-b border-border bg-muted/30">
-            <SheetHeader className="text-left space-y-1">
-              <SheetTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-                <FileText className="h-5 w-5 text-primary" />
-                {job?.title || "Role Details & Requirements"}
-              </SheetTitle>
-              <SheetDescription className="text-xs text-muted-foreground">
-                Detailed role description, responsibilities, requirements, and benefits at OFC360.
-              </SheetDescription>
-            </SheetHeader>
-          </div>
-
-          <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
-            {/* 1. About the Role */}
-            <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
-              <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2 border-b border-border pb-2.5">
-                <FileText className="h-4 w-4 text-primary" /> About the Role
-              </h2>
-              <p className="text-foreground text-sm leading-relaxed whitespace-pre-line font-normal">
-                {job?.jobDescription || "No detailed description provided for this position."}
-              </p>
-            </div>
-
-            {/* 2. Core Skillsets Needed */}
-            <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
-              <div className="flex items-center justify-between border-b border-border pb-2.5">
-                <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                  <Award className="h-4 w-4 text-primary" /> Core Skillsets Needed
-                </h2>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
-                  {(job?.skills || []).length} Skills
-                </span>
+            ) : (
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-sm font-semibold text-primary border border-primary/20">
+                {companyInitials}
               </div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {(job?.skills || []).length === 0 ? (
-                  <span className="text-xs text-muted-foreground italic">No specific skill requirements listed.</span>
-                ) : (
-                  (job?.skills || []).map((skill: any, idx: number) => {
-                    const skillName = typeof skill === "string" ? skill : skill.skill_name || `Skill ${idx + 1}`;
-                    return (
-                      <Badge 
-                        key={idx} 
-                        variant="secondary" 
-                        className="bg-muted text-muted-foreground border border-border py-1.5 px-3 text-xs font-semibold rounded-lg"
-                      >
-                        {skillName}
-                      </Badge>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            {/* 3. Key Responsibilities */}
-            <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
-              <div className="flex items-center justify-between border-b border-border pb-2.5">
-                <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-primary" /> Key Responsibilities
-                </h2>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
-                  {responsibilitiesList.length} Items
-                </span>
-              </div>
-              <ul className="space-y-2.5 pt-1">
-                {responsibilitiesList.map((resp: string, idx: number) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-sm text-foreground leading-relaxed">
-                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/10 text-primary mt-0.5">
-                      <Check className="h-3 w-3" />
-                    </span>
-                    <span>{resp}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* 4. Role Requirements */}
-            <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
-              <div className="flex items-center justify-between border-b border-border pb-2.5">
-                <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary" /> Role Requirements
-                </h2>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
-                  {requirementsList.length} Items
-                </span>
-              </div>
-              <ul className="space-y-2.5 pt-1">
-                {requirementsList.map((req: string, idx: number) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-sm text-foreground leading-relaxed">
-                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/10 text-primary mt-0.5">
-                      <ChevronRight className="h-3 w-3" />
-                    </span>
-                    <span>{req}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* 5. Benefits & Perks */}
-            <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
-              <div className="flex items-center justify-between border-b border-border pb-2.5">
-                <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                  <Award className="h-4 w-4 text-primary" /> Perquisites & Benefits
-                </h2>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
-                  {benefitsList.length} Perks
-                </span>
-              </div>
-              <ul className="space-y-2.5 pt-1">
-                {benefitsList.map((benefit: string, idx: number) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-sm text-foreground leading-relaxed">
-                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/10 text-primary mt-0.5">
-                      <Check className="h-3 w-3" />
-                    </span>
-                    <span>{benefit}</span>
-                  </li>
-                ))}
-              </ul>
+            )}
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-foreground truncate">{companyName}</div>
+              <div className="text-xs text-muted-foreground">Careers Application Portal</div>
             </div>
           </div>
-        </SheetContent>
+          {referralCode && job.referral_enabled && (
+            <Badge variant="secondary" className="shrink-0 gap-1 text-xs">
+              <Gift className="h-3.5 w-3.5 text-primary" />
+              Employee Referral Link
+            </Badge>
+          )}
+        </div>
+      </header>
 
-        {/* Main Application Container */}
-        <main className="max-w-3xl mx-auto px-4 sm:px-6 mt-6 sm:mt-10 relative z-10 space-y-6">
-          
-          {/* Enhanced Job Header Card */}
-          <section 
-            aria-label="Job Overview"
-            className="rounded-3xl border border-border bg-card p-6 sm:p-7 shadow-sm relative overflow-hidden"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="space-y-3 flex-1 min-w-0">
-                <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight leading-snug">
-                  {job?.title || "Senior Full Stack Cloud Engineer"}
-                </h1>
+      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-6">
+        {/* Job Header + Description */}
+        <section className="rounded-2xl border border-border bg-card p-6 space-y-5">
+          <div className="space-y-3">
+            {job.category && (
+              <Badge variant="outline" className="text-xs font-medium">
+                {job.category}
+              </Badge>
+            )}
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
+              {job.title}
+            </h1>
 
-                {/* Metadata Pills */}
-                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 text-xs">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-muted/60 border border-border text-foreground shadow-xs">
-                    <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span>{job?.location || "Bangalore, India (Hybrid)"}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-muted/60 border border-border text-foreground shadow-xs">
-                    <Briefcase className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span>{job?.employmentType || "Full-time"}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-muted/60 border border-border text-foreground shadow-xs">
-                    <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span>{job?.experienceRequired || "4 - 8 Years"}</span>
-                  </div>
-                  {formattedSalary && (
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/10 border border-primary/20 text-primary font-semibold shadow-xs">
-                      <IndianRupee className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span>{formattedSalary}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <SheetTrigger asChild>
-                <Button 
-                  variant="outline"
-                  type="button"
-                  className="text-xs font-semibold gap-2 rounded-xl shrink-0 cursor-pointer"
-                >
-                  <FileText className="h-4 w-4 text-primary" />
-                  <span>View Full Details</span>
-                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
-                </Button>
-              </SheetTrigger>
-            </div>
-          </section>
-
-          {/* Form Container */}
-          <div 
-            id="apply-form" 
-            className="w-full rounded-3xl border border-border bg-card p-6 sm:p-9 shadow-sm relative"
-          >
-            <div className="mb-8 pb-5 border-b border-border">
-              <h2 className="text-lg font-bold text-foreground tracking-tight font-display flex items-center gap-2">
-                Candidate Application Form
-              </h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                Please complete the form below. Fields marked with <span className="text-destructive font-bold">*</span> are required for committee review.
-              </p>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs sm:text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <Building2 className="h-4 w-4 shrink-0" />
+                {job.department}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 shrink-0" />
+                {job.location}
+                {job.work_mode ? ` (${job.work_mode})` : ""}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Briefcase className="h-4 w-4 shrink-0" />
+                {formatEmploymentType(job.employment_type)}
+              </span>
+              {experienceText && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 shrink-0" />
+                  {experienceText}
+                </span>
+              )}
+              {job.application_deadline && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="h-4 w-4 shrink-0" />
+                  Apply by {new Date(job.application_deadline).toLocaleDateString()}
+                </span>
+              )}
             </div>
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-8">
-              
-              {/* ── SECTION 1: Resume / CV Upload ──────────────────── */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="resume" className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-                    <FileText className="h-4 w-4 text-primary" />
-                    <span>Upload Resume / Curriculum Vitae</span>
-                    <span className="text-destructive font-bold">*</span>
-                  </label>
-                  <span className="text-[11px] text-muted-foreground">PDF, DOC, DOCX (Max 5MB)</span>
-                </div>
+            {salaryRangeText && (
+              <div className="inline-flex items-center rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-sm font-medium text-foreground">
+                Compensation: {salaryRangeText}
+              </div>
+            )}
 
-                {resumeFile ? (
-                  /* Attached File Card with size and Change/Remove actions */
-                  <div className="rounded-2xl border border-border bg-muted/40 p-4 sm:p-5 flex items-center justify-between gap-4 transition-all shadow-sm">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 border border-primary/20 text-primary">
-                        <FileCheck className="h-6 w-6" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-foreground truncate max-w-[220px] sm:max-w-md">
-                          {resumeFile.name}
-                        </p>
-                        <div className="flex items-center gap-2 mt-0.5 text-xs text-muted-foreground">
-                          <span>{(resumeFile.size / (1024 * 1024)).toFixed(2)} MB</span>
-                          <span className="h-1 w-1 rounded-full bg-muted-foreground" />
-                          <span className="text-primary font-medium">Ready for parsing</span>
-                        </div>
-                      </div>
-                    </div>
+            {skillChips.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {skillChips.map((skill) => (
+                  <Badge key={skill} variant="secondary" className="text-xs font-normal">
+                    {skill}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <label 
-                        htmlFor="resume-change"
-                        className="cursor-pointer text-xs font-semibold text-foreground hover:bg-muted bg-background px-3 py-1.5 rounded-xl transition-all inline-flex items-center gap-1.5 border border-border"
-                      >
-                        <RefreshCw className="h-3 w-3" /> Change
-                      </label>
-                      <input 
-                        type="file" 
-                        id="resume-change" 
-                        onChange={handleFileChange}
-                        accept=".pdf,.doc,.docx"
-                        className="hidden"
-                      />
-                      <button
-                        type="button"
-                        onClick={removeResumeFile}
-                        className="cursor-pointer text-muted-foreground hover:text-destructive hover:bg-destructive/10 p-2 rounded-xl transition-colors"
-                        title="Remove resume"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  /* Premium Drag & Drop Upload Zone */
-                  <div 
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
-                    className={`relative border-2 border-dashed rounded-2xl p-6 sm:p-8 transition-all text-center flex flex-col items-center justify-center min-h-[140px] group cursor-pointer ${
-    isDragging 
-      ? "border-primary bg-primary/10" 
-      : errors.resume && touched.resume
-      ? "border-destructive bg-destructive/5"
-      : "border-border bg-muted/50 hover:bg-muted"
-  }`}
-                  >
-                    <input 
-                      ref={fileInputRef}
-                      type="file" 
-                      id="resume" 
-                      onChange={handleFileChange}
-                      accept=".pdf,.doc,.docx"
-                      className="hidden"
-                    />
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 border border-primary/20 text-primary transition-all group-hover:scale-105">
-                        <UploadCloud className="h-6 w-6" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">
-                          <span className="text-primary underline underline-offset-4 ">Click to upload</span> or drag and drop your resume
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Supported formats: PDF, DOC, DOCX up to 5MB
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                {errors.resume && touched.resume && (
-                  <p className="text-xs text-destructive flex items-center gap-1.5 mt-1">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                    <span>{errors.resume}</span>
-                  </p>
-                )}
+          <div className="border-t border-border pt-5 prose prose-sm dark:prose-invert max-w-none text-foreground [&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_p]:mb-2.5">
+            <ReactMarkdown>{job.job_description}</ReactMarkdown>
+          </div>
+        </section>
+
+        {/* Application Form */}
+        <section className="rounded-2xl border border-border bg-card p-6">
+          <div className="mb-5">
+            <h2 className="text-lg font-semibold text-foreground">Apply for this Position</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              No OFC360 employee account is required to apply. Fields marked * are required.
+            </p>
+          </div>
+
+          {submitError && (
+            <div
+              role="alert"
+              className="mb-5 flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{submitError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="apply-full-name">Full Name *</Label>
+                <Input
+                  id="apply-full-name"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter your full name"
+                />
               </div>
 
-              {/* ── SECTION 2: Personal Information ────────────────── */}
-              <div className="space-y-4 pt-4 border-t border-border">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-5 w-5 place-items-center rounded-full bg-primary/10 text-primary text-[11px] font-bold">1</span>
-                  <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                    Personal Information
-                  </h3>
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="apply-email">Email Address *</Label>
+                <Input
+                  id="apply-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                />
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* First Name */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="firstName" className="block text-xs font-medium text-foreground">
-                      First Name <span className="text-destructive font-bold">*</span>
-                    </label>
-                    <div className="relative">
-                      <Input 
-                        id="firstName"
-                        type="text" 
-                        required 
-                        value={firstName}
-                        placeholder="e.g. Vikram"
-                        onChange={(e) => {
-                          setFirstName(e.target.value);
-                          if (errors.firstName) {
-                            setErrors((p) => { const n = { ...p }; delete n.firstName; return n; });
-                          }
-                        }}
-                        onBlur={() => handleBlur("firstName")}
-                        className={`h-11 rounded-xl text-sm px-4 ${
-                          errors.firstName && touched.firstName ? "border-destructive" : ""
-                        }`}
-                      />
-                    </div>
-                    {errors.firstName && touched.firstName && (
-                      <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        <span>{errors.firstName}</span>
-                      </p>
-                    )}
-                  </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="apply-phone">Mobile Number *</Label>
+                <Input
+                  id="apply-phone"
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. +91 98765 43210"
+                />
+              </div>
 
-                  {/* Last Name */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="lastName" className="block text-xs font-medium text-foreground">
-                      Last Name <span className="text-destructive font-bold">*</span>
-                    </label>
-                    <div className="relative">
-                      <Input 
-                        id="lastName"
-                        type="text" 
-                        required 
-                        value={lastName}
-                        placeholder="e.g. Malhotra"
-                        onChange={(e) => {
-                          setLastName(e.target.value);
-                          if (errors.lastName) {
-                            setErrors((p) => { const n = { ...p }; delete n.lastName; return n; });
-                          }
-                        }}
-                        onBlur={() => handleBlur("lastName")}
-                        className={`h-11 rounded-xl text-sm px-4 ${
-                          errors.lastName && touched.lastName ? "border-destructive" : ""
-                        }`}
-                      />
-                    </div>
-                    {errors.lastName && touched.lastName && (
-                      <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        <span>{errors.lastName}</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="apply-location">Current Location *</Label>
+                <Input
+                  id="apply-location"
+                  required
+                  value={currentLocation}
+                  onChange={(e) => setCurrentLocation(e.target.value)}
+                  placeholder="City / State"
+                />
+              </div>
 
-                {/* Email Address */}
+              <div className="space-y-1.5">
+                <Label htmlFor="apply-experience">Total Experience (Years) *</Label>
+                <Input
+                  id="apply-experience"
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  required
+                  value={totalExperience}
+                  onChange={(e) => setTotalExperience(e.target.value)}
+                  placeholder="0 for Fresher"
+                />
+              </div>
+
+              {formCfg.linkedin !== "hidden" && (
                 <div className="space-y-1.5">
-                  <label htmlFor="email" className="block text-xs font-medium text-foreground">
-                    Email Address <span className="text-destructive font-bold">*</span>
-                  </label>
-                  <div className="relative">
-                    <Mail className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-                    <Input 
-                      id="email"
-                      type="email" 
-                      required 
-                      value={email}
-                      placeholder="vikram.malhotra@example.com"
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (errors.email) {
-                          setErrors((p) => { const n = { ...p }; delete n.email; return n; });
-                        }
-                      }}
-                      onBlur={() => handleBlur("email")}
-                      className={`pl-10 h-11 rounded-xl text-sm ${
-                        errors.email && touched.email ? "border-destructive" : ""
-                      }`}
-                    />
-                  </div>
-                  {errors.email && touched.email && (
-                    <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                      <AlertCircle className="h-3 w-3 shrink-0" />
-                      <span>{errors.email}</span>
-                    </p>
-                  )}
-                </div>
-
-                {/* Phone Number with country selector */}
-                <div className="space-y-1.5">
-                  <label htmlFor="phone" className="block text-xs font-medium text-foreground">
-                    Phone Number <span className="text-destructive font-bold">*</span>
-                  </label>
-                  <div className="flex gap-2.5">
-                    <Select value={countryCode} onValueChange={setCountryCode}>
-                      <SelectTrigger className="w-[125px] shrink-0 text-xs h-11 rounded-xl px-3">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="bg-popover border-border text-popover-foreground text-xs rounded-xl shadow-lg">
-                        {COUNTRY_CODES.map((c) => (
-                          <SelectItem key={c.code} value={c.code}>
-                            {c.flag} {c.code}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    
-                    <div className="relative flex-1">
-                      <Phone className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-                      <Input 
-                        id="phone"
-                        type="tel" 
-                        required 
-                        value={phone}
-                        placeholder="98765 43210"
-                        onChange={(e) => {
-                          setPhone(e.target.value);
-                          if (errors.phone) {
-                            setErrors((p) => { const n = { ...p }; delete n.phone; return n; });
-                          }
-                        }}
-                        onBlur={() => handleBlur("phone")}
-                        className={`pl-10 h-11 rounded-xl text-sm ${
-                          errors.phone && touched.phone ? "border-destructive" : ""
-                        }`}
-                      />
-                    </div>
-                  </div>
-                  {errors.phone && touched.phone && (
-                    <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                      <AlertCircle className="h-3 w-3 shrink-0" />
-                      <span>{errors.phone}</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* ── SECTION 3: Current Location ────────────────────── */}
-              <div className="space-y-4 pt-4 border-t border-border">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-5 w-5 place-items-center rounded-full bg-primary/10 text-primary text-[11px] font-bold">2</span>
-                  <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                    Current Location
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  {/* City */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="city" className="block text-xs font-medium text-foreground">
-                      City <span className="text-destructive font-bold">*</span>
-                    </label>
-                    <Input 
-                      id="city"
-                      type="text" 
-                      required 
-                      value={city}
-                      placeholder="e.g. Bangalore"
-                      onChange={(e) => {
-                        setCity(e.target.value);
-                        if (errors.city) {
-                          setErrors((p) => { const n = { ...p }; delete n.city; return n; });
-                        }
-                      }}
-                      onBlur={() => handleBlur("city")}
-                      className={`h-11 rounded-xl text-sm px-4 ${
-                        errors.city && touched.city ? "border-destructive" : ""
-                      }`}
-                    />
-                    {errors.city && touched.city && (
-                      <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        <span>{errors.city}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* State */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="state" className="block text-xs font-medium text-foreground">
-                      State / Province <span className="text-destructive font-bold">*</span>
-                    </label>
-                    <Input 
-                      id="state"
-                      type="text" 
-                      required 
-                      value={state}
-                      placeholder="e.g. Karnataka"
-                      onChange={(e) => {
-                        setState(e.target.value);
-                        if (errors.state) {
-                          setErrors((p) => { const n = { ...p }; delete n.state; return n; });
-                        }
-                      }}
-                      onBlur={() => handleBlur("state")}
-                      className={`h-11 rounded-xl text-sm px-4 ${
-                        errors.state && touched.state ? "border-destructive" : ""
-                      }`}
-                    />
-                    {errors.state && touched.state && (
-                      <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        <span>{errors.state}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Country */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="country" className="block text-xs font-medium text-foreground">
-                      Country <span className="text-destructive font-bold">*</span>
-                    </label>
-                    <Input 
-                      id="country"
-                      type="text" 
-                      required 
-                      value={country}
-                      placeholder="e.g. India"
-                      onChange={(e) => {
-                        setCountry(e.target.value);
-                        if (errors.country) {
-                          setErrors((p) => { const n = { ...p }; delete n.country; return n; });
-                        }
-                      }}
-                      onBlur={() => handleBlur("country")}
-                      className={`h-11 rounded-xl text-sm px-4 ${
-                        errors.country && touched.country ? "border-destructive" : ""
-                      }`}
-                    />
-                    {errors.country && touched.country && (
-                      <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        <span>{errors.country}</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* ── SECTION 4: Professional Details ─────────────────── */}
-              <div className="space-y-4 pt-4 border-t border-border">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-5 w-5 place-items-center rounded-full bg-primary/10 text-primary text-[11px] font-bold">3</span>
-                  <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                    Professional Details
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Experience */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="exp" className="block text-xs font-medium text-foreground">
-                      Total Experience (Years) <span className="text-destructive font-bold">*</span>
-                    </label>
-                    <Input 
-                      id="exp"
-                      type="number" 
-                      min="0"
-                      step="0.5"
-                      required 
-                      value={experienceYears}
-                      placeholder="e.g. 5.5"
-                      onChange={(e) => {
-                        setExperienceYears(e.target.value);
-                        if (errors.experienceYears) {
-                          setErrors((p) => { const n = { ...p }; delete n.experienceYears; return n; });
-                        }
-                      }}
-                      onBlur={() => handleBlur("experienceYears")}
-                      className={`h-11 rounded-xl text-sm px-4 ${
-                        errors.experienceYears && touched.experienceYears ? "border-destructive" : ""
-                      }`}
-                    />
-                    {errors.experienceYears && touched.experienceYears && (
-                      <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        <span>{errors.experienceYears}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Highest Qualification */}
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-foreground">
-                      Highest Qualification <span className="text-destructive font-bold">*</span>
-                    </label>
-                    <Select 
-                      value={highestQualification} 
-                      onValueChange={(val) => {
-                        setHighestQualification(val);
-                        if (errors.highestQualification) {
-                          setErrors((p) => { const n = { ...p }; delete n.highestQualification; return n; });
-                        }
-                      }}
-                    >
-                      <SelectTrigger className={`w-full text-sm h-11 rounded-xl px-4 ${
-                        errors.highestQualification && touched.highestQualification ? "border-destructive" : ""
-                      }`}>
-                        <SelectValue placeholder="Select degree / qualification" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-popover border-border text-popover-foreground text-xs max-h-60 rounded-xl shadow-lg">
-                        {QUALIFICATION_OPTIONS.map((q) => (
-                          <SelectItem key={q} value={q}>
-                            {q}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {errors.highestQualification && touched.highestQualification && (
-                      <p className="text-xs text-destructive flex items-center gap-1 mt-1">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        <span>{errors.highestQualification}</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Current Company */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="company" className="block text-xs font-medium text-foreground">
-                      Current / Most Recent Company
-                    </label>
-                    <div className="relative">
-                      <Building2 className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-                      <Input 
-                        id="company"
-                        placeholder="e.g. Razorpay / Microsoft"
-                        value={currentCompany}
-                        onChange={(e) => setCurrentCompany(e.target.value)}
-                        className="pl-10 h-11 rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Current Designation */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="designation" className="block text-xs font-medium text-foreground">
-                      Current Designation / Job Title
-                    </label>
-                    <div className="relative">
-                      <Briefcase className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-                      <Input 
-                        id="designation"
-                        placeholder="e.g. Senior Software Engineer"
-                        value={currentDesignation}
-                        onChange={(e) => setCurrentDesignation(e.target.value)}
-                        className="pl-10 h-11 rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* ── SECTION 5: Compensation & Notice Period ─────────── */}
-              <div className="space-y-4 pt-4 border-t border-border">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-5 w-5 place-items-center rounded-full bg-primary/10 text-primary text-[11px] font-bold">4</span>
-                  <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                    Compensation & Availability
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Current CTC */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="currentCtc" className="block text-xs font-medium text-foreground">
-                      Current CTC (Annual INR)
-                    </label>
-                    <div className="relative">
-                      <DollarSign className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-                      <Input 
-                        id="currentCtc"
-                        type="number"
-                        placeholder="e.g. 2400000"
-                        value={currentCtc}
-                        onChange={(e) => setCurrentCtc(e.target.value)}
-                        className="pl-10 h-11 rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Expected CTC */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="expectedCtc" className="block text-xs font-medium text-foreground">
-                      Expected CTC (Annual INR)
-                    </label>
-                    <div className="relative">
-                      <DollarSign className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-                      <Input 
-                        id="expectedCtc"
-                        type="number"
-                        placeholder="e.g. 3200000"
-                        value={expectedCtc}
-                        onChange={(e) => setExpectedCtc(e.target.value)}
-                        className="pl-10 h-11 rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Notice Period */}
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-foreground">
-                    Notice Period / Joining Availability
-                  </label>
-                  <Select value={noticePeriod} onValueChange={setNoticePeriod}>
-                    <SelectTrigger className="w-full text-sm h-11 rounded-xl px-4">
-                      <SelectValue placeholder="Select current notice period" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-popover border-border text-popover-foreground text-xs rounded-xl shadow-lg">
-                      {NOTICE_PERIOD_OPTIONS.map((opt) => (
-                        <SelectItem key={opt} value={opt}>
-                          {opt}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* ── SECTION 6: Online Profiles & Cover Letter ───────── */}
-              <div className="space-y-4 pt-4 border-t border-border">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-5 w-5 place-items-center rounded-full bg-primary/10 text-primary text-[11px] font-bold">5</span>
-                  <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                    Online Profiles & Note
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* LinkedIn */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="linkedin" className="block text-xs font-medium text-foreground">
-                      LinkedIn Profile URL
-                    </label>
-                    <div className="relative">
-                      <Linkedin className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-                      <Input 
-                        id="linkedin"
-                        placeholder="https://linkedin.com/in/username"
-                        type="url"
-                        value={linkedinUrl}
-                        onChange={(e) => setLinkedinUrl(e.target.value)}
-                        className="pl-10 h-11 rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Portfolio / GitHub */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="portfolio" className="block text-xs font-medium text-foreground">
-                      GitHub / Portfolio URL
-                    </label>
-                    <div className="relative">
-                      <Globe className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground pointer-events-none" />
-                      <Input 
-                        id="portfolio"
-                        placeholder="https://github.com/username"
-                        type="url"
-                        value={portfolioUrl}
-                        onChange={(e) => setPortfolioUrl(e.target.value)}
-                        className="pl-10 h-11 rounded-xl text-sm"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Cover Letter */}
-                <div className="space-y-1.5">
-                  <label htmlFor="coverLetter" className="block text-xs font-medium text-foreground">
-                    Cover Letter or Introduction <span className="text-muted-foreground font-normal">(Optional)</span>
-                  </label>
-                  <Textarea 
-                    id="coverLetter"
-                    rows={3} 
-                    placeholder="Tell us about relevant projects, architecture experience, or what excites you about building at OFC360..."
-                    value={coverLetter}
-                    onChange={(e) => setCoverLetter(e.target.value)}
-                    className="rounded-xl text-sm p-3.5 leading-relaxed resize-none"
+                  <Label htmlFor="apply-linkedin" className="inline-flex items-center gap-1">
+                    <Linkedin className="h-3.5 w-3.5" />
+                    LinkedIn Profile {formCfg.linkedin === "required" ? "*" : "(Optional)"}
+                  </Label>
+                  <Input
+                    id="apply-linkedin"
+                    type="url"
+                    required={formCfg.linkedin === "required"}
+                    value={linkedinUrl}
+                    onChange={(e) => setLinkedinUrl(e.target.value)}
+                    placeholder="https://linkedin.com/in/your-profile"
                   />
                 </div>
-              </div>
+              )}
+            </div>
 
-              {/* ── SECTION 7: Declaration & Checkbox ──────────────── */}
-              <div className="pt-2">
-                <label 
-                  htmlFor="declaration" 
-                  className={`flex items-start gap-3.5 p-4 rounded-2xl border transition-all cursor-pointer select-none ${
-    errors.declaration && touched.declaration 
-      ? "border-destructive bg-destructive/5" 
-      : declarationChecked
-      ? "border-primary/40 bg-primary/5"
-      : "border-border bg-card hover:bg-muted/50"
-  }`}
-                >
-                  <Checkbox 
-                    id="declaration" 
-                    checked={declarationChecked}
-                    onCheckedChange={(checked) => {
-                      setDeclarationChecked(!!checked);
-                      if (errors.declaration) {
-                        setErrors((p) => { const n = { ...p }; delete n.declaration; return n; });
-                      }
+            {formCfg.skills !== "hidden" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="apply-skills">
+                  Relevant Skills {formCfg.skills === "required" ? "*" : "(Optional)"}
+                </Label>
+                <Input
+                  id="apply-skills"
+                  required={formCfg.skills === "required"}
+                  value={relevantSkills}
+                  onChange={(e) => setRelevantSkills(e.target.value)}
+                  placeholder="Comma-separated skills relevant to this role"
+                />
+              </div>
+            )}
+
+            {formCfg.cover_letter !== "hidden" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="apply-cover-letter">
+                  Cover Letter {formCfg.cover_letter === "required" ? "*" : "(Optional)"}
+                </Label>
+                <Textarea
+                  id="apply-cover-letter"
+                  rows={3}
+                  required={formCfg.cover_letter === "required"}
+                  value={coverLetter}
+                  onChange={(e) => setCoverLetter(e.target.value)}
+                  placeholder="Briefly highlight why you are a good fit for this role..."
+                />
+              </div>
+            )}
+
+            {/* Resume Upload */}
+            <div className="space-y-1.5">
+              <Label htmlFor="apply-resume">Resume Upload (PDF, DOC, DOCX — Max 5 MB) *</Label>
+              <input
+                id="apply-resume"
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx"
+                className="sr-only"
+                onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
+              />
+              {resumeFile ? (
+                <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-4 py-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileCheck className="h-5 w-5 text-emerald-500 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium truncate">{resumeFile.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {(resumeFile.size / 1024).toFixed(0)} KB
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setResumeFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
                     }}
-                    className="mt-0.5"
-                  />
-                  <div className="space-y-0.5 text-xs">
-                    <span className="text-foreground font-medium leading-relaxed block">
-                      I certify that all details provided in this application are accurate and complete to the best of my knowledge. <span className="text-destructive font-bold">*</span>
-                    </span>
-                    <span className="text-[11px] text-muted-foreground leading-normal block">
-                      By submitting, you agree to our candidate privacy policy and processing of your application for talent evaluation.
-                    </span>
-                  </div>
-                </label>
-                {errors.declaration && touched.declaration && (
-                  <p className="text-xs text-destructive flex items-center gap-1.5 mt-1.5 ml-1">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                    <span>{errors.declaration}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* ── SECTION 8: Submit Action Button ─────────────────── */}
-              <div className="pt-2 flex justify-end">
-                <Button 
-                  type="submit" 
-                  disabled={submitting}
-                  className="w-auto h-10 px-6 rounded-xl font-semibold flex items-center justify-center gap-2 cursor-pointer text-xs sm:text-sm tracking-wide"
+                    aria-label="Remove resume"
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-4 py-6 text-center hover:border-primary/60 hover:bg-muted/40 transition-colors"
                 >
-                  {submitting ? (
-                    <>
-                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                      <span>Submitting...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="h-3.5 w-3.5" />
-                      <span>Submit Application</span>
-                    </>
-                  )}
-                </Button>
-              </div>
+                  <UploadCloud className="h-6 w-6 text-primary" />
+                  <span className="text-sm font-medium text-foreground">
+                    Click to upload your resume
+                  </span>
+                  <span className="text-xs text-muted-foreground">PDF, DOC, or DOCX up to 5 MB</span>
+                </button>
+              )}
+            </div>
 
-            </form>
-          </div>
-        </main>
-      </div>
-    </Sheet>
+            {/* Privacy Consent */}
+            <div className="flex items-start gap-2.5 rounded-xl border border-border/80 bg-muted/20 p-3.5">
+              <Checkbox
+                id="apply-privacy-consent"
+                checked={privacyConsent}
+                onCheckedChange={(checked) => setPrivacyConsent(checked === true)}
+                className="mt-0.5"
+              />
+              <label
+                htmlFor="apply-privacy-consent"
+                className="text-xs leading-relaxed text-muted-foreground cursor-pointer"
+              >
+                I confirm that the details shared in this application are accurate and consent to{" "}
+                {companyName} processing my application data for recruitment purposes. *
+              </label>
+            </div>
+
+            <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+              {submitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Submitting Application...
+                </>
+              ) : (
+                <>
+                  <Send className="mr-2 h-4 w-4" />
+                  Submit Application
+                </>
+              )}
+            </Button>
+          </form>
+        </section>
+      </main>
+    </div>
   );
 }
+
+export default CandidateJobApplicationPage;

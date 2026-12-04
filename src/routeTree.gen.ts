@@ -134,6 +134,7 @@ import { Route as DashboardAutopilotRulesRouteImport } from './routes/dashboard.
 import { Route as DashboardAutopilotSettingsRouteImport } from './routes/dashboard.autopilot.settings'
 import { Route as DashboardConnectIndexRouteImport } from './routes/dashboard.connect.index'
 import { Route as DashboardEmployeePayrollRouteImport } from './routes/dashboard.employee.payroll'
+import { Route as DashboardEmployeeReferralsRouteImport } from './routes/dashboard.employee_.referrals'
 import { Route as DashboardExecutiveIndexRouteImport } from './routes/dashboard.executive.index'
 import { Route as DashboardExecutiveCeoRouteImport } from './routes/dashboard.executive.ceo'
 import { Route as DashboardExecutiveCfoRouteImport } from './routes/dashboard.executive.cfo'
@@ -975,6 +976,12 @@ const DashboardEmployeePayrollRoute =
     id: '/payroll',
     path: '/payroll',
     getParentRoute: () => DashboardEmployeeRoute,
+  } as any)
+const DashboardEmployeeReferralsRoute =
+  DashboardEmployeeReferralsRouteImport.update({
+    id: '/employee_/referrals',
+    path: '/employee/referrals',
+    getParentRoute: () => DashboardRoute,
   } as any)
 const DashboardExecutiveIndexRoute = DashboardExecutiveIndexRouteImport.update({
   id: '/',
@@ -2255,6 +2262,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/autopilot/rules': typeof DashboardAutopilotRulesRoute
   '/dashboard/autopilot/settings': typeof DashboardAutopilotSettingsRoute
   '/dashboard/employee/payroll': typeof DashboardEmployeePayrollRoute
+  '/dashboard/employee/referrals': typeof DashboardEmployeeReferralsRoute
   '/dashboard/executive/ceo': typeof DashboardExecutiveCeoRouteWithChildren
   '/dashboard/executive/cfo': typeof DashboardExecutiveCfoRoute
   '/dashboard/executive/cio': typeof DashboardExecutiveCioRouteWithChildren
@@ -2559,6 +2567,7 @@ export interface FileRoutesByTo {
   '/dashboard/autopilot/rules': typeof DashboardAutopilotRulesRoute
   '/dashboard/autopilot/settings': typeof DashboardAutopilotSettingsRoute
   '/dashboard/employee/payroll': typeof DashboardEmployeePayrollRoute
+  '/dashboard/employee/referrals': typeof DashboardEmployeeReferralsRoute
   '/dashboard/executive/cfo': typeof DashboardExecutiveCfoRoute
   '/dashboard/executive/cmo': typeof DashboardExecutiveCmoRoute
   '/dashboard/executive/coo': typeof DashboardExecutiveCooRoute
@@ -2879,6 +2888,7 @@ export interface FileRoutesById {
   '/dashboard/autopilot/rules': typeof DashboardAutopilotRulesRoute
   '/dashboard/autopilot/settings': typeof DashboardAutopilotSettingsRoute
   '/dashboard/employee/payroll': typeof DashboardEmployeePayrollRoute
+  '/dashboard/employee_/referrals': typeof DashboardEmployeeReferralsRoute
   '/dashboard/executive/ceo': typeof DashboardExecutiveCeoRouteWithChildren
   '/dashboard/executive/cfo': typeof DashboardExecutiveCfoRoute
   '/dashboard/executive/cio': typeof DashboardExecutiveCioRouteWithChildren
@@ -3206,6 +3216,7 @@ export interface FileRouteTypes {
     | '/dashboard/autopilot/rules'
     | '/dashboard/autopilot/settings'
     | '/dashboard/employee/payroll'
+    | '/dashboard/employee/referrals'
     | '/dashboard/executive/ceo'
     | '/dashboard/executive/cfo'
     | '/dashboard/executive/cio'
@@ -3510,6 +3521,7 @@ export interface FileRouteTypes {
     | '/dashboard/autopilot/rules'
     | '/dashboard/autopilot/settings'
     | '/dashboard/employee/payroll'
+    | '/dashboard/employee/referrals'
     | '/dashboard/executive/cfo'
     | '/dashboard/executive/cmo'
     | '/dashboard/executive/coo'
@@ -3829,6 +3841,7 @@ export interface FileRouteTypes {
     | '/dashboard/autopilot/rules'
     | '/dashboard/autopilot/settings'
     | '/dashboard/employee/payroll'
+    | '/dashboard/employee_/referrals'
     | '/dashboard/executive/ceo'
     | '/dashboard/executive/cfo'
     | '/dashboard/executive/cio'
@@ -4953,6 +4966,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/employee/payroll'
       preLoaderRoute: typeof DashboardEmployeePayrollRouteImport
       parentRoute: typeof DashboardEmployeeRoute
+    }
+    '/dashboard/employee_/referrals': {
+      id: '/dashboard/employee_/referrals'
+      path: '/employee/referrals'
+      fullPath: '/dashboard/employee/referrals'
+      preLoaderRoute: typeof DashboardEmployeeReferralsRouteImport
+      parentRoute: typeof DashboardRoute
     }
     '/dashboard/executive/': {
       id: '/dashboard/executive/'
@@ -7202,6 +7222,7 @@ interface DashboardRouteChildren {
   DashboardVisitorsRoute: typeof DashboardVisitorsRoute
   DashboardWorkforceRoute: typeof DashboardWorkforceRouteWithChildren
   DashboardIndexRoute: typeof DashboardIndexRoute
+  DashboardEmployeeReferralsRoute: typeof DashboardEmployeeReferralsRoute
   DashboardPeopleIndexRoute: typeof DashboardPeopleIndexRoute
 }
 
@@ -7257,6 +7278,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardVisitorsRoute: DashboardVisitorsRoute,
   DashboardWorkforceRoute: DashboardWorkforceRouteWithChildren,
   DashboardIndexRoute: DashboardIndexRoute,
+  DashboardEmployeeReferralsRoute: DashboardEmployeeReferralsRoute,
   DashboardPeopleIndexRoute: DashboardPeopleIndexRoute,
 }
 

@@ -57,7 +57,8 @@ export const ROUTE_ROLE_ACCESS: Record<string, AppRole[]> = {
   // ── Company Analytics & Intelligence Routes ─────────────────────
   "/dashboard/analytics": ["hr_admin", "executive", "manager"],
 
-  // ── Recruitment (ATS) Routes (RECRUITER & HR_ADMIN) ─────────────
+  // ── Recruitment (ATS) Routes (RECRUITER, HR_ADMIN & permitted MANAGER) ──
+  "/dashboard/recruitment/jobs/new": ["hr_admin", "recruiter", "manager"],
   "/dashboard/recruitment/hiring-manager": ["hr_admin", "manager", "recruiter"],
   "/dashboard/recruitment/requisitions": ["hr_admin", "manager", "recruiter"],
   "/dashboard/recruitment/interviews": ["hr_admin", "manager", "recruiter"],
@@ -111,6 +112,7 @@ export const ROUTE_ROLE_ACCESS: Record<string, AppRole[]> = {
   "/dashboard/settings/audit-logs": SYSTEM_ADMIN_ROLES,
 
   // ── Employee Self-Service ───────────────────────────────────────
+  "/dashboard/employee/referrals": ALL_COMPANY_ROLES,
   "/dashboard/employee": ["employee", "hr_admin"],
 
   // ── Attendance, Shifts, Rosters & Holidays ─────────────────────

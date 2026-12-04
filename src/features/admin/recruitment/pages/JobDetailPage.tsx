@@ -561,7 +561,17 @@ export function JobDetailPage() {
               <span className="flex items-center"><Building className="mr-1.5 h-3.5 w-3.5" />{job.department}</span>
               <span className="flex items-center"><MapPin className="mr-1.5 h-3.5 w-3.5" />{job.location} ({job.workMode})</span>
               <span className="flex items-center"><Calendar className="mr-1.5 h-3.5 w-3.5" />{job.employmentType}</span>
-              <span className="flex items-center"><DollarSign className="mr-1.5 h-3.5 w-3.5" />{fmtMoney(job.salaryMin, "INR")} – {fmtMoney(job.salaryMax, "INR")}</span>
+              {job.salaryMin > 0 || job.salaryMax > 0 ? (
+                <span className="flex items-center">
+                  <DollarSign className="mr-1.5 h-3.5 w-3.5" />
+                  {fmtMoney(job.salaryMin, job.currency || "INR")} – {fmtMoney(job.salaryMax, job.currency || "INR")}
+                </span>
+              ) : (
+                <span className="flex items-center text-muted-foreground">
+                  <DollarSign className="mr-1.5 h-3.5 w-3.5" />
+                  Compensation Not Disclosed
+                </span>
+              )}
             </div>
             {!editing && (
               <div className="grid grid-cols-2 gap-4 pt-2 md:grid-cols-4">

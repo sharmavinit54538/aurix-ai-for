@@ -1,18 +1,37 @@
 export type ID = string;
 
 export type JobStatus = "active" | "draft" | "closed" | "archived";
-export type EmploymentType = "Full-time" | "Part-time" | "Contract" | "Internship" | "Temporary";
-export type WorkMode = "Remote" | "Hybrid" | "Onsite";
+export type EmploymentType =
+  | "Full-time"
+  | "Part-time"
+  | "Contract"
+  | "Internship"
+  | "Temporary"
+  | "Freelance";
+export type WorkMode = "On-site" | "Remote" | "Hybrid" | "Field-based" | "Onsite";
+export type ApplicationFieldRequirement = "required" | "optional" | "hidden";
+
+export interface ApplicationFormConfig {
+  skills?: ApplicationFieldRequirement;
+  linkedin?: ApplicationFieldRequirement;
+  cover_letter?: ApplicationFieldRequirement;
+  current_location?: ApplicationFieldRequirement;
+}
 
 export interface Job {
   id: ID;
   title: string;
+  category?: string;
   department: string;
   employmentType: EmploymentType;
+  experienceLevel?: string;
   experience: string;
+  minExperience?: number;
+  maxExperience?: number;
   skills: string[];
   salaryMin: number;
   salaryMax: number;
+  salaryVisible?: boolean;
   currency: string;
   vacancies: number;
   location: string;
@@ -21,12 +40,52 @@ export interface Job {
   responsibilities: string[];
   requirements: string[];
   benefits: string[];
+  applicationDeadline?: string;
+  referralEnabled?: boolean;
+  referralBonusAmount?: number | null;
+  referralDeadline?: string | null;
+  referralEligibility?: string | null;
+  referralInstructions?: string | null;
+  applicationFormConfig?: ApplicationFormConfig;
+  uniqueKey?: string;
+  publicUrl?: string;
   hiringManager: string;
   recruiter: string;
   status: JobStatus;
   publishedAt: string;
   closingAt: string;
   applicants: number;
+}
+
+export interface EmployeeReferralLinkInfo {
+  job_id: string;
+  job_title: string;
+  referral_code: string;
+  referral_url: string;
+  referral_bonus_amount?: number | null;
+  referral_deadline?: string | null;
+  referral_eligibility?: string | null;
+  referral_instructions?: string | null;
+}
+
+export interface EmployeeReferralRecord {
+  id: string;
+  job_id?: string | null;
+  job_title?: string | null;
+  candidate_id?: string | null;
+  candidate_name?: string | null;
+  candidate_email?: string | null;
+  candidate_phone?: string | null;
+  employee_id?: string | null;
+  referrer_name?: string | null;
+  application_id?: string | null;
+  referral_code?: string | null;
+  status: string;
+  reward_amount?: number | null;
+  reward_status?: string | null;
+  bonus_eligible?: boolean;
+  notes?: string | null;
+  created_at?: string;
 }
 
 export type Stage =

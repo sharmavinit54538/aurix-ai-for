@@ -15,6 +15,7 @@ import {
   Clock,
   Download,
   FileText,
+  Gift,
   Info,
   Package,
   TrendingDown,
@@ -143,13 +144,14 @@ const EMP_QUICK_ACTIONS = [
   { label: "View Payslip", icon: Download, link: "/dashboard/payroll/payslips" },
   { label: "My Documents", icon: FileText, link: "/dashboard/documents" },
   { label: "My Assets", icon: Package, link: "/dashboard/assets" },
+  { label: "Refer a Candidate", icon: Gift, link: "/dashboard/employee/referrals" },
   { label: "AI Assistant", icon: Bot, link: "/ai/chat-assistant" },
 ];
 
 function QuickActionBar() {
   return (
     <section aria-label="Daily tasks and quick actions">
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
         {EMP_QUICK_ACTIONS.map((a) => {
           const Icon = a.icon;
           return (

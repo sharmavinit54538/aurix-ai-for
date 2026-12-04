@@ -31,10 +31,10 @@ export function JobPublishPage() {
   const [step, setStep] = useState(1);
   const [platform, setPlatform] = useState<string>("linkedin");
   const [salaryVisible, setSalaryVisible] = useState(true);
-  const [remoteOption, setRemoteOption] = useState<string>("Hybrid");
+  const [remoteOption, setRemoteOption] = useState<string>("On-site");
   const [empType, setEmpType] = useState<string>("Full-time");
   const [skills, setSkills] = useState<string>("");
-  const [category, setCategory] = useState<string>("Software Engineering");
+  const [category, setCategory] = useState<string>("");
   const [appMethod, setAppMethod] = useState<string>("Easy Apply");
   const [expiryDate, setExpiryDate] = useState<string>("");
   const [publishing, setPublishing] = useState(false);
@@ -42,8 +42,9 @@ export function JobPublishPage() {
 
   useEffect(() => {
     if (job) {
-      setRemoteOption(job.workMode || "Hybrid");
+      setRemoteOption(job.workMode || "On-site");
       setEmpType(job.employmentType || "Full-time");
+      setCategory(job.category || "");
       setSkills(job.skills?.join(", ") || "");
     }
   }, [job]);

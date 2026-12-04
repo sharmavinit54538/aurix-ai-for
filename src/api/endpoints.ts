@@ -121,6 +121,10 @@ export const RECRUITMENT_ENDPOINTS = {
   // Referrals & Templates & Ranking
   REFERRALS: "/referrals",
   REFERRAL_STATUS: (id: string) => `/referrals/${id}/status`,
+  REFERRAL_JOBS: "/referrals/jobs",
+  REFERRAL_ME: "/referrals/me",
+  REFERRAL_LINK: (jobId: string) => `/referrals/link/${jobId}`,
+  REFERRAL_SUBMIT: "/referrals/submit",
   DOCUMENT_TEMPLATES: "/document-templates",
   DOCUMENT_TEMPLATE_GENERATE: (id: string) => `/document-templates/${id}/generate`,
   TALENT_MATCH_V2: "/api/v2/talent/match",
@@ -185,6 +189,7 @@ export const PUBLIC_CAREER_ENDPOINTS = {
   FILTER: "/api/public/careers/filter",
   BY_SLUG: (slug: string) => `/api/public/careers/${slug}`,
   APPLY_BY_SLUG: (slug: string) => `/api/public/careers/${slug}/apply`,
-  BY_UKEY: (ukey: string) => `/api/public/careers/apply/${ukey}`,
-  APPLY_BY_UKEY: (ukey: string) => `/api/public/careers/apply/${ukey}`,
+  BY_UKEY: (ukey: string) => `/api/public/careers/channel/${ukey}`,
+  APPLY_BY_UKEY: (ukey: string) => `/api/public/careers/channel/${ukey}/apply`,
+  LOGO: (slugOrUkey: string) => `/api/public/careers/logo/${slugOrUkey}`,
 } as const;

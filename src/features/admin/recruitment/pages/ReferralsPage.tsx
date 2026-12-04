@@ -160,7 +160,7 @@ export function ReferralsPage() {
           { label: "Total Referrals", value: resolvedReferrals.length, icon: Users },
           { label: "Hired", value: resolvedReferrals.filter((r) => r.stage === "hired").length, icon: Award },
           { label: "Conversion", value: `${conversion}%`, icon: TrendingUp },
-          { label: "Bonuses Paid", value: `$${totalBonus.toLocaleString()}`, icon: Gift },
+          { label: "Bonuses Paid", value: `₹${totalBonus.toLocaleString()}`, icon: Gift },
         ].map((k) => {
           const Icon = k.icon;
           return (
@@ -260,7 +260,7 @@ export function ReferralsPage() {
                       </select>
                     </td>
                     <td className="p-3 text-foreground">
-                      {r.bonus ? `$${r.bonus.toLocaleString()}` : <Badge variant="secondary">—</Badge>}
+                      {r.bonus ? `₹${r.bonus.toLocaleString()}` : <Badge variant="secondary">—</Badge>}
                       {r.stage === "hired" && <span className="text-[10px] ml-1 text-emerald-500 font-semibold block capitalize">({r.rewardStatus})</span>}
                     </td>
                     <td className="p-3 text-muted-foreground">{r.submittedAt}</td>
@@ -330,7 +330,7 @@ export function ReferralsPage() {
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="ref-bonus">Bonus Reward Amount (USD) *</Label>
+              <Label htmlFor="ref-bonus">Bonus Reward Amount *</Label>
               <Input
                 id="ref-bonus"
                 type="number"

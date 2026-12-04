@@ -597,6 +597,32 @@ export const recruitmentApi = {
     return unwrapPayload(res);
   },
 
+  getReferralJobs: async () => {
+    const res = await apiInstance.get(RECRUITMENT_ENDPOINTS.REFERRAL_JOBS);
+    return unwrapPayload(res);
+  },
+
+  getMyReferrals: async (params?: { page?: number; limit?: number }) => {
+    const res = await apiInstance.get(RECRUITMENT_ENDPOINTS.REFERRAL_ME, { params });
+    return unwrapPayload(res);
+  },
+
+  getMyReferralLink: async (jobId: string) => {
+    const res = await apiInstance.get(RECRUITMENT_ENDPOINTS.REFERRAL_LINK(jobId));
+    return unwrapPayload(res);
+  },
+
+  submitEmployeeReferral: async (payload: {
+    job_id: string;
+    candidate_name: string;
+    candidate_email: string;
+    candidate_phone: string;
+    notes?: string;
+  }) => {
+    const res = await apiInstance.post(RECRUITMENT_ENDPOINTS.REFERRAL_SUBMIT, payload);
+    return unwrapPayload(res);
+  },
+
   getDocumentTemplates: async (params?: Record<string, unknown>) => {
     const res = await apiInstance.get(RECRUITMENT_ENDPOINTS.DOCUMENT_TEMPLATES, { params });
     return unwrapPayload(res);

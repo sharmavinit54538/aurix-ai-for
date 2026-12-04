@@ -21,8 +21,12 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { getErrorMessage } from "@/api/utils";
 import { recruitmentApi } from "@/services/recruitmentApi";
-import QRCode from "qrcode";
 import { getJobApplicationUrl, getPublicAppUrl, sanitizePublicUrl } from "@/lib/publicUrl";
+import {
+  downloadQrCodePng,
+  downloadQrCodeSvg,
+  generateClientQrAssets,
+} from "@/lib/qrDownload";
 
 interface JobQrModalProps {
   open: boolean;
@@ -148,12 +152,9 @@ export function JobQrModal({
         if (qrRes.status === "rejected" && linkRes.status === "rejected") {
           throw qrRes.reason;
         }
-        const [png, svg] = await Promise.all([
-          QRCode.toDataURL(publicUrl, { width: 512, margin: 2 }),
-          QRCode.toString(publicUrl, { type: "svg", width: 512, margin: 2 }),
-        ]);
-        setQrImageUrl(png);
-        setSvgMarkup(svg);
+        const { qrDataUrl, qrSvg } = await generateClientQrAssets(publicUrl);
+        setQrImageUrl(qrDataUrl);
+        setSvgMarkup(qrSvg);
       }
     } catch (err) {
       setError(getErrorMessage(err, "Failed to load job QR code from backend."));
@@ -181,32 +182,17 @@ export function JobQrModal({
   };
 
   const handleDownloadImage = () => {
-    if (!qrImageUrl) return;
-    const link = document.createElement("a");
-    link.href = qrImageUrl;
-    const safeTitle = jobTitle.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
-    link.download = `qr_${safeTitle || "job"}.png`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (!qrImageUrl && !applyUrl) return;
+    void downloadQrCodePng(applyUrl || qrImageUrl, `qr_${jobTitle || "job"}`, qrImageUrl);
     toast.success("QR image downloaded!");
   };
 
   const handleDownloadSvg = () => {
-    if (!svgMarkup) {
+    if (!svgMarkup && !applyUrl) {
       handleDownloadImage();
       return;
     }
-    const blob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    const safeTitle = jobTitle.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
-    link.download = `qr_${safeTitle || "job"}.svg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    void downloadQrCodeSvg(applyUrl, `qr_${jobTitle || "job"}`, svgMarkup);
     toast.success("SVG QR code downloaded!");
   };
 
