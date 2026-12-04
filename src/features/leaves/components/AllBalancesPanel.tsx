@@ -39,13 +39,7 @@ export function AllBalancesPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">Organizational Leave Allocations</h3>
-          <p className="text-sm text-muted-foreground">
-            Select any employee to view their detailed leave balances from database.
-          </p>
-        </div>
+      <div className="flex items-center justify-end gap-4">
         <div className="relative w-full sm:w-[260px]">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input

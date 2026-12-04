@@ -279,7 +279,7 @@ export async function getMyShiftSchedule(): Promise<EmployeeShiftScheduleData> {
         totalWorkingHours: Math.round((parseTimeToMinutes(shiftDef.end_time) - parseTimeToMinutes(shiftDef.start_time) + (shiftDef.is_overnight ? 1440 : 0) - shiftDef.break_duration_mins) / 60),
         gracePeriodMinutes: shiftDef.grace_period_mins,
         nightPremiumPercent: shiftDef.night_premium_percent,
-        workingDays: shiftDef.working_days as any,
+        workingDays: shiftDef.working_days,
         description: `Source: ${shiftDef.source}`,
       },
       todayShift: today
@@ -296,7 +296,8 @@ export async function getMyShiftSchedule(): Promise<EmployeeShiftScheduleData> {
               totalWorkingHours: Math.round((parseTimeToMinutes(today.end_time) - parseTimeToMinutes(today.start_time) + (today.is_overnight ? 1440 : 0) - shiftDef.break_duration_mins) / 60),
               gracePeriodMinutes: shiftDef.grace_period_mins,
               nightPremiumPercent: shiftDef.night_premium_percent,
-              workingDays: shiftDef.working_days as any,
+              workingDays: shiftDef.working_days,
+              description: `Source: ${shiftDef.source}`,
             },
             checkedIn: today.checked_in,
             checkedOut: today.checked_out,
@@ -374,23 +375,25 @@ export async function getMyRoster(
   const holidayMap = new Map<string, HolidayRecord>();
   holidays.forEach((h) => holidayMap.set(h.date, h));
 
-  // Also fetch shift schedule for accurate shift details
-  let shiftSchedule: { 
-    current_shift?: { 
-      name: string; 
-      start_time: string; 
-      end_time: string; 
+  interface MyShiftSchedulePayload {
+    current_shift?: {
+      name: string;
+      start_time: string;
+      end_time: string;
       break_duration_mins: number;
       grace_period_mins: number;
       night_shift: boolean;
       is_overnight: boolean;
       working_days: string[];
     } | null;
-  } | null = null;
+  }
+
+  // Also fetch shift schedule for accurate shift details
+  let shiftSchedule: MyShiftSchedulePayload | null = null;
   
   try {
     const res = await api.get("attendance/shifts/me/schedule");
-    shiftSchedule = extractObjectPayload<typeof shiftSchedule>(res);
+    shiftSchedule = extractObjectPayload<MyShiftSchedulePayload>(res);
   } catch {
     // Shift schedule not available
   }
@@ -424,7 +427,7 @@ export async function getMyRoster(
           ) / 10
         )
       : null,
-    workingDays: currentShift?.working_days || [],
+    workingDays: (currentShift?.working_days || []) as string[],
   };
 
   const daysInMonth = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
@@ -448,9 +451,9 @@ export async function getMyRoster(
         date: dateStr,
         day: dayName,
         shiftName: explicit.shift,
-        startTime: explicit.start_time,
-        endTime: explicit.end_time,
-        workingHours: explicit.working_hours,
+        startTime: explicit.startTime || explicit.start_time || "—",
+        endTime: explicit.endTime || explicit.end_time || "—",
+        workingHours: explicit.workingHours ?? explicit.working_hours ?? null,
         status: explicit.shift === "Off Day" ? "Weekly Off" : explicit.shift === "Holiday" ? "Holiday" : "Working",
         notes: explicit.location,
       });

@@ -72,13 +72,6 @@ export function AllRequestsPanel() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h3 className="text-lg font-semibold text-foreground">All Leave Requests</h3>
-        <p className="text-sm text-muted-foreground">
-          View and filter leave requests across the organization.
-        </p>
-      </div>
-
       {/* Filters */}
       <Card className="border border-border bg-card p-4">
         <div className="flex flex-col sm:flex-row gap-4">

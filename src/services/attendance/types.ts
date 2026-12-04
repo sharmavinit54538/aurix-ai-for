@@ -48,7 +48,7 @@ export interface AttendanceShiftSummary {
   break_duration_mins: number;
   night_shift: boolean;
   night_premium_percent: number;
-  working_days?: string[];
+  working_days: string[];
 }
 
 export type FaceShiftSummary = AttendanceShiftSummary;
@@ -285,6 +285,7 @@ export interface BreakPayload {
   reason?: string;
   ipAddress?: string;
   ip_address?: string;
+  work_mode?: string;
   location?: {
     latitude: number;
     longitude: number;
@@ -695,7 +696,7 @@ export interface EmployeeShiftScheduleData {
       totalWorkingHours: number;
       gracePeriodMinutes: number;
       nightPremiumPercent: number;
-      workingDays: WeekDay[];
+      workingDays: string[] | WeekDay[];
     };
     checkedIn: boolean;
     checkedOut: boolean;

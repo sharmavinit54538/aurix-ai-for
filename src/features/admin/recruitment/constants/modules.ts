@@ -6,7 +6,6 @@ import {
   Folder,
   MessageSquare,
   Settings,
-  TrendingUp,
   UserPlus,
   Users,
   Workflow,
@@ -186,14 +185,6 @@ export const RECRUITMENT_MODULES_LIST: RecruitmentModule[] = [
     icon: Folder,
     to: "/dashboard/recruitment/talent-pool",
     color: "from-red-500/20 to-pink-500/20 text-red-400 border-red-500/30",
-  },
-  {
-    id: "analytics",
-    title: "Recruitment Analytics",
-    description: "Monitor hiring pipeline conversion statistics, recruitment cost sources, and KPIs.",
-    icon: TrendingUp,
-    to: "/dashboard/recruitment/analytics",
-    color: "from-sky-500/20 to-cyan-500/20 text-sky-400 border-sky-500/30",
   },
   {
     id: "automation",

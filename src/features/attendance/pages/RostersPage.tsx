@@ -132,6 +132,8 @@ export default function RostersPage() {
   const employeeIdParam = searchParams?.employeeId;
 
   const currentRole = useCurrentRole();
+  const [showMyRoster, setShowMyRoster] = useState(false);
+
   const isEmployeeOnly =
     currentRole === "employee" ||
     viewParam === "my" ||
@@ -141,10 +143,27 @@ export default function RostersPage() {
     return <EmployeeRostersView employeeId={employeeIdParam || undefined} />;
   }
 
-  return <RostersManagementView />;
+  if (currentRole === "manager" && showMyRoster) {
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-end">
+          <Button variant="outline" size="sm" onClick={() => setShowMyRoster(false)} className="text-xs">
+            Back to Team Roster Planner
+          </Button>
+        </div>
+        <EmployeeRostersView employeeId={employeeIdParam || undefined} />
+      </div>
+    );
+  }
+
+  return (
+    <RostersManagementView
+      onOpenMyRoster={currentRole === "manager" ? () => setShowMyRoster(true) : undefined}
+    />
+  );
 }
 
-function RostersManagementView() {
+function RostersManagementView({ onOpenMyRoster }: { onOpenMyRoster?: () => void }) {
   const ws = useAurix();
   const queryClient = useQueryClient();
   const currentRole = useCurrentRole();
@@ -156,8 +175,6 @@ function RostersManagementView() {
     hasPermission(currentRole, "hr:manage") ||
     hasPermission(currentRole, "workforce:manage");
   const canManageTeamRosters = canManageAdminRosters || hasPermission(currentRole, "team:attendance");
-
-  const [showMyRoster, setShowMyRoster] = useState(false);
 
   const [rosters, setRosters] = useState<RosterEntry[]>([]);
   const [rosterTotal, setRosterTotal] = useState(0);
@@ -325,10 +342,12 @@ function RostersManagementView() {
       setLoading(true);
       setError(null);
       try {
-        const empEndpoint =
-          currentRole === "manager" && !canManageAdminRosters
-            ? `/managers/team?page=${empPage}&limit=${empLimit}${debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : ""}${deptFilter !== "all" ? `&department=${encodeURIComponent(deptFilter)}` : ""}`
-            : `/employees?page=${empPage}&limit=${empLimit}${debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : ""}${deptFilter !== "all" ? `&department=${encodeURIComponent(deptFilter)}` : ""}`;
+        const empParams: Record<string, string | number> = {
+          page: empPage,
+          limit: empLimit,
+        };
+        if (debouncedSearch) empParams.search = debouncedSearch;
+        if (deptFilter !== "all") empParams.department = deptFilter;
 
         const year = Number(visiblePeriod.dateFrom.slice(0, 4)) || getCurrentYearMonthDayInTz(companyTz).year;
 
@@ -344,7 +363,9 @@ function RostersManagementView() {
             page: 1,
             limit: 500,
           }),
-          apiInstance.get(`/api/v1${empEndpoint.startsWith("/") ? empEndpoint : `/${empEndpoint}`}`),
+          currentRole === "manager" && !canManageAdminRosters
+            ? apiInstance.get("/api/v1/managers/team", { params: empParams })
+            : apiInstance.get("/api/v1/employees", { params: empParams }),
           attendanceApi.getHolidays({ year }),
         ]);
 
@@ -410,23 +431,8 @@ function RostersManagementView() {
   }, [loadReferenceData]);
 
   useEffect(() => {
-    if (!showMyRoster) {
-      loadData();
-    }
-  }, [showMyRoster, loadData]);
-
-  if (showMyRoster) {
-    return (
-      <div className="space-y-4">
-        <div className="flex justify-end">
-          <Button variant="outline" size="sm" onClick={() => setShowMyRoster(false)} className="text-xs">
-            Back to Team Roster Planner
-          </Button>
-        </div>
-        <EmployeeRostersView />
-      </div>
-    );
-  }
+    loadData();
+  }, [loadData]);
 
   const holidayMapByDate = useMemo(() => {
     const map = new Map<string, HolidayRecord[]>();
@@ -1175,8 +1181,8 @@ function RostersManagementView() {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {currentRole === "manager" && (
-            <Button variant="outline" size="sm" onClick={() => setShowMyRoster(true)} className="h-9 border-border text-xs">
+          {onOpenMyRoster && (
+            <Button variant="outline" size="sm" onClick={onOpenMyRoster} className="h-9 border-border text-xs">
               My Roster
             </Button>
           )}
@@ -1502,7 +1508,11 @@ function RostersManagementView() {
                           >
                             <div className="flex items-center justify-between font-mono text-[11px]">
                               <span className={isToday ? "font-bold text-primary" : "text-foreground"}>{Number(d.dateStr.slice(-2))}</span>
-                              {dayHols.length > 0 && <Palmtree className="h-3 w-3 text-amber-500" title={dayHols[0].name} />}
+                              {dayHols.length > 0 && (
+                                <span title={dayHols[0].name}>
+                                  <Palmtree className="h-3 w-3 text-amber-500" />
+                                </span>
+                              )}
                             </div>
                             <div className="mt-1.5 space-y-1">
                               {dayHols.slice(0, 1).map((h) => (

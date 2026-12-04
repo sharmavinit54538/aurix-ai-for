@@ -24,13 +24,7 @@ export function ApprovalsList({
 }: ApprovalsListProps) {
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">Review Team Time-Off Requests</h3>
-          <p className="text-sm text-muted-foreground">
-            Approve leave filings or request revisions with feedback comments.
-          </p>
-        </div>
+      <div className="flex items-center justify-end">
         <div className="flex items-center gap-2">
           <Badge
             variant="outline"

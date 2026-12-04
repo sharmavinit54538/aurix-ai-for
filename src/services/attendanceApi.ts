@@ -219,7 +219,7 @@ export const getMyRoster = async (
   } catch (err: any) {
     const status = err?.response?.status ?? err?.status;
     if (status === 404 || status === 405 || status === 501) {
-      return getMyRosterFromPortal(month, year, employeeId);
+      return getMyRosterFromPortal(month, year);
     }
     throw err;
   }
