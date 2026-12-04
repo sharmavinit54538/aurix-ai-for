@@ -1,38 +1,26 @@
-import { useState, useCallback, useMemo } from "react";
-import { motion } from "framer-motion";
+import { useState, useMemo } from "react";
 import {
   Calendar,
   ChevronLeft,
   ChevronRight,
-  Filter,
-  Download,
-  Plus,
-  UserPlus,
-  MoreVertical,
   Clock,
   Sun,
   Moon,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/api";
+import { useAurix } from "@/lib/aurix-store";
+import { toLocalISODate, formatDateOnly } from "@/lib/datetime";
+import { useEmployeeShiftOptionsQuery } from "@/features/attendance/shifts/hooks/useShifts";
 import { toast } from "sonner";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useRoster, useUpdateRoster } from "@/hooks/useManagerApi";
-import { useTeamMembers } from "@/hooks/useManagerApi";
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isSameMonth, addMonths, subMonths, startOfWeek, endOfWeek, addWeeks, subWeeks, startOfDay } from "date-fns";
+import { useRoster, useUpdateRoster, useTeamMembers } from "@/hooks/useManagerApi";
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isSameMonth, addMonths, subMonths, startOfWeek, endOfWeek, addWeeks, subWeeks } from "date-fns";
 import { cn } from "@/lib/utils";
 
 const SHIFT_TYPE_COLORS: Record<string, { bg: string; text: string; icon: React.ReactNode }> = {
@@ -43,24 +31,29 @@ const SHIFT_TYPE_COLORS: Record<string, { bg: string; text: string; icon: React.
 };
 
 export function RosterPage() {
+  const { company } = useAurix();
+  const companyTz = company?.timezone;
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<"month" | "week">("week");
-  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("__all__");
   const [selectedAssignment, setSelectedAssignment] = useState<any>(null);
 
   const { data: teamMembers } = useTeamMembers({ limit: 500 });
   const employees = teamMembers?.items || [];
+  const { data: shiftOptions } = useEmployeeShiftOptionsQuery();
 
   const departments = useMemo(() => {
     const depts = new Set<string>();
-    employees.forEach((emp) => depts.add(emp.department));
+    employees.forEach((emp) => { if (emp.department) depts.add(emp.department); });
     return Array.from(depts).sort();
   }, [employees]);
 
+  const activeDepartmentFilter = departmentFilter === "__all__" ? "" : departmentFilter;
+
   const filteredEmployees = useMemo(() => {
-    if (!departmentFilter) return employees;
-    return employees.filter((emp) => emp.department === departmentFilter);
-  }, [employees, departmentFilter]);
+    if (!activeDepartmentFilter) return employees;
+    return employees.filter((emp) => emp.department === activeDepartmentFilter);
+  }, [employees, activeDepartmentFilter]);
 
   const startDate = useMemo(() => {
     if (viewMode === "month") return startOfMonth(currentDate);
@@ -72,7 +65,11 @@ export function RosterPage() {
     return endOfWeek(currentDate, { weekStartsOn: 1 });
   }, [currentDate, viewMode]);
 
-  const { data: rosterData, isLoading } = useRoster({ startDate: startDate.toISOString().split("T")[0], endDate: endDate.toISOString().split("T")[0], departmentId: departmentFilter });
+  const { data: rosterData, isLoading, isError, error, refetch } = useRoster({
+    startDate: toLocalISODate(startDate, companyTz),
+    endDate: toLocalISODate(endDate, companyTz),
+    departmentId: activeDepartmentFilter || undefined,
+  });
   const updateRoster = useUpdateRoster();
 
   const rosterByEmployee = useMemo(() => {
@@ -139,7 +136,7 @@ export function RosterPage() {
               <SelectValue placeholder="All Departments" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Departments</SelectItem>
+              <SelectItem value="__all__">All Departments</SelectItem>
               {departments.map((dept) => <SelectItem key={dept} value={dept}>{dept}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -168,7 +165,7 @@ export function RosterPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <Tabs value={viewMode} onValueChange={setViewMode}>
+              <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "week" | "month")}>
                 <TabsList>
                   <TabsTrigger value="week">Week</TabsTrigger>
                   <TabsTrigger value="month">Month</TabsTrigger>
@@ -178,20 +175,30 @@ export function RosterPage() {
           </div>
         </CardHeader>
         <CardContent className="pt-0">
-          {viewMode === "week" && <WeekRosterView
-            currentDate={currentDate}
-            employees={filteredEmployees}
-            rosterByEmployee={rosterByEmployee}
-            shifts={shifts}
-            onAssignShift={handleAssignShift}
-          />}
-          {viewMode === "month" && <MonthRosterView
-            currentDate={currentDate}
-            employees={filteredEmployees}
-            rosterByEmployee={rosterByEmployee}
-            shifts={shifts}
-            onAssignShift={handleAssignShift}
-          />}
+          {isError ? (
+            <div className="flex flex-col items-center justify-center p-10 text-center gap-2">
+              <AlertCircle className="h-6 w-6 text-destructive" />
+              <p className="text-sm text-destructive">{error instanceof Error ? error.message : "Failed to load team roster"}</p>
+              <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5 text-xs">
+                <RefreshCw className="h-3.5 w-3.5" /> Retry
+              </Button>
+            </div>
+          ) : (
+            <>
+              {viewMode === "week" && <WeekRosterView
+                currentDate={currentDate}
+                employees={filteredEmployees}
+                rosterByEmployee={rosterByEmployee}
+                onSelectAssignment={setSelectedAssignment}
+              />}
+              {viewMode === "month" && <MonthRosterView
+                currentDate={currentDate}
+                employees={filteredEmployees}
+                rosterByEmployee={rosterByEmployee}
+                onSelectAssignment={setSelectedAssignment}
+              />}
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -202,21 +209,42 @@ export function RosterPage() {
             <DialogDescription>{selectedAssignment?.employee_name} - {formatDateStr(selectedAssignment?.date)}</DialogDescription>
           </DialogHeader>
           <div className="p-4 space-y-4">
-            <Select value={selectedAssignment?.shift_id || ""} onValueChange={(v) => setSelectedAssignment({ ...selectedAssignment, shift_id: v })}>
+            <Select
+              value={selectedAssignment?.shift_id || ""}
+              onValueChange={(v) => {
+                const chosen = shiftOptions?.find((opt) => opt.id === v);
+                setSelectedAssignment((prev: any) => ({
+                  ...prev,
+                  shift_id: v,
+                  shift_name: chosen?.name || (v === "off" ? "Off" : v),
+                }));
+              }}
+            >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Select shift" />
               </SelectTrigger>
               <SelectContent>
-                {shifts.map((shift) => <SelectItem key={shift} value={shift}>{shift}</SelectItem>)}
+                {(shiftOptions ?? []).map((opt) => (
+                  <SelectItem key={opt.id} value={opt.id}>
+                    {opt.name} ({opt.start_time} – {opt.end_time})
+                  </SelectItem>
+                ))}
+                {(!shiftOptions || shiftOptions.length === 0) &&
+                  shifts.map((shift) => <SelectItem key={shift} value={shift}>{shift}</SelectItem>)}
                 <SelectItem value="off">Off</SelectItem>
               </SelectContent>
             </Select>
             <div className="flex justify-end gap-2 pt-4 border-t">
-              <Button variant="outline" onClick={() => setSelectedAssignment(null)}>Cancel</Button>
-              <Button onClick={() => {
-                handleAssignShift(selectedAssignment.employee_id, selectedAssignment.date, selectedAssignment.shift_id);
-                setSelectedAssignment(null);
-              }}>
+              <Button variant="outline" onClick={() => setSelectedAssignment(null)} disabled={updateRoster.isPending}>Cancel</Button>
+              <Button
+                disabled={!selectedAssignment?.shift_id || updateRoster.isPending}
+                onClick={() => {
+                  handleAssignShift(selectedAssignment.employee_id, selectedAssignment.date, selectedAssignment.shift_id);
+                  setSelectedAssignment(null);
+                }}
+                className="gap-1.5"
+              >
+                {updateRoster.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Assign
               </Button>
             </div>
@@ -227,12 +255,11 @@ export function RosterPage() {
   );
 }
 
-function WeekRosterView({ currentDate, employees, rosterByEmployee, shifts, onAssignShift }: {
+function WeekRosterView({ currentDate, employees, rosterByEmployee, onSelectAssignment }: {
   currentDate: Date;
   employees: any[];
   rosterByEmployee: Record<string, Record<string, any>>;
-  shifts: string[];
-  onAssignShift: (employeeId: string, date: string, shiftId: string) => void;
+  onSelectAssignment: (assignment: any) => void;
 }) {
   const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
   const weekEnd = endOfWeek(currentDate, { weekStartsOn: 1 });
@@ -283,7 +310,7 @@ function WeekRosterView({ currentDate, employees, rosterByEmployee, shifts, onAs
                         variant="outline"
                         size="sm"
                         className={cn("w-full h-8 py-0.5 text-xs", shiftConfig.bg, shiftConfig.text)}
-                        onClick={() => setSelectedAssignment({ ...assignment, employee_id: emp.id, employee_name: emp.name, date: dayKey })}
+                        onClick={() => onSelectAssignment({ ...assignment, employee_id: emp.id, employee_name: emp.name, date: dayKey })}
                       >
                         {shiftConfig.icon}
                         {assignment.shift_name || shiftType}
@@ -293,7 +320,7 @@ function WeekRosterView({ currentDate, employees, rosterByEmployee, shifts, onAs
                         variant="ghost"
                         size="sm"
                         className="w-full h-8 py-0.5 text-xs text-muted-foreground"
-                        onClick={() => setSelectedAssignment({ employee_id: emp.id, employee_name: emp.name, date: dayKey, shift_id: "", shift_name: "", shift_type: "off" })}
+                        onClick={() => onSelectAssignment({ employee_id: emp.id, employee_name: emp.name, date: dayKey, shift_id: "", shift_name: "", shift_type: "off" })}
                       >
                         + Assign
                       </Button>
@@ -309,12 +336,11 @@ function WeekRosterView({ currentDate, employees, rosterByEmployee, shifts, onAs
   );
 }
 
-function MonthRosterView({ currentDate, employees, rosterByEmployee, shifts, onAssignShift }: {
+function MonthRosterView({ currentDate, employees, rosterByEmployee, onSelectAssignment }: {
   currentDate: Date;
   employees: any[];
   rosterByEmployee: Record<string, Record<string, any>>;
-  shifts: string[];
-  onAssignShift: (employeeId: string, date: string, shiftId: string) => void;
+  onSelectAssignment: (assignment: any) => void;
 }) {
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
@@ -360,7 +386,7 @@ function MonthRosterView({ currentDate, employees, rosterByEmployee, shifts, onA
                     <div
                       key={emp.id}
                       className={cn("text-[10px] px-1.5 py-0.5 rounded truncate cursor-pointer", shiftConfig.bg, shiftConfig.text)}
-                      onClick={() => setSelectedAssignment({ ...assignment, employee_id: emp.id, employee_name: emp.name, date: dayKey })}
+                      onClick={() => onSelectAssignment({ ...assignment, employee_id: emp.id, employee_name: emp.name, date: dayKey })}
                     >
                       {shiftConfig.icon}
                       {emp.name.split(" ")[0]}: {assignment.shift_name || shiftType}
@@ -381,29 +407,13 @@ function MonthRosterView({ currentDate, employees, rosterByEmployee, shifts, onA
   );
 }
 
-function Today({ className }: { className?: string }) {
-  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>;
-}
-
-function ChevronLeft({ className }: { className?: string }) {
-  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6" /></svg>;
-}
-
-function ChevronRight({ className }: { className?: string }) {
-  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6" /></svg>;
-}
-
 function formatDateStr(dateStr?: string | null): string {
   if (!dateStr) return "—";
   const match = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (match) {
-    const year = parseInt(match[1], 10);
-    const month = parseInt(match[2], 10) - 1;
-    const day = parseInt(match[3], 10);
-    const localDate = new Date(year, month, day);
-    return localDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    return formatDateOnly(match[0], { day: "numeric", month: "short", year: "numeric" });
   }
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return String(dateStr);
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
 }

@@ -207,10 +207,10 @@ export function EmployeeAttendancePage() {
       if (empRes.status === "fulfilled" && empRes.value) {
         setEmpMeta({
           id: empRes.value.id,
-          employeeId: empRes.value.employeeId || empRes.value.employee_id || "",
-          fullName: empRes.value.fullName || empRes.value.full_name || user?.fullName || "Employee",
-          department: empRes.value.department,
-          designation: empRes.value.designation,
+          employeeId: empRes.value.employee_id || "",
+          fullName: empRes.value.full_name || user?.fullName || "Employee",
+          department: empRes.value.department ?? undefined,
+          designation: empRes.value.designation ?? undefined,
         });
       }
 

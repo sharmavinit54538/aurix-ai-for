@@ -31,10 +31,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTeamAttendance, useAttendanceRegularizationRequests, useApproveAttendanceRegularization, useRejectAttendanceRegularization, useShiftSchedule, useShiftChangeRequests, useApproveShiftChangeRequest, useRejectShiftChangeRequest } from "@/hooks/useManagerApi";
 import { useTeamMembers } from "@/hooks/useManagerApi";
-import { formatDateStr, getTodayDateString } from "@/features/leaves/mappers";
+import { useAurix } from "@/lib/aurix-store";
+import { toLocalISODate } from "@/lib/datetime";
+import { formatDateStr } from "@/features/leaves/mappers";
 import { statusBadgeClass } from "@/lib/status-styles";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -65,13 +70,20 @@ const STATUS_CONFIG = {
 };
 
 export function AttendanceManagementPage() {
+  const { company } = useAurix();
+  const companyTz = company?.timezone;
   const [dateRange, setDateRange] = useState<{ from: Date | undefined; to: Date | undefined }>({
     from: new Date(new Date().setDate(new Date().getDate() - 6)),
     to: new Date(),
   });
-  const [employeeFilter, setEmployeeFilter] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [employeeFilter, setEmployeeFilter] = useState("__all__");
+  const [departmentFilter, setDepartmentFilter] = useState("__all__");
+  const [statusFilter, setStatusFilter] = useState("__all__");
+  const [rejectDialog, setRejectDialog] = useState<{
+    kind: "regularization" | "shift";
+    requestId: string;
+  } | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
   const [page, setPage] = useState(1);
   const [limit] = useState(20);
   const [activeTab, setActiveTab] = useState<string>("daily");
@@ -79,20 +91,27 @@ export function AttendanceManagementPage() {
   const { data: teamMembers } = useTeamMembers({ limit: 500 });
   const employees = teamMembers?.items || [];
 
+  const activeEmployeeFilter = employeeFilter === "__all__" ? "" : employeeFilter;
+  const activeDeptFilter = departmentFilter === "__all__" ? "" : departmentFilter;
+  const activeStatusFilter = statusFilter === "__all__" ? "" : statusFilter;
+
   const filters = useMemo(() => ({
-    startDate: dateRange.from ? dateRange.from.toISOString().split("T")[0] : undefined,
-    endDate: dateRange.to ? dateRange.to.toISOString().split("T")[0] : undefined,
-    employeeId: employeeFilter,
-    departmentId: departmentFilter,
-    status: statusFilter,
+    startDate: dateRange.from ? toLocalISODate(dateRange.from, companyTz) : undefined,
+    endDate: dateRange.to ? toLocalISODate(dateRange.to, companyTz) : undefined,
+    employeeId: activeEmployeeFilter,
+    departmentId: activeDeptFilter,
+    status: activeStatusFilter,
     page,
     limit,
-  }), [dateRange, employeeFilter, departmentFilter, statusFilter, page, limit]);
+  }), [dateRange, activeEmployeeFilter, activeDeptFilter, activeStatusFilter, page, limit, companyTz]);
 
-  const { data: attendanceData, isLoading: attendanceLoading, refetch: refetchAttendance } = useTeamAttendance(filters);
-  const { data: regularizationData, isLoading: regLoading } = useAttendanceRegularizationRequests({ page, limit, status: statusFilter });
-  const { data: shiftData, isLoading: shiftLoading } = useShiftSchedule({ startDate: dateRange.from?.toISOString().split("T")[0], endDate: dateRange.to?.toISOString().split("T")[0] });
-  const { data: shiftChangeData, isLoading: shiftChangeLoading } = useShiftChangeRequests({ page, limit, status: statusFilter });
+  const { data: attendanceData, isLoading: attendanceLoading } = useTeamAttendance(filters);
+  const { data: regularizationData } = useAttendanceRegularizationRequests({ page, limit, status: activeStatusFilter });
+  const { data: shiftData } = useShiftSchedule({
+    startDate: dateRange.from ? toLocalISODate(dateRange.from, companyTz) : undefined,
+    endDate: dateRange.to ? toLocalISODate(dateRange.to, companyTz) : undefined,
+  });
+  const { data: shiftChangeData } = useShiftChangeRequests({ page, limit, status: activeStatusFilter });
 
   const approveReg = useApproveAttendanceRegularization();
   const rejectReg = useRejectAttendanceRegularization();
@@ -100,14 +119,16 @@ export function AttendanceManagementPage() {
   const rejectShift = useRejectShiftChangeRequest();
 
   const handleExport = useCallback(async () => {
+    const startStr = dateRange.from ? toLocalISODate(dateRange.from, companyTz) : "";
+    const endStr = dateRange.to ? toLocalISODate(dateRange.to, companyTz) : "";
     try {
       const res = await apiInstance.get("/manager/attendance/export", {
         params: {
-          start_date: dateRange.from?.toISOString().split("T")[0],
-          end_date: dateRange.to?.toISOString().split("T")[0],
-          employee_id: employeeFilter,
-          department_id: departmentFilter,
-          status: statusFilter,
+          start_date: startStr || undefined,
+          end_date: endStr || undefined,
+          employee_id: activeEmployeeFilter || undefined,
+          department_id: activeDeptFilter || undefined,
+          status: activeStatusFilter || undefined,
         },
         responseType: "blob",
       });
@@ -115,14 +136,14 @@ export function AttendanceManagementPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `attendance-${dateRange.from?.toISOString().split("T")[0]}-to-${dateRange.to?.toISOString().split("T")[0]}.csv`;
+      a.download = `attendance-${startStr}-to-${endStr}.csv`;
       a.click();
       window.URL.revokeObjectURL(url);
       toast.success("Attendance data exported successfully");
     } catch (err: any) {
       toast.error(err?.message || "Failed to export data");
     }
-  }, [dateRange, employeeFilter, departmentFilter, statusFilter]);
+  }, [dateRange, activeEmployeeFilter, activeDeptFilter, activeStatusFilter, companyTz]);
 
   const summary = attendanceData?.summary || {
     totalEmployees: 0,
@@ -179,26 +200,26 @@ export function AttendanceManagementPage() {
               <Input
                 placeholder="From"
                 type="date"
-                value={dateRange.from ? dateRange.from.toISOString().split("T")[0] : ""}
-                onChange={(e) => setDateRange((prev) => ({ ...prev, from: e.target.value ? new Date(e.target.value) : undefined }))}
+                value={dateRange.from ? toLocalISODate(dateRange.from, companyTz) : ""}
+                onChange={(e) => setDateRange((prev) => ({ ...prev, from: e.target.value ? new Date(`${e.target.value}T12:00:00`) : undefined }))}
                 className="w-[160px]"
               />
               <span className="text-muted-foreground">to</span>
               <Input
                 placeholder="To"
                 type="date"
-                value={dateRange.to ? dateRange.to.toISOString().split("T")[0] : ""}
-                onChange={(e) => setDateRange((prev) => ({ ...prev, to: e.target.value ? new Date(e.target.value) : undefined }))}
+                value={dateRange.to ? toLocalISODate(dateRange.to, companyTz) : ""}
+                onChange={(e) => setDateRange((prev) => ({ ...prev, to: e.target.value ? new Date(`${e.target.value}T12:00:00`) : undefined }))}
                 className="w-[160px]"
               />
             </div>
             <div className="flex items-center gap-2">
-              <Select value={employeeFilter} onValueChange={setEmployeeFilter}>
+              <Select value={employeeFilter} onValueChange={(v) => { setEmployeeFilter(v); setPage(1); }}>
                 <SelectTrigger className="w-[200px]">
                   <SelectValue placeholder="All Employees" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All Employees</SelectItem>
+                  <SelectItem value="__all__">All Employees</SelectItem>
                   {employees.map((emp) => (
                     <SelectItem key={emp.id} value={emp.id}>
                       {emp.name} ({emp.employeeId})
@@ -206,23 +227,23 @@ export function AttendanceManagementPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+              <Select value={departmentFilter} onValueChange={(v) => { setDepartmentFilter(v); setPage(1); }}>
                 <SelectTrigger className="w-[180px]">
                   <SelectValue placeholder="All Departments" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All Departments</SelectItem>
-                  {Array.from(new Set(employees.map((e) => e.department))).map((dept) => (
+                  <SelectItem value="__all__">All Departments</SelectItem>
+                  {Array.from(new Set(employees.map((e) => e.department).filter(Boolean))).map((dept) => (
                     <SelectItem key={dept} value={dept}>{dept}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
                 <SelectTrigger className="w-[140px]">
                   <SelectValue placeholder="All Status" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All Status</SelectItem>
+                  <SelectItem value="__all__">All Status</SelectItem>
                   <SelectItem value="present">Present</SelectItem>
                   <SelectItem value="late">Late</SelectItem>
                   <SelectItem value="absent">Absent</SelectItem>
@@ -539,7 +560,15 @@ export function AttendanceManagementPage() {
                                 <Button size="sm" variant="default" className="h-7 text-xs" onClick={() => approveReg.mutate({ requestId: req.id })}>
                                   Approve
                                 </Button>
-                                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => rejectReg.mutate({ requestId: req.id, reason: prompt("Rejection reason:") || "Rejected" })}>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs"
+                                  onClick={() => {
+                                    setRejectReason("");
+                                    setRejectDialog({ kind: "regularization", requestId: req.id });
+                                  }}
+                                >
                                   Reject
                                 </Button>
                               </div>
@@ -652,7 +681,15 @@ export function AttendanceManagementPage() {
                                 <Button size="sm" variant="default" className="h-7 text-xs" onClick={() => approveShift.mutate({ requestId: req.id })}>
                                   Approve
                                 </Button>
-                                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => rejectShift.mutate({ requestId: req.id, reason: prompt("Rejection reason:") || "Rejected" })}>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs"
+                                  onClick={() => {
+                                    setRejectReason("");
+                                    setRejectDialog({ kind: "shift", requestId: req.id });
+                                  }}
+                                >
                                   Reject
                                 </Button>
                               </div>
@@ -683,6 +720,48 @@ export function AttendanceManagementPage() {
           </Tabs>
         </CardContent>
       </Card>
+
+      <Dialog open={!!rejectDialog} onOpenChange={(open) => { if (!open) { setRejectDialog(null); setRejectReason(""); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reject Request</DialogTitle>
+            <DialogDescription>
+              Provide a clear reason for rejecting this request.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="manager-reject-reason" className="text-xs">Rejection Reason *</Label>
+            <Textarea
+              id="manager-reject-reason"
+              rows={3}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Enter reason for rejection..."
+              className="text-xs"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setRejectDialog(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!rejectReason.trim() || rejectReg.isPending || rejectShift.isPending}
+              onClick={() => {
+                if (!rejectDialog || !rejectReason.trim()) return;
+                if (rejectDialog.kind === "regularization") {
+                  rejectReg.mutate({ requestId: rejectDialog.requestId, reason: rejectReason.trim() });
+                } else {
+                  rejectShift.mutate({ requestId: rejectDialog.requestId, reason: rejectReason.trim() });
+                }
+                setRejectDialog(null);
+                setRejectReason("");
+              }}
+            >
+              Confirm Rejection
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

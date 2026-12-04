@@ -77,7 +77,9 @@ function unwrapData<T>(res: any): T {
     if (payload.success === false) {
       throw new Error(payload.message || "API request failed");
     }
-    return payload.data as T;
+    if ("data" in payload && payload.data !== undefined) {
+      return payload.data as T;
+    }
   }
   return payload as T;
 }

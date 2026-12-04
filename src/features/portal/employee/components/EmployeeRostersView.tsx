@@ -36,10 +36,19 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { useAurix } from "@/lib/aurix-store";
+import {
+  addDaysISO,
+  formatDateOnly,
+  getCurrentYearMonthDayInTz,
+  getMonthRangeISO,
+  getWeekDaysFromISO,
+  todayInTz,
+} from "@/lib/datetime";
+import { useEmployeeShiftOptionsQuery } from "@/features/attendance/shifts/hooks/useShifts";
 import {
   attendanceApi,
   RosterDayItem,
-  ScheduleChangeRequestPayload,
 } from "@/services/attendanceApi";
 
 interface EmployeeRostersViewProps {
@@ -56,6 +65,11 @@ const MONTH_NAMES = [
 const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function EmployeeRostersView({ employeeId }: EmployeeRostersViewProps) {
+  const { company } = useAurix();
+  const companyTz = company?.timezone;
+  const orgNow = useMemo(() => getCurrentYearMonthDayInTz(companyTz), [companyTz]);
+  const { data: shiftOptions } = useEmployeeShiftOptionsQuery();
+
   const [entries, setEntries] = useState<RosterDayItem[]>([]);
   const [hasRoster, setHasRoster] = useState<boolean>(false);
   const [employeeName, setEmployeeName] = useState<string>("");
@@ -64,8 +78,8 @@ export function EmployeeRostersView({ employeeId }: EmployeeRostersViewProps) {
   const [error, setError] = useState<string | null>(null);
 
   // Calendar navigation state
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1); // 1-indexed
+  const [selectedYear, setSelectedYear] = useState<number>(orgNow.year);
+  const [selectedMonth, setSelectedMonth] = useState<number>(orgNow.month); // 1-indexed
 
   // View state
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
@@ -77,12 +91,8 @@ export function EmployeeRostersView({ employeeId }: EmployeeRostersViewProps) {
 
   // Request Change Modal
   const [requestModalOpen, setRequestModalOpen] = useState(false);
-  const [requestedShift, setRequestedShift] = useState("Morning Shift");
-  const [effectiveDate, setEffectiveDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split("T")[0];
-  });
+  const [requestedShift, setRequestedShift] = useState("");
+  const [effectiveDate, setEffectiveDate] = useState(() => addDaysISO(todayInTz(companyTz), 1));
   const [changeReason, setChangeReason] = useState("");
   const [submittingRequest, setSubmittingRequest] = useState(false);
 
@@ -132,6 +142,12 @@ export function EmployeeRostersView({ employeeId }: EmployeeRostersViewProps) {
 
   const handleRequestChangeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRequest) return;
+    const chosenShiftId = requestedShift || shiftOptions?.[0]?.id || "";
+    if (!chosenShiftId) {
+      toast.error("Please select an available target shift.");
+      return;
+    }
     if (!changeReason.trim()) {
       toast.error("Please provide a reason for the roster schedule adjustment.");
       return;
@@ -141,13 +157,14 @@ export function EmployeeRostersView({ employeeId }: EmployeeRostersViewProps) {
     try {
       const result = await attendanceApi.requestScheduleChange({
         type: "roster",
-        requestedShift,
-        effectiveDate,
+        requested_shift_id: chosenShiftId,
+        effective_date: effectiveDate,
         reason: changeReason.trim(),
       });
       toast.success(result.message || "Roster schedule change request submitted successfully.");
       setRequestModalOpen(false);
       setChangeReason("");
+      await loadRoster();
     } catch (err: any) {
       console.error("Roster request error:", err);
       toast.error(err?.message || "Failed to submit roster change request. Please try again.");
@@ -156,26 +173,18 @@ export function EmployeeRostersView({ employeeId }: EmployeeRostersViewProps) {
     }
   };
 
-  // Filter entries based on scope
+  // Filter entries based on scope (company timezone-aware)
   const filteredEntries = useMemo(() => {
-    const todayStr = new Date().toISOString().split("T")[0];
-    const now = new Date();
+    const todayStr = todayInTz(companyTz);
 
     if (filterScope === "today") {
       return entries.filter((e) => e.date === todayStr);
     }
 
     if (filterScope === "week") {
-      const currentDay = now.getDay();
-      const distanceToMonday = currentDay === 0 ? -6 : 1 - currentDay;
-      const monday = new Date(now);
-      monday.setDate(now.getDate() + distanceToMonday);
-      const sunday = new Date(monday);
-      sunday.setDate(monday.getDate() + 6);
-
-      const monStr = monday.toISOString().split("T")[0];
-      const sunStr = sunday.toISOString().split("T")[0];
-
+      const weekDays = getWeekDaysFromISO(todayStr);
+      const monStr = weekDays[0]?.iso ?? todayStr;
+      const sunStr = weekDays[6]?.iso ?? todayStr;
       return entries.filter((e) => e.date >= monStr && e.date <= sunStr);
     }
 
@@ -187,37 +196,28 @@ export function EmployeeRostersView({ employeeId }: EmployeeRostersViewProps) {
       return entries.filter((e) => e.date < todayStr);
     }
 
-    // Default: this entire month
     return entries;
-  }, [entries, filterScope]);
+  }, [entries, filterScope, companyTz]);
 
-  // Build calendar matrix (padded with blank days)
+  // Build calendar matrix (UTC calendar math, never timezone shifted)
   const calendarDays = useMemo(() => {
-    const firstDay = new Date(selectedYear, selectedMonth - 1, 1);
-    // Sunday is 0, convert Monday to 0
-    let startDayIndex = firstDay.getDay() - 1;
-    if (startDayIndex === -1) startDayIndex = 6;
-
-    const daysCount = new Date(selectedYear, selectedMonth, 0).getDate();
+    const { daysInMonth, firstWeekdayIndex0Mon } = getMonthRangeISO(selectedYear, selectedMonth - 1);
     const cells: (RosterDayItem | null)[] = [];
 
-    // Leading empty slots
-    for (let i = 0; i < startDayIndex; i++) {
+    for (let i = 0; i < firstWeekdayIndex0Mon; i++) {
       cells.push(null);
     }
 
-    // Actual month days
-    for (let day = 1; day <= daysCount; day++) {
+    for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
       const entry = entries.find((e) => e.date === dateStr);
       if (entry) {
         cells.push(entry);
       } else {
-        const dObj = new Date(selectedYear, selectedMonth - 1, day);
         cells.push({
           id: `empty-${dateStr}`,
           date: dateStr,
-          day: dObj.toLocaleDateString("en-US", { weekday: "long" }),
+          day: formatDateOnly(dateStr, { weekday: "long" }),
           shiftName: "—",
           startTime: "—",
           endTime: "—",
@@ -720,19 +720,24 @@ export function EmployeeRostersView({ employeeId }: EmployeeRostersViewProps) {
           <form onSubmit={handleRequestChangeSubmit} className="space-y-4 py-2">
             <div>
               <Label htmlFor="req-shift" className="text-xs text-foreground">
-                Desired Shift / Roster Assignment
+                Desired Shift Assignment
               </Label>
               <select
                 id="req-shift"
-                value={requestedShift}
+                value={requestedShift || shiftOptions?.[0]?.id || ""}
                 onChange={(e) => setRequestedShift(e.target.value)}
                 className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                required
               >
-                <option value="Morning Shift">Morning Shift (09:00 AM – 06:00 PM)</option>
-                <option value="Evening Shift">Evening Shift (02:00 PM – 11:00 PM)</option>
-                <option value="Night Shift">Night Shift (10:00 PM – 07:00 AM)</option>
-                <option value="Flexible Shift">Flexible Shift (10:00 AM – 07:00 PM)</option>
-                <option value="Off Day Swap">Rest Day / Off Day Swap</option>
+                {!shiftOptions || shiftOptions.length === 0 ? (
+                  <option value="">No active shifts available</option>
+                ) : (
+                  shiftOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.name} ({opt.start_time} – {opt.end_time})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 

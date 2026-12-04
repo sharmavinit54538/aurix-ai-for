@@ -84,8 +84,8 @@ export function EmploymentDetailsStep({ initialData, onNext, onPrev }: Employmen
         <div className="space-y-1">
           <Label className="font-bold text-foreground">Shift Timings</Label>
           <Select
-            value={watch("shift")}
-            onValueChange={(v) => setValue("shift", v)}
+            value={watch("shift") || "__none__"}
+            onValueChange={(v) => setValue("shift", v === "__none__" ? "" : v)}
             disabled={shiftsLoading}
           >
             <SelectTrigger>
@@ -93,15 +93,13 @@ export function EmploymentDetailsStep({ initialData, onNext, onPrev }: Employmen
             </SelectTrigger>
             <SelectContent>
               {shiftsLoading ? (
-                <SelectItem value="" disabled>
-                  <div className="flex items-center gap-2">
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                    Loading shifts...
-                  </div>
-                </SelectItem>
+                <div className="px-2 py-2 flex items-center gap-2 text-xs text-muted-foreground">
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  Loading shifts...
+                </div>
               ) : (
                 <>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value="__none__">None</SelectItem>
                   {shiftOptions?.map((shift: ShiftOption) => (
                     <SelectItem key={shift.id} value={shift.id}>
                       {shift.name} ({shift.code}) - {shift.start_time}–{shift.end_time} {shift.is_overnight ? "(Overnight)" : ""}

@@ -11,6 +11,7 @@ export function LatestAnnouncementsWidget() {
   const { data, isLoading, isError, error, refetch } = useAnnouncements({ 
     limit: 5,
     status: "PUBLISHED",
+    active: true,
   });
 
   const items = data?.items ?? [];
@@ -102,6 +103,7 @@ export function LatestAnnouncementsWidget() {
                     <span className="text-xs text-muted-foreground line-clamp-1">{ann.description}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-1">
+                    {ann.is_read === false && <span className="h-2 w-2 rounded-full bg-primary shrink-0" aria-label="Unread" />}
                     <Badge variant="outline" className="text-xs py-0 px-1.5">{ann.category}</Badge>
                     {ann.priority !== "MEDIUM" && (
                       <Badge variant={ann.priority === "URGENT" ? "destructive" : "outline"} className="text-xs py-0 px-1.5">
@@ -119,6 +121,7 @@ export function LatestAnnouncementsWidget() {
                       </span>
                     )}
                   </div>
+                  {ann.author_name && <p className="text-xs text-muted-foreground mt-1">By {ann.author_name}</p>}
                 </Link>
               );
             })}

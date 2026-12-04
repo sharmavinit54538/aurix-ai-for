@@ -22,7 +22,10 @@ import {
   updateRoster as updateRosterCanonical,
   deleteRoster as deleteRosterCanonical,
 } from "./attendance/rostersApi";
-import { resolveCurrentEmployee as resolveCurrentEmployeeFromPortal } from "./attendance/portalSelfServiceApi";
+import {
+  resolveCurrentEmployee as resolveCurrentEmployeeFromPortal,
+  getMyRoster as getMyRosterFromPortal,
+} from "./attendance/portalSelfServiceApi";
 import type {
   AttendanceRecord,
   AttendanceSummary,
@@ -197,21 +200,29 @@ export const getMyRoster = async (
   year: number,
   employeeId?: string,
 ) => {
-  const res = await apiInstance.get("/attendance/rosters/my", {
-    params: { month, year, employee_id: employeeId },
-  });
-  const d = res.data?.data ?? res.data ?? {};
-  const entries: RosterDayItem[] = Array.isArray(d.entries)
-    ? d.entries
-    : Array.isArray(d.items)
-      ? d.items
-      : [];
-  return {
-    entries,
-    hasRoster: Boolean(d.hasRoster ?? d.has_roster ?? entries.length > 0),
-    employeeName: String(d.employeeName || d.employee_name || ""),
-    shiftName: String(d.shiftName || d.shift_name || ""),
-  };
+  try {
+    const res = await apiInstance.get("/attendance/rosters/my", {
+      params: { month, year, employee_id: employeeId },
+    });
+    const d = res.data?.data ?? res.data ?? {};
+    const entries: RosterDayItem[] = Array.isArray(d.entries)
+      ? d.entries
+      : Array.isArray(d.items)
+        ? d.items
+        : [];
+    return {
+      entries,
+      hasRoster: Boolean(d.hasRoster ?? d.has_roster ?? entries.length > 0),
+      employeeName: String(d.employeeName || d.employee_name || ""),
+      shiftName: String(d.shiftName || d.shift_name || ""),
+    };
+  } catch (err: any) {
+    const status = err?.response?.status ?? err?.status;
+    if (status === 404 || status === 405 || status === 501) {
+      return getMyRosterFromPortal(month, year, employeeId);
+    }
+    throw err;
+  }
 };
 
 export const requestScheduleChange = async (

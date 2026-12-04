@@ -113,6 +113,12 @@ export const ROUTE_ROLE_ACCESS: Record<string, AppRole[]> = {
   // ── Employee Self-Service ───────────────────────────────────────
   "/dashboard/employee": ["employee", "hr_admin"],
 
+  // ── Attendance, Shifts, Rosters & Holidays ─────────────────────
+  "/dashboard/attendance/shifts": ["hr_admin", "manager", "employee"],
+  "/dashboard/attendance/rosters": ["hr_admin", "manager", "employee"],
+  "/dashboard/attendance/holidays": ALL_COMPANY_ROLES,
+  "/dashboard/attendance": ALL_COMPANY_ROLES,
+
   // ── Settings Sections ───────────────────────────────────────────
   "/dashboard/settings/company": HR_OPERATIONS_ROLES,
   "/dashboard/settings/employees": HR_OPERATIONS_ROLES,
@@ -176,6 +182,7 @@ export function checkRouteAccess(pathname: string, userRole?: string | null): Ro
       pathname.startsWith("/dashboard/payroll") ||
       pathname.startsWith("/dashboard/employee") ||
       pathname.startsWith("/dashboard/manager") ||
+      pathname.startsWith("/dashboard/attendance") ||
       pathname.startsWith("/dashboard/recruitment") ||
       pathname.startsWith("/dashboard/helpdesk") ||
       pathname.startsWith("/dashboard/ai-hub") ||

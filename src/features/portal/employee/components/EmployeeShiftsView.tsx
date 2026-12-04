@@ -46,9 +46,12 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { useMyScheduleQuery, useEmployeeShiftOptionsQuery, useCreateChangeRequest, useMyChangeRequestsQuery, useReviewChangeRequest } from "@/features/attendance/shifts/hooks/useShifts";
-import { formatInstant, formatHHmmTo12h, weekdayShort } from "@/lib/datetime";
+import { useAurix } from "@/lib/aurix-store";
+import { addDaysISO, todayInTz, formatInstant, formatHHmmTo12h, weekdayShort } from "@/lib/datetime";
 
 export function EmployeeShiftsView() {
+  const { company } = useAurix();
+  const companyTz = company?.timezone;
   const [activeTab, setActiveTab] = useState<string>("today");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [selectedShiftForDetails, setSelectedShiftForDetails] = useState<{
@@ -67,11 +70,7 @@ export function EmployeeShiftsView() {
 
   const [requestModalOpen, setRequestModalOpen] = useState(false);
   const [requestedShift, setRequestedShift] = useState("");
-  const [effectiveDate, setEffectiveDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split("T")[0];
-  });
+  const [effectiveDate, setEffectiveDate] = useState(() => addDaysISO(todayInTz(companyTz), 1));
   const [changeReason, setChangeReason] = useState("");
   const [submittingRequest, setSubmittingRequest] = useState(false);
 
@@ -88,11 +87,13 @@ export function EmployeeShiftsView() {
       setChangeReason("");
       refetch();
     },
-    onError: (err) => {
-      if (err?.response?.data?.detail?.code === "CHANGE_REQUEST_INVALID_STATE") {
+    onError: (err: unknown) => {
+      const anyErr = err as { code?: string; response?: { data?: { detail?: { code?: string } } }; message?: string };
+      const code = anyErr?.code ?? anyErr?.response?.data?.detail?.code;
+      if (code === "CHANGE_REQUEST_INVALID_STATE") {
         toast.error("You already have a pending shift change request");
       } else {
-        toast.error(err.message || "Failed to submit shift change request");
+        toast.error(anyErr?.message || "Failed to submit shift change request");
       }
     },
   });

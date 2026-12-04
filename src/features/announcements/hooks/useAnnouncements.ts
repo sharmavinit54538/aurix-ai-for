@@ -12,6 +12,7 @@ export const ANNOUNCEMENTS_QUERY_KEY = ["announcements"] as const;
 
 export function useAnnouncements(params?: {
   status?: string;
+  active?: boolean;
   search?: string;
   page?: number;
   limit?: number;

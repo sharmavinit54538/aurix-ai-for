@@ -22,6 +22,8 @@ export interface Announcement {
   status: AnnouncementStatus;
   created_by: string;
   created_at: string;
+  author_name?: string | null;
+  is_read?: boolean | null;
 }
 
 export interface AnnouncementDetail extends Announcement {
@@ -96,6 +98,9 @@ export function extractValidationErrors(err: unknown): Record<string, string> {
 }
 
 function unwrapData<T>(res: any): T {
+  if (res.data?.success === false) {
+    throw new Error(res.data.message || "API request failed");
+  }
   const payload = res.data?.data ?? res.data;
   if (payload && typeof payload === "object" && "success" in payload) {
     if (payload.success === false) {
