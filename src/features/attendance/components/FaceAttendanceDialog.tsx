@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import axios from "axios";
 import {
   ScanFace,
   CheckCircle2,
@@ -22,8 +23,16 @@ import {
   AttendancePunchResult,
   extractFaceApiError,
   extractErrorCode,
-} from "@/services/attendanceApi";
+  resolveOrganizationTimezone,
+} from "@/services/attendance";
+import { toLocalISODate } from "@/lib/datetime";
+import { aurix, useAurix } from "@/lib/aurix-store";
+import { isCompanyRole, isSuperAdmin, normalizeRole } from "@/lib/roles";
+import { generateIdempotencyKey } from "@/features/payroll/utils/idempotency";
 import { logger } from "@/lib/logger";
+
+const CAMERA_INIT_TIMEOUT_MS = 15_000;
+const VERIFICATION_TIMEOUT_MS = 35_000;
 
 // ── Geolocation Helper with Accuracy ────────────────────────────
 function getGeolocation(): Promise<{ lat: number; lng: number; accuracy?: number } | null> {
@@ -82,32 +91,34 @@ function formatEmployeeId(rawId?: string | null): { display: string; full: strin
   };
 }
 
-// ── Format ISO Timestamp into Readable Time & Date ─────────────
-function formatPunchTimestamp(rawTime?: string | null): { time: string; tag: string } {
+// ── Format ISO Timestamp into Readable Time & Date in Org Timezone ─
+function formatPunchTimestamp(
+  rawTime?: string | null,
+  organizationTimezone?: string | null
+): { time: string; tag: string } {
   const dateObj = rawTime ? new Date(rawTime) : new Date();
   const valid = !isNaN(dateObj.getTime());
   const target = valid ? dateObj : new Date();
+  const tz = resolveOrganizationTimezone(organizationTimezone);
 
-  const time = target.toLocaleTimeString("en-IN", {
+  const time = new Intl.DateTimeFormat("en-IN", {
+    timeZone: tz,
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
     hour12: true,
-  });
+  }).format(target);
 
   const now = new Date();
-  const isToday =
-    now.getFullYear() === target.getFullYear() &&
-    now.getMonth() === target.getMonth() &&
-    now.getDate() === target.getDate();
+  const isToday = toLocalISODate(target, tz) === toLocalISODate(now, tz);
 
   const tag = isToday
     ? "Today"
-    : target.toLocaleDateString("en-IN", {
+    : new Intl.DateTimeFormat("en-IN", {
+        timeZone: tz,
         day: "2-digit",
         month: "short",
         year: "numeric",
-      });
+      }).format(target);
 
   return { time, tag };
 }
@@ -129,6 +140,8 @@ export interface FaceAttendanceDialogProps {
   } | null;
   currentUser?: any;
   notes?: string;
+  organizationTimezone?: string | null;
+  onSyncRequired?: () => Promise<void> | void;
 }
 
 export function FaceAttendanceDialog({
@@ -139,11 +152,27 @@ export function FaceAttendanceDialog({
   employeeDetails,
   currentUser,
   notes,
+  organizationTimezone,
+  onSyncRequired,
 }: FaceAttendanceDialogProps) {
+  const ws = useAurix();
+  const effectiveUser = ws.user ?? currentUser;
+  const effectiveRole = normalizeRole(effectiveUser?.role);
+  const isAuthorizedUser = Boolean(
+    effectiveUser &&
+      !isSuperAdmin(effectiveRole) &&
+      (!effectiveUser?.role || isCompanyRole(effectiveRole))
+  );
+  const resolvedOrgTimezone = resolveOrganizationTimezone(
+    organizationTimezone,
+    ws.company?.timezone
+  );
+
   const [stage, setStage] = useState<
     "initializing" | "detecting" | "verifying" | "success" | "error"
   >("initializing");
   const [countdown, setCountdown] = useState<number>(2);
+  const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastErrorCode, setLastErrorCode] = useState<string | null>(null);
@@ -153,27 +182,69 @@ export function FaceAttendanceDialog({
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const isLocatingRef = useRef<boolean>(false);
 
+  const cameraGenerationRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const autoCaptureTimerRef = useRef<any>(null);
+  const autoCaptureTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const retryCaptureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initTimeoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const verificationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const isCapturingRef = useRef<boolean>(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
+  const lastSubmittedSignatureRef = useRef<string | null>(null);
+  const uncertainOutcomeRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
+  const isOpenRef = useRef<boolean>(open);
+  isOpenRef.current = open;
+  const isAuthorizedRef = useRef<boolean>(isAuthorizedUser);
+  isAuthorizedRef.current = isAuthorizedUser;
 
   const modeRef = useRef(mode);
   const notesRef = useRef(notes);
   const onSuccessRef = useRef(onSuccess);
+  const onOpenChangeRef = useRef(onOpenChange);
+  const onSyncRequiredRef = useRef(onSyncRequired);
 
   useEffect(() => {
     modeRef.current = mode;
     notesRef.current = notes;
     onSuccessRef.current = onSuccess;
-  }, [mode, notes, onSuccess]);
+    onOpenChangeRef.current = onOpenChange;
+    onSyncRequiredRef.current = onSyncRequired;
+  }, [mode, notes, onSuccess, onOpenChange, onSyncRequired]);
 
-  // Stop all camera tracks and release hardware
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Stop all camera tracks, timers, pending requests, and release hardware
   const stopCamera = useCallback(() => {
+    cameraGenerationRef.current += 1;
+
     if (autoCaptureTimerRef.current) {
       clearInterval(autoCaptureTimerRef.current);
       clearTimeout(autoCaptureTimerRef.current);
       autoCaptureTimerRef.current = null;
+    }
+    if (retryCaptureTimerRef.current) {
+      clearTimeout(retryCaptureTimerRef.current);
+      retryCaptureTimerRef.current = null;
+    }
+    if (initTimeoutTimerRef.current) {
+      clearTimeout(initTimeoutTimerRef.current);
+      initTimeoutTimerRef.current = null;
+    }
+    if (verificationTimeoutRef.current) {
+      clearTimeout(verificationTimeoutRef.current);
+      verificationTimeoutRef.current = null;
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => {
@@ -186,26 +257,54 @@ export function FaceAttendanceDialog({
       streamRef.current = null;
     }
     if (videoRef.current) {
+      const videoStream = videoRef.current.srcObject as MediaStream | null;
+      if (videoStream && typeof videoStream.getTracks === "function") {
+        videoStream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // Ignore duplicate stop errors
+          }
+        });
+      }
       videoRef.current.srcObject = null;
+    }
+    isCapturingRef.current = false;
+    isLocatingRef.current = false;
+    if (isMountedRef.current) {
+      setCameraActive(false);
+      setIsLocating(false);
     }
   }, []);
 
-  // Request high-accuracy geolocation
-  const requestLocation = useCallback(async () => {
+  // Request high-accuracy geolocation (generation-guarded)
+  const requestLocation = useCallback(async (expectedGeneration?: number) => {
+    if (!isAuthorizedRef.current || !isOpenRef.current) {
+      return null;
+    }
+    const gen = expectedGeneration ?? cameraGenerationRef.current;
     setIsLocating(true);
     isLocatingRef.current = true;
     try {
       const loc = await getGeolocation();
+      if (!isMountedRef.current || !isOpenRef.current || gen !== cameraGenerationRef.current) {
+        return null;
+      }
       setCoords(loc);
       coordsRef.current = loc;
       return loc;
     } catch {
+      if (!isMountedRef.current || gen !== cameraGenerationRef.current) {
+        return null;
+      }
       setCoords(null);
       coordsRef.current = null;
       return null;
     } finally {
-      setIsLocating(false);
-      isLocatingRef.current = false;
+      if (isMountedRef.current && gen === cameraGenerationRef.current) {
+        setIsLocating(false);
+        isLocatingRef.current = false;
+      }
     }
   }, []);
 
@@ -232,15 +331,89 @@ export function FaceAttendanceDialog({
       base64Image: string,
       forcedCoords?: { lat: number; lng: number; accuracy?: number } | null
     ) => {
+      if (!isAuthorizedRef.current || !isOpenRef.current || !isMountedRef.current) return;
       if (isCapturingRef.current) return;
+
+      const generation = cameraGenerationRef.current;
       isCapturingRef.current = true;
       setStage("verifying");
 
+      const hadUncertainOutcome = uncertainOutcomeRef.current;
+
+      // Sync authoritative attendance state first if a previous network outcome was uncertain
+      if (hadUncertainOutcome) {
+        try {
+          await onSyncRequiredRef.current?.();
+          const current = await attendanceApi.getMyTodayStatus();
+          if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
+            return;
+          }
+          if (
+            (modeRef.current === "check-in" && (current.checkedIn || current.checkedOut)) ||
+            (modeRef.current === "check-out" && current.checkedOut)
+          ) {
+            stopCamera();
+            idempotencyKeyRef.current = null;
+            lastSubmittedSignatureRef.current = null;
+            uncertainOutcomeRef.current = false;
+            setErrorMessage(
+              current.checkedOut
+                ? "Attendance for today is already checked out."
+                : "You are already checked in for today."
+            );
+            setStage("error");
+            return;
+          }
+          uncertainOutcomeRef.current = false;
+        } catch {
+          if (!isMountedRef.current || generation !== cameraGenerationRef.current) return;
+          stopCamera();
+          setErrorMessage(
+            "Could not verify current attendance status after previous network error. Please refresh and try again."
+          );
+          setStage("error");
+          return;
+        }
+      }
+
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      const abortController = new AbortController();
+      abortControllerRef.current = abortController;
+
+      if (verificationTimeoutRef.current) {
+        clearTimeout(verificationTimeoutRef.current);
+      }
+      verificationTimeoutRef.current = setTimeout(() => {
+        if (generation !== cameraGenerationRef.current || !isMountedRef.current) return;
+        stopCamera();
+        setErrorMessage("Verification timed out. Please check your connection and try again.");
+        setStage("error");
+      }, VERIFICATION_TIMEOUT_MS);
+
+      const currentCoords =
+        forcedCoords !== undefined
+          ? forcedCoords
+          : coordsRef.current;
+      const requestSignature = JSON.stringify({
+        mode: modeRef.current,
+        base64Image,
+        lat: currentCoords?.lat ?? null,
+        lng: currentCoords?.lng ?? null,
+        notes: notesRef.current ?? null,
+      });
+      const canReuseKey =
+        hadUncertainOutcome &&
+        Boolean(idempotencyKeyRef.current) &&
+        lastSubmittedSignatureRef.current === requestSignature;
+      const idempotencyKey = canReuseKey && idempotencyKeyRef.current
+        ? idempotencyKeyRef.current
+        : generateIdempotencyKey();
+      idempotencyKeyRef.current = idempotencyKey;
+      lastSubmittedSignatureRef.current = requestSignature;
+
       try {
-        const currentCoords =
-          forcedCoords !== undefined
-            ? forcedCoords
-            : (coordsRef.current || coords);
         const deviceInfo = typeof navigator !== "undefined" ? navigator.userAgent : "Browser";
 
         let result: AttendancePunchResult;
@@ -252,6 +425,8 @@ export function FaceAttendanceDialog({
             accuracy: currentCoords?.accuracy,
             deviceInfo,
             notes: notesRef.current,
+            idempotencyKey,
+            signal: abortController.signal,
           });
         } else if (modeRef.current === "check-out") {
           result = await attendanceApi.checkOut({
@@ -261,6 +436,8 @@ export function FaceAttendanceDialog({
             accuracy: currentCoords?.accuracy,
             deviceInfo,
             notes: notesRef.current,
+            idempotencyKey,
+            signal: abortController.signal,
           });
         } else if (modeRef.current === "break-in") {
           result = await attendanceApi.startBreak({
@@ -270,6 +447,8 @@ export function FaceAttendanceDialog({
             accuracy: currentCoords?.accuracy,
             deviceInfo,
             notes: notesRef.current,
+            idempotencyKey,
+            signal: abortController.signal,
           });
         } else {
           result = await attendanceApi.endBreak({
@@ -278,25 +457,66 @@ export function FaceAttendanceDialog({
             longitude: currentCoords?.lng,
             accuracy: currentCoords?.accuracy,
             deviceInfo,
+            idempotencyKey,
+            signal: abortController.signal,
           });
         }
 
-        // Verification success: stop camera immediately
+        if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
+          stopCamera();
+          return;
+        }
+
+        // Verification success: stop camera immediately and clear key
+        idempotencyKeyRef.current = null;
+        lastSubmittedSignatureRef.current = null;
+        uncertainOutcomeRef.current = false;
         stopCamera();
         setPunchResult(result);
         setStage("success");
         onSuccessRef.current(result);
       } catch (err: any) {
-        // Verification failed: stop camera, do NOT mark attendance, display real backend error
+        const isAborted =
+          axios.isCancel(err) ||
+          err?.name === "AbortError" ||
+          abortController.signal.aborted;
+
+        if (!isMountedRef.current || generation !== cameraGenerationRef.current) {
+          return;
+        }
+
         stopCamera();
+
+        if (isAborted) {
+          return;
+        }
+
+        const httpStatus = err?.response?.status || err?.status;
+        if (httpStatus === 401) {
+          idempotencyKeyRef.current = null;
+          lastSubmittedSignatureRef.current = null;
+          setLastErrorCode("SESSION_EXPIRED");
+          setErrorMessage("Session expired. Please log in again to continue.");
+          setStage("error");
+          return;
+        }
+
+        // Network failure or 5xx creates uncertain outcome: retrieve authoritative status
+        const isUncertainNetworkOutcome = !httpStatus || httpStatus >= 500;
+        if (isUncertainNetworkOutcome) {
+          uncertainOutcomeRef.current = true;
+          void onSyncRequiredRef.current?.();
+        } else {
+          // Deterministic client/validation rejection: next retry will capture a fresh operation
+          idempotencyKeyRef.current = null;
+          lastSubmittedSignatureRef.current = null;
+        }
+
         const code = extractErrorCode(err) || err?.errorCode;
         setLastErrorCode(code || null);
         const userMsg = extractFaceApiError(err);
         setErrorMessage(userMsg);
 
-        // If the backend indicates an active session already exists for check-in, 
-        // do NOT create a fake success. Instead, let the parent component handle 
-        // the conflict by refetching the actual attendance state.
         const isAlreadyCheckedIn =
           code === "ALREADY_CHECKED_IN" ||
           userMsg.toLowerCase().includes("already checked in") ||
@@ -305,24 +525,45 @@ export function FaceAttendanceDialog({
           String(err?.response?.data?.detail || "").toLowerCase().includes("already checked in");
 
         if (isAlreadyCheckedIn && modeRef.current === "check-in") {
-          // Don't create a synthetic success - the error will be shown to user
-          // Parent component should call loadAttendanceState() to sync
+          void onSyncRequiredRef.current?.();
           setStage("error");
           return;
         }
 
         setStage("error");
       } finally {
-        isCapturingRef.current = false;
+        if (abortControllerRef.current === abortController) {
+          abortControllerRef.current = null;
+        }
+        if (generation === cameraGenerationRef.current) {
+          isCapturingRef.current = false;
+        }
       }
     },
-    [coords, stopCamera]
+    [stopCamera]
   );
 
   // Initialize camera and start automated detection
   const startCamera = useCallback(async () => {
     stopCamera();
+
+    if (!isAuthorizedRef.current) {
+      setCameraError("Unauthorized access. Attendance camera is restricted to eligible employees.");
+      setErrorMessage("Unauthorized access. Attendance camera is restricted to eligible employees.");
+      setStage("error");
+      return;
+    }
+
+    if (!isOpenRef.current || !isMountedRef.current) {
+      return;
+    }
+
+    const generation = ++cameraGenerationRef.current;
     isCapturingRef.current = false;
+    if (!uncertainOutcomeRef.current) {
+      idempotencyKeyRef.current = null;
+      lastSubmittedSignatureRef.current = null;
+    }
     setCameraError(null);
     setErrorMessage(null);
     setLastErrorCode(null);
@@ -335,34 +576,110 @@ export function FaceAttendanceDialog({
         throw new Error("Camera API is not supported in this browser.");
       }
 
-      // Fetch accurate GPS coordinates
-      requestLocation();
+      // Fetch accurate GPS coordinates (generation-guarded)
+      void requestLocation(generation);
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          facingMode: "user",
-        },
-        audio: false,
+      const stream = await new Promise<MediaStream>((resolve, reject) => {
+        initTimeoutTimerRef.current = setTimeout(() => {
+          const timeoutErr = new Error(
+            "Camera initialization timed out. Please verify camera permissions and device availability."
+          );
+          timeoutErr.name = "CameraInitTimeoutError";
+          reject(timeoutErr);
+        }, CAMERA_INIT_TIMEOUT_MS);
+
+        navigator.mediaDevices
+          .getUserMedia({
+            video: {
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+              facingMode: "user",
+            },
+            audio: false,
+          })
+          .then((s) => {
+            if (initTimeoutTimerRef.current) {
+              clearTimeout(initTimeoutTimerRef.current);
+              initTimeoutTimerRef.current = null;
+            }
+            resolve(s);
+          })
+          .catch((e) => {
+            if (initTimeoutTimerRef.current) {
+              clearTimeout(initTimeoutTimerRef.current);
+              initTimeoutTimerRef.current = null;
+            }
+            reject(e);
+          });
       });
+
+      if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // Ignore track stop errors
+          }
+        });
+        return;
+      }
 
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
+
+        if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
+          stream.getTracks().forEach((track) => {
+            try {
+              track.stop();
+            } catch {
+              // Ignore track stop errors
+            }
+          });
+          if (videoRef.current && videoRef.current.srcObject === stream) {
+            videoRef.current.srcObject = null;
+          }
+          if (streamRef.current === stream) {
+            streamRef.current = null;
+          }
+          return;
+        }
       }
 
+      setCameraActive(true);
       setStage("detecting");
+
+      // Verification timeout safety guard so camera never stays open indefinitely
+      verificationTimeoutRef.current = setTimeout(() => {
+        if (!isMountedRef.current || generation !== cameraGenerationRef.current) return;
+        stopCamera();
+        setErrorMessage("Verification timed out. Please ensure camera & location access and try again.");
+        setStage("error");
+      }, VERIFICATION_TIMEOUT_MS);
 
       // Auto-detection countdown (2s -> 1s -> auto-capture)
       let count = 2;
       const interval = setInterval(() => {
+        if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
+          clearInterval(interval);
+          if (autoCaptureTimerRef.current === interval) {
+            autoCaptureTimerRef.current = null;
+          }
+          return;
+        }
+
         count -= 1;
         setCountdown(count);
         if (count <= 0) {
           clearInterval(interval);
-          autoCaptureTimerRef.current = null;
+          if (autoCaptureTimerRef.current === interval) {
+            autoCaptureTimerRef.current = null;
+          }
+
+          if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
+            return;
+          }
 
           // Before submitting: if location is null and not fetching, do not auto-submit blindly.
           // Allow inline warning and Retry location button to show.
@@ -372,13 +689,17 @@ export function FaceAttendanceDialog({
 
           const frame = captureFrameBase64();
           if (frame) {
-            verifyAndSubmit(frame);
+            void verifyAndSubmit(frame);
           } else {
             // Slight retry for video frame stabilization
-            setTimeout(() => {
+            retryCaptureTimerRef.current = setTimeout(() => {
+              retryCaptureTimerRef.current = null;
+              if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
+                return;
+              }
               const retryFrame = captureFrameBase64();
               if (retryFrame) {
-                verifyAndSubmit(retryFrame);
+                void verifyAndSubmit(retryFrame);
               } else {
                 stopCamera();
                 setErrorMessage("Unable to capture clear face frame. Please ensure camera is not blocked.");
@@ -391,33 +712,47 @@ export function FaceAttendanceDialog({
 
       autoCaptureTimerRef.current = interval;
     } catch (err: any) {
+      if (!isMountedRef.current || generation !== cameraGenerationRef.current) {
+        return;
+      }
+      stopCamera();
       console.warn("Face attendance camera initialization failed:", err);
       const msg =
-        err?.name === "NotAllowedError"
+        err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError"
           ? "Camera permission denied. Please allow camera access in browser permissions."
-          : err?.name === "NotFoundError"
+          : err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError"
           ? "No camera found. Please connect a webcam to continue."
+          : err?.name === "NotReadableError" || err?.name === "TrackStartError"
+          ? "Camera is currently in use by another application or tab. Please close other camera apps and retry."
           : err?.message || "Failed to initialize camera.";
       setCameraError(msg);
       setErrorMessage(msg);
       setStage("error");
+    } finally {
+      if (initTimeoutTimerRef.current && generation === cameraGenerationRef.current) {
+        clearTimeout(initTimeoutTimerRef.current);
+        initTimeoutTimerRef.current = null;
+      }
     }
   }, [captureFrameBase64, requestLocation, stopCamera, verifyAndSubmit]);
 
   const handleRetryLocation = useCallback(async () => {
-    const loc = await requestLocation();
+    const gen = cameraGenerationRef.current;
+    const loc = await requestLocation(gen);
+    if (gen !== cameraGenerationRef.current || !isOpenRef.current || !isMountedRef.current) return;
     if (loc && stage === "detecting") {
       const frame = captureFrameBase64();
       if (frame) {
-        verifyAndSubmit(frame, loc);
+        void verifyAndSubmit(frame, loc);
       }
     }
   }, [captureFrameBase64, requestLocation, stage, verifyAndSubmit]);
 
   const handleManualSubmitWithoutLocation = useCallback(() => {
+    if (!isOpenRef.current || !isMountedRef.current) return;
     const frame = captureFrameBase64();
     if (frame) {
-      verifyAndSubmit(frame, null);
+      void verifyAndSubmit(frame, null);
     }
   }, [captureFrameBase64, verifyAndSubmit]);
 
@@ -429,31 +764,75 @@ export function FaceAttendanceDialog({
     errorMessage?.toLowerCase().includes("geofence");
 
   const handleRetryWithLocation = useCallback(async () => {
+    if (!isOpenRef.current || !isAuthorizedRef.current) return;
     await requestLocation();
-    startCamera();
+    if (isOpenRef.current && isMountedRef.current) {
+      void startCamera();
+    }
   }, [requestLocation, startCamera]);
 
   // Lifecycle when dialog open state changes
   useEffect(() => {
     if (open) {
-      startCamera();
+      void startCamera();
     } else {
       stopCamera();
+      uncertainOutcomeRef.current = false;
+      idempotencyKeyRef.current = null;
+      lastSubmittedSignatureRef.current = null;
+      setStage("initializing");
+      setCameraError(null);
+      setErrorMessage(null);
+      setLastErrorCode(null);
+      setPunchResult(null);
+      setCountdown(2);
     }
     return () => {
       stopCamera();
     };
-  }, [open]);
+  }, [open, startCamera, stopCamera]);
 
-  // Stop camera when browser tab is hidden
+  // Stop camera on tab hide, browser navigation (popstate/pagehide), or session expiration
   useEffect(() => {
     const handleVisibility = () => {
       if (document.hidden) {
         stopCamera();
       }
     };
+    const handleNavigationOrUnload = () => {
+      stopCamera();
+    };
+    const handleSessionExpiredEvent = () => {
+      stopCamera();
+      if (isOpenRef.current) {
+        onOpenChangeRef.current(false);
+      }
+    };
+
+    let previousAuthUser = aurix.get().user;
+    const unsubscribeAurix = aurix.subscribe(() => {
+      const nextUser = aurix.get().user;
+      if (previousAuthUser && !nextUser) {
+        stopCamera();
+        if (isOpenRef.current) {
+          onOpenChangeRef.current(false);
+        }
+      }
+      previousAuthUser = nextUser;
+    });
+
     document.addEventListener("visibilitychange", handleVisibility);
-    return () => document.removeEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("popstate", handleNavigationOrUnload);
+    window.addEventListener("pagehide", handleNavigationOrUnload);
+    window.addEventListener("ofc360:session-expired", handleSessionExpiredEvent);
+
+    return () => {
+      unsubscribeAurix();
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("popstate", handleNavigationOrUnload);
+      window.removeEventListener("pagehide", handleNavigationOrUnload);
+      window.removeEventListener("ofc360:session-expired", handleSessionExpiredEvent);
+    };
   }, [stopCamera]);
 
   const empName =
@@ -472,7 +851,8 @@ export function FaceAttendanceDialog({
 
   const empIdInfo = formatEmployeeId(rawEmpId);
   const punchTimeInfo = formatPunchTimestamp(
-    punchResult?.time || punchResult?.checkInTime || punchResult?.checkOutTime
+    punchResult?.time || punchResult?.checkInTime || punchResult?.checkOutTime,
+    resolvedOrgTimezone
   );
 
   return (

@@ -250,6 +250,8 @@ const EMPLOYEE_NAV_SECTIONS: SidebarNavSection[] = [
         to: "/dashboard/attendance",
         label: "Attendance",
         icon: CalendarCheck,
+        roles: ["employee", "hr_admin", "manager"],
+        permission: "self:attendance_view",
       },
       {
         to: "/dashboard/timesheets",
@@ -815,7 +817,12 @@ export function DashboardShell() {
   }, [currentRole, pathname, userPermissions]);
 
   const navSections = useMemo(() => {
-    const sections = visibleNav.length > 0 ? visibleNav : NAV_SECTIONS;
+    const sections =
+      visibleNav.length > 0
+        ? visibleNav
+        : currentRole === "super_admin"
+          ? SUPER_ADMIN_NAV_SECTIONS
+          : NAV_SECTIONS;
     if (isOnboardingFlowEnabled) return sections;
     return sections.map((section) => ({
       ...section,
@@ -827,7 +834,7 @@ export function DashboardShell() {
         return isPausedOnboardingDestination(item.to ?? item.href ?? "") ? [] : [item];
       }),
     })).filter((section) => section.items.length > 0);
-  }, [visibleNav]);
+  }, [visibleNav, currentRole]);
 
   const activeSectionLabel = useMemo(() => {
     if (pathname === "/dashboard/connect" || pathname.startsWith("/dashboard/connect/")) {

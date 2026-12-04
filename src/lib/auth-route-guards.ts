@@ -4,8 +4,8 @@ import { waitForAuth } from "@/lib/auth-bootstrap";
 import { isUserOnboardingComplete } from "@/lib/onboarding-once";
 import { getDefaultDashboardPath } from "@/lib/role-paths";
 import { getSafeRedirectUrl } from "@/lib/role-routing";
-import { normalizeRole } from "@/lib/roles";
-import { isUserAuthenticated } from "@/lib/route-guards";
+import { isCompanyRole, normalizeRole } from "@/lib/roles";
+import { checkRouteAccess, isUserAuthenticated } from "@/lib/route-guards";
 import { isOnboardingFlowEnabled } from "@/lib/onboarding-feature";
 
 export async function guardGuestAuthRoute(
@@ -150,5 +150,61 @@ export async function guardTenantAiRoute(locationHref?: string): Promise<void> {
   await guardDashboardRoute(locationHref);
   if (normalizeRole(aurix.get().user?.role) === "super_admin") {
     throw redirect({ to: "/dashboard/super-admin" as any });
+  }
+}
+
+/**
+ * Attendance Check-In route guard.
+ * Executes dashboard auth guard, normalizes role, blocks Super Admin,
+ * and validates company/employee eligibility before mounting operational controls.
+ */
+export async function guardAttendanceCheckInRoute(locationHref?: string): Promise<void> {
+  if (typeof window === "undefined") return;
+
+  await guardDashboardRoute(locationHref);
+
+  const ws = aurix.get();
+  const user = ws.user;
+  if (!isUserAuthenticated() || !user) {
+    const redirectTarget =
+      locationHref && locationHref !== "/" && !locationHref.startsWith("/login")
+        ? { redirect: locationHref }
+        : undefined;
+    throw redirect({
+      to: "/login" as any,
+      ...(redirectTarget ? { search: redirectTarget as any } : {}),
+    });
+  }
+
+  const role = normalizeRole(user.role);
+  if (role === "super_admin") {
+    throw redirect({
+      to: "/dashboard/super-admin" as any,
+    });
+  }
+
+  if (!role || !isCompanyRole(role)) {
+    throw redirect({
+      to: "/dashboard/forbidden" as any,
+    });
+  }
+
+  const access = checkRouteAccess("/dashboard/attendance/checkin", role);
+  if (!access.allowed) {
+    throw redirect({
+      to: (access.redirectPath || getDefaultDashboardPath(user)) as any,
+    });
+  }
+
+  const userFlags = user as unknown as Record<string, unknown>;
+  const explicitlyIneligible =
+    userFlags.attendanceEligible === false ||
+    userFlags.attendance_eligible === false ||
+    userFlags.isEligibleForAttendance === false ||
+    userFlags.is_eligible_for_attendance === false;
+  if (explicitlyIneligible) {
+    throw redirect({
+      to: getDefaultDashboardPath(user) as any,
+    });
   }
 }

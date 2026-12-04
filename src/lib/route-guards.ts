@@ -116,6 +116,7 @@ export const ROUTE_ROLE_ACCESS: Record<string, AppRole[]> = {
   "/dashboard/employee": ["employee", "hr_admin"],
 
   // ── Attendance, Shifts, Rosters & Holidays ─────────────────────
+  "/dashboard/attendance/checkin": ALL_COMPANY_ROLES,
   "/dashboard/attendance/shifts": ["hr_admin", "manager", "employee"],
   "/dashboard/attendance/rosters": ["hr_admin", "manager", "employee"],
   "/dashboard/attendance/holidays": ALL_COMPANY_ROLES,

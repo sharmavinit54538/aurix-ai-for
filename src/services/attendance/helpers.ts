@@ -1,8 +1,118 @@
-import { EmployeeShiftInfo, TodayPunchStatus } from "./types";
+import { normalizeTimezoneValue } from "@/lib/company-branding";
+import { resolveTimezone } from "@/lib/datetime";
+import {
+  AttendanceHistoryItem,
+  AttendanceTodayResponse,
+  BreakSession,
+  EmployeeShiftInfo,
+  EmployeeSummary,
+  TimelineEventItem,
+  TodayPunchStatus,
+} from "./types";
 
 // ─────────────────────────────────────────────────────────────
 // Helper Extractors & Time Formatter
 // ─────────────────────────────────────────────────────────────
+
+export function isValidTimeZone(timeZone?: string | null): boolean {
+  if (!timeZone || typeof timeZone !== "string" || !timeZone.trim()) {
+    return false;
+  }
+  const normalized = normalizeTimezoneValue(timeZone);
+  if (!normalized) return false;
+  try {
+    new Intl.DateTimeFormat("en-IN", { timeZone: normalized });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveOrganizationTimezone(
+  ...candidates: Array<string | null | undefined>
+): string {
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== "string") continue;
+    const normalized = normalizeTimezoneValue(candidate);
+    if (normalized && isValidTimeZone(normalized)) {
+      return normalized;
+    }
+  }
+  return resolveTimezone();
+}
+
+export function formatTimeInOrganizationTz(
+  rawTime?: string | Date | null,
+  organizationTimezone?: string | null
+): string | null {
+  if (!rawTime) return null;
+  const dateObj = rawTime instanceof Date ? rawTime : new Date(rawTime);
+  if (isNaN(dateObj.getTime())) return null;
+
+  const tz = resolveOrganizationTimezone(organizationTimezone);
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: tz,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(dateObj);
+  } catch {
+    return null;
+  }
+}
+
+function extractBreakSessions(data: Record<string, any>): {
+  breaks: BreakSession[] | null;
+  currentBreak: BreakSession | null;
+} {
+  const rawBreaks = Array.isArray(data.breaks)
+    ? (data.breaks as BreakSession[])
+    : Array.isArray(data.today_attendance?.breaks)
+      ? (data.today_attendance.breaks as BreakSession[])
+      : null;
+
+  const explicitCurrent =
+    data.current_break && typeof data.current_break === "object"
+      ? (data.current_break as BreakSession)
+      : null;
+
+  const inferredActive =
+    !explicitCurrent && rawBreaks
+      ? rawBreaks.find((b) => b && (b.status === "active" || (b.break_start && !b.break_end))) ?? null
+      : null;
+
+  return {
+    breaks: rawBreaks,
+    currentBreak: explicitCurrent || inferredActive,
+  };
+}
+
+function extractEmployeeSummary(data: Record<string, any>): EmployeeSummary | null {
+  if (data.employee && typeof data.employee === "object") {
+    const emp = data.employee as Record<string, any>;
+    return {
+      id: String(emp.id || emp.user_id || data.employee_uuid || ""),
+      employee_id: String(emp.employee_id || emp.employeeCode || emp.employee_code || ""),
+      full_name: String(emp.full_name || emp.fullName || emp.name || ""),
+      department: emp.department ?? null,
+      designation: emp.designation ?? null,
+      branch: emp.branch ?? null,
+      email: emp.email ?? undefined,
+    };
+  }
+  if (data.employee_id || data.employee_name || data.employeeName) {
+    return {
+      id: String(data.employee_uuid || data.user_id || data.employee_id || ""),
+      employee_id: String(data.employee_id || data.employeeId || ""),
+      full_name: String(data.employee_name || data.employeeName || ""),
+      department: data.department ?? null,
+      designation: data.designation ?? null,
+      branch: data.branch ?? null,
+    };
+  }
+  return null;
+}
 
 export function extractListPayload(res: unknown): unknown[] {
   if (Array.isArray(res)) return res;
@@ -172,6 +282,73 @@ export function parseTodayPunchData(res: unknown): TodayPunchStatus {
     data.activeSeconds ??
     (typeof data.active_time === "number" ? data.active_time : undefined);
 
+  const rawLateMinutes =
+    data.late_minutes ??
+    data.lateMinutes ??
+    data.today_attendance?.late_minutes ??
+    data.today_attendance?.lateMinutes;
+  const lateMinutes =
+    typeof rawLateMinutes === "number" && Number.isFinite(rawLateMinutes)
+      ? rawLateMinutes
+      : null;
+
+  const rawIsLate =
+    data.is_late ??
+    data.isLate ??
+    data.today_attendance?.is_late ??
+    data.today_attendance?.isLate;
+  const isLate =
+    typeof rawIsLate === "boolean"
+      ? rawIsLate
+      : lateMinutes !== null
+        ? lateMinutes > 0
+        : false;
+
+  const rawOvertimeHours =
+    data.overtime_hours ??
+    data.overtimeHours ??
+    data.today_attendance?.overtime_hours ??
+    data.today_attendance?.overtimeHours;
+  const overtimeHours =
+    typeof rawOvertimeHours === "number" && Number.isFinite(rawOvertimeHours)
+      ? rawOvertimeHours
+      : null;
+
+  const { breaks, currentBreak } = extractBreakSessions(data);
+
+  const rawEnrolledFlag =
+    data.is_face_enrolled ??
+    data.isFaceEnrolled ??
+    data.face_registered ??
+    data.faceRegistered ??
+    data.is_enrolled ??
+    data.isEnrolled ??
+    data.face_enrolled ??
+    data.faceEnrolled ??
+    data.enrolled ??
+    data.has_face ??
+    data.hasFace;
+
+  const isFaceEnrolled =
+    typeof rawEnrolledFlag === "boolean"
+      ? rawEnrolledFlag
+      : data.enrollment_status === "enrolled" || data.enrollmentStatus === "enrolled"
+        ? true
+        : undefined;
+
+  const faceEnrolledAt =
+    data.face_enrolled_at ||
+    data.faceEnrolledAt ||
+    data.enrolled_at ||
+    data.enrolledAt ||
+    null;
+
+  const timezoneCandidate =
+    data.timezone ||
+    data.organization_timezone ||
+    data.company_timezone ||
+    undefined;
+
   return {
     checkedIn,
     checkedOut,
@@ -183,8 +360,191 @@ export function parseTodayPunchData(res: unknown): TodayPunchStatus {
     activeSeconds,
     message: data.message,
     attendanceId: data.attendance_id || data.id,
+    isLate,
+    lateMinutes,
+    overtimeHours,
+    breaks,
+    currentBreak,
+    shift: data.shift ?? null,
+    timezone: typeof timezoneCandidate === "string" ? timezoneCandidate : undefined,
+    isFaceEnrolled,
+    faceEnrolledAt,
+    verificationStatus: data.verification_status ?? data.verificationStatus ?? data.message ?? null,
+    employee: extractEmployeeSummary(data),
+    todayAttendance: data.today_attendance ?? null,
     raw: data,
   };
+}
+
+/**
+ * Pure mapper: transforms GET /api/v1/attendance/face/me into AttendanceTodayResponse
+ * using actual backend-provided values (never fabricating or recalculating lateness).
+ */
+export function mapAttendanceTodayFromFaceMe(res: unknown): AttendanceTodayResponse {
+  const punch = parseTodayPunchData(res);
+  const raw = (punch.raw ?? {}) as Record<string, any>;
+  const breakDurationHours =
+    typeof raw.break_duration_hours === "number"
+      ? raw.break_duration_hours
+      : punch.breakDurationMinutes != null
+        ? punch.breakDurationMinutes / 60
+        : null;
+
+  return {
+    checked_in: punch.checkedIn,
+    checked_out: punch.checkedOut,
+    check_in_time: punch.checkInTime,
+    check_out_time: punch.checkOutTime,
+    working_hours: punch.workingHours,
+    break_duration_hours: breakDurationHours,
+    total_break_minutes:
+      typeof raw.total_break_minutes === "number"
+        ? raw.total_break_minutes
+        : punch.breakDurationMinutes ?? null,
+    is_on_break: punch.onBreak,
+    current_break: punch.currentBreak ?? null,
+    breaks: punch.breaks ?? null,
+    is_late: Boolean(punch.isLate),
+    late_minutes: punch.lateMinutes ?? null,
+    shift: punch.shift ?? null,
+    is_face_enrolled: Boolean(punch.isFaceEnrolled),
+    face_enrolled_at: punch.faceEnrolledAt ?? null,
+    verification_status: punch.verificationStatus ?? null,
+    employee: punch.employee ?? null,
+    today_attendance: punch.todayAttendance ?? null,
+    timezone: punch.timezone,
+    overtime_hours: punch.overtimeHours ?? null,
+  };
+}
+
+/**
+ * Pure mapper: derives today's timeline events from a single GET /api/v1/attendance/face/me response.
+ * Formats timestamps in the organization's configured timezone and sorts chronologically
+ * by actual epoch timestamp (preserving order across overnight shifts).
+ */
+export function mapTimelineFromFaceMe(
+  res: unknown,
+  organizationTimezone?: string | null
+): TimelineEventItem[] {
+  const punch = parseTodayPunchData(res);
+  const data = (punch.raw ?? extractObjectPayload<any>(res) ?? {}) as Record<string, any>;
+  const tz = resolveOrganizationTimezone(organizationTimezone, punch.timezone);
+
+  const rawEvents: Array<TimelineEventItem & { sortMs: number }> = [];
+  let eventCounter = 0;
+
+  const pushEvent = (
+    rawTs: string | null | undefined,
+    suffix: string,
+    label: string,
+    type: TimelineEventItem["type"],
+    notes?: string
+  ) => {
+    if (!rawTs) return;
+    const d = new Date(rawTs);
+    if (isNaN(d.getTime())) return;
+    const formatted = formatTimeInOrganizationTz(d, tz);
+    if (!formatted) return;
+    rawEvents.push({
+      id: `timeline-${eventCounter++}-${suffix}`,
+      time: formatted,
+      label,
+      type,
+      ...(notes ? { notes } : {}),
+      sortMs: d.getTime(),
+    });
+  };
+
+  pushEvent(punch.checkInTime || data.check_in_time, "in", "Checked In", "checkin");
+
+  const breaksList = Array.isArray(punch.breaks)
+    ? punch.breaks
+    : Array.isArray(data.breaks)
+      ? data.breaks
+      : [];
+
+  breaksList.forEach((breakItem: any) => {
+    if (breakItem?.break_start) {
+      pushEvent(breakItem.break_start, "break-start", "Break Started", "break_start", breakItem.notes);
+    }
+    if (breakItem?.break_end) {
+      pushEvent(breakItem.break_end, "break-end", "Break Ended", "break_end");
+    }
+  });
+
+  pushEvent(punch.checkOutTime || data.check_out_time, "out", "Checked Out", "checkout");
+
+  return rawEvents
+    .sort((a, b) => a.sortMs - b.sortMs)
+    .map(({ sortMs: _sortMs, ...item }) => item);
+}
+
+/**
+ * Pure mapper: maps paginated attendance history response using the organization's timezone
+ * and backend-provided status / lateness fields.
+ */
+export function mapAttendanceHistoryItems(
+  res: unknown,
+  organizationTimezone?: string | null
+): { items: AttendanceHistoryItem[]; total: number } {
+  const root = (res && typeof res === "object" ? (res as Record<string, any>) : {}) || {};
+  const payload = root.data ?? root;
+  const rawItems = Array.isArray(payload?.items)
+    ? payload.items
+    : Array.isArray(payload)
+      ? payload
+      : [];
+  const total = typeof payload?.total === "number" ? payload.total : rawItems.length;
+  const tz = resolveOrganizationTimezone(
+    organizationTimezone,
+    typeof payload?.timezone === "string" ? payload.timezone : undefined
+  );
+
+  const items: AttendanceHistoryItem[] = rawItems.map((item: any, idx: number) => {
+    const dStr = item.date ? String(item.date).split("T")[0] : "";
+
+    let status: AttendanceHistoryItem["status"] = "Present";
+    if (item.status) {
+      status = item.status;
+    } else if (item.is_late === true || (typeof item.late_minutes === "number" && item.late_minutes > 0)) {
+      status = "Late";
+    } else if (!item.check_in_time) {
+      status = "Absent";
+    }
+
+    const workingHoursRaw =
+      typeof item.working_hours === "number"
+        ? item.working_hours
+        : typeof item.workingHours === "number"
+          ? item.workingHours
+          : null;
+    const workingHours = workingHoursRaw !== null ? Number(workingHoursRaw.toFixed(2)) : null;
+
+    const itemTz = resolveOrganizationTimezone(
+      typeof item.timezone === "string" ? item.timezone : undefined,
+      tz
+    );
+
+    return {
+      id: item.id || item.attendance_id || `hist-${idx}-${dStr}`,
+      date: dStr,
+      checkInTime: formatTimeInOrganizationTz(item.check_in_time || item.checkInTime, itemTz),
+      checkOutTime: formatTimeInOrganizationTz(item.check_out_time || item.checkOutTime, itemTz),
+      workingHours,
+      employeeName: item.employee_name || item.employeeName || "",
+      status,
+      shiftName: item.shift_name || item.shiftName || undefined,
+      isLate: item.is_late ?? item.isLate ?? undefined,
+      lateMinutes: item.late_minutes ?? item.lateMinutes ?? undefined,
+      location:
+        item.latitude && item.longitude
+          ? "Geofenced Site"
+          : item.location || "Office",
+      verificationStatus: item.verification_status || item.verificationStatus || undefined,
+    };
+  });
+
+  return { items, total };
 }
 
 /**

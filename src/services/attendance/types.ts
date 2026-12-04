@@ -94,7 +94,7 @@ export interface AttendanceTodayResponse {
   current_break: BreakSession | null;
   breaks: BreakSession[] | null;
   is_late: boolean;
-  late_minutes: number;
+  late_minutes: number | null;
   shift: AttendanceShiftSummary | null;
   is_face_enrolled: boolean;
   face_enrolled_at: string | null;
@@ -248,6 +248,8 @@ export interface CheckInPayload {
     accuracy?: number;
   };
   work_mode?: string;
+  idempotencyKey?: string;
+  signal?: AbortSignal;
 }
 
 export type CheckInRequest = CheckInPayload;
@@ -269,6 +271,8 @@ export interface CheckOutPayload {
     accuracy?: number;
   };
   work_mode?: string;
+  idempotencyKey?: string;
+  signal?: AbortSignal;
 }
 
 export type CheckOutRequest = CheckOutPayload;
@@ -291,6 +295,8 @@ export interface BreakPayload {
     longitude: number;
     accuracy?: number;
   };
+  idempotencyKey?: string;
+  signal?: AbortSignal;
 }
 
 export type BreakStartRequest = BreakPayload;
@@ -393,6 +399,18 @@ export interface TodayPunchStatus {
   activeSeconds?: number | null;
   message?: string | null;
   attendanceId?: string | null;
+  isLate?: boolean;
+  lateMinutes?: number | null;
+  overtimeHours?: number | null;
+  breaks?: BreakSession[] | null;
+  currentBreak?: BreakSession | null;
+  shift?: AttendanceShiftSummary | null;
+  timezone?: string;
+  isFaceEnrolled?: boolean;
+  faceEnrolledAt?: string | null;
+  verificationStatus?: string | null;
+  employee?: EmployeeSummary | null;
+  todayAttendance?: AttendanceRecord | null;
   raw?: Record<string, unknown>;
 }
 

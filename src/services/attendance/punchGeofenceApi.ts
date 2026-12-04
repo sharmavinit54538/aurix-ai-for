@@ -1,4 +1,5 @@
-import { api } from "@/api";
+import axios from "axios";
+import { api, type RequestOptions } from "@/api";
 import {
   TodayPunchStatus,
   CheckInPayload,
@@ -11,12 +12,12 @@ import {
   GeofenceVerifyResult,
 } from "./types";
 import {
-  extractListPayload,
   extractObjectPayload,
-  base64ToBlob,
   extractErrorCode,
   extractFaceApiError,
   parseTodayPunchData,
+  mapTimelineFromFaceMe,
+  mapAttendanceHistoryItems,
 } from "./helpers";
 
 // ─────────────────────────────────────────────────────────────
@@ -24,13 +25,79 @@ import {
 // Canonical endpoints under /api/v1/attendance/
 // ─────────────────────────────────────────────────────────────
 
+let inFlightFaceMeRequest: Promise<unknown> | null = null;
+
+function buildMutationRequestOptions(payload?: {
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+}): RequestOptions | undefined {
+  const opts: RequestOptions = {};
+  if (payload?.idempotencyKey) {
+    opts.headers = { "Idempotency-Key": payload.idempotencyKey };
+  }
+  if (payload?.signal) {
+    opts.signal = payload.signal;
+  }
+  return Object.keys(opts).length > 0 ? opts : undefined;
+}
+
+function createAbortError(): Error {
+  const err = new Error("Request aborted");
+  err.name = "AbortError";
+  return err;
+}
+
+function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(createAbortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+/**
+ * Single-flight shared fetcher for GET /api/v1/attendance/face/me.
+ * Prevents duplicate concurrent requests during the same refresh cycle.
+ */
+export async function fetchFaceMeRaw(options?: { signal?: AbortSignal }): Promise<unknown> {
+  if (options?.signal?.aborted) {
+    throw createAbortError();
+  }
+
+  if (!inFlightFaceMeRequest) {
+    const reqPromise = api.get("attendance/face/me").finally(() => {
+      if (inFlightFaceMeRequest === reqPromise) {
+        inFlightFaceMeRequest = null;
+      }
+    });
+    inFlightFaceMeRequest = reqPromise;
+  }
+
+  return awaitWithSignal(inFlightFaceMeRequest, options?.signal);
+}
+
 /**
  * Get current authenticated employee's punch status for today.
  * Calls GET /api/v1/attendance/face/me (canonical endpoint).
  * Parses active sessions, status strings, timestamps, and open check-in state.
  */
-export async function getMyTodayStatus(): Promise<TodayPunchStatus> {
-  const res: any = await api.get("attendance/face/me");
+export async function getMyTodayStatus(options?: { signal?: AbortSignal }): Promise<TodayPunchStatus> {
+  const res = await fetchFaceMeRaw(options);
   return parseTodayPunchData(res);
 }
 
@@ -67,7 +134,10 @@ export async function checkIn(payload: CheckInPayload): Promise<AttendancePunchR
   }
 
   try {
-    const res: any = await api.post("attendance/face/check-in", body);
+    const requestOptions = buildMutationRequestOptions(payload);
+    const res: any = requestOptions
+      ? await api.post("attendance/face/check-in", body, requestOptions)
+      : await api.post("attendance/face/check-in", body);
     const data = extractObjectPayload<any>(res);
     return {
       id: data.id || data.attendance_id || "",
@@ -129,7 +199,10 @@ export async function checkOut(payload: CheckOutPayload): Promise<AttendancePunc
   }
 
   try {
-    const res: any = await api.post("attendance/face/check-out", body);
+    const requestOptions = buildMutationRequestOptions(payload);
+    const res: any = requestOptions
+      ? await api.post("attendance/face/check-out", body, requestOptions)
+      : await api.post("attendance/face/check-out", body);
     const data = extractObjectPayload<any>(res);
     return {
       id: data.id || data.attendance_id || "",
@@ -191,7 +264,10 @@ export async function startBreak(payload?: BreakPayload): Promise<AttendancePunc
   }
 
   try {
-    const res: any = await api.post("attendance/break/start", body);
+    const requestOptions = buildMutationRequestOptions(payload);
+    const res: any = requestOptions
+      ? await api.post("attendance/break/start", body, requestOptions)
+      : await api.post("attendance/break/start", body);
     const data = extractObjectPayload<any>(res);
     return {
       id: data.id || data.break_id || data.attendance_id || "",
@@ -251,7 +327,10 @@ export async function endBreak(payload?: BreakPayload): Promise<AttendancePunchR
   }
 
   try {
-    const res: any = await api.post("attendance/break/end", body);
+    const requestOptions = buildMutationRequestOptions(payload);
+    const res: any = requestOptions
+      ? await api.post("attendance/break/end", body, requestOptions)
+      : await api.post("attendance/break/end", body);
     const data = extractObjectPayload<any>(res);
     return {
       id: data.id || data.break_id || data.attendance_id || "",
@@ -281,55 +360,20 @@ export async function endBreak(payload?: BreakPayload): Promise<AttendancePunchR
 
 /**
  * Fetch today's activity timeline from today's attendance status.
- * Uses the canonical attendance status response which includes today's events.
+ * Uses the canonical attendance status response (shared single-flight fetch)
+ * and formats timestamps in the organization's configured timezone.
  */
-export async function getTimeline(): Promise<TimelineEventItem[]> {
+export async function getTimeline(
+  organizationTimezone?: string | null,
+  options?: { signal?: AbortSignal }
+): Promise<TimelineEventItem[]> {
   try {
-    const res: any = await api.get("attendance/face/me");
-    const data = extractObjectPayload<any>(res);
-    
-    const events: TimelineEventItem[] = [];
-    let eventCounter = 0;
-    
-    if (data.check_in_time) {
-      events.push({
-        id: `timeline-${eventCounter++}-in`,
-        time: new Date(data.check_in_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }),
-        label: "Checked In",
-        type: "checkin",
-      });
+    const res = await fetchFaceMeRaw(options);
+    return mapTimelineFromFaceMe(res, organizationTimezone);
+  } catch (err: any) {
+    if (axios.isCancel(err) || err?.name === "AbortError") {
+      throw err;
     }
-    if (data.breaks && Array.isArray(data.breaks)) {
-      data.breaks.forEach((breakItem: any) => {
-        if (breakItem.break_start) {
-          events.push({
-            id: `timeline-${eventCounter++}-break-start`,
-            time: new Date(breakItem.break_start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }),
-            label: "Break Started",
-            type: "break_start",
-          });
-        }
-        if (breakItem.break_end) {
-          events.push({
-            id: `timeline-${eventCounter++}-break-end`,
-            time: new Date(breakItem.break_end).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }),
-            label: "Break Ended",
-            type: "break_end",
-          });
-        }
-      });
-    }
-    if (data.check_out_time) {
-      events.push({
-        id: `timeline-${eventCounter++}-out`,
-        time: new Date(data.check_out_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }),
-        label: "Checked Out",
-        type: "checkout",
-      });
-    }
-    
-    return events.sort((a, b) => a.time.localeCompare(b.time));
-  } catch {
     return [];
   }
 }
@@ -339,52 +383,22 @@ export async function getTimeline(): Promise<TimelineEventItem[]> {
  * Calls GET /api/v1/attendance/face/history.
  * Uses backend-provided status and is_late values, not hardcoded rules.
  */
-export async function getMyAttendanceHistory(page = 1, limit = 20): Promise<{
+export async function getMyAttendanceHistory(
+  page = 1,
+  limit = 20,
+  options?: { timeZone?: string | null; signal?: AbortSignal }
+): Promise<{
   page: number;
   limit: number;
   total: number;
   items: AttendanceHistoryItem[];
 }> {
   try {
-    const res: any = await api.get(`attendance/face/history?page=${page}&limit=${limit}`);
-    const payload = res?.data ?? res;
-    const rawItems = Array.isArray(payload?.items) ? payload.items : Array.isArray(payload) ? payload : [];
-    const total = typeof payload?.total === "number" ? payload.total : rawItems.length;
-
-    const items: AttendanceHistoryItem[] = rawItems.map((item: any, idx: number) => {
-      const dStr = item.date ? item.date.split("T")[0] : "";
-      
-      let status: AttendanceHistoryItem["status"] = "Present";
-      if (item.status) {
-        status = item.status;
-      } else if (item.is_late === true || item.late_minutes > 0) {
-        status = "Late";
-      } else if (!item.check_in_time) {
-        status = "Absent";
-      }
-      
-      const workingHoursRaw = typeof item.working_hours === "number" 
-        ? item.working_hours 
-        : typeof item.workingHours === "number" 
-          ? item.workingHours 
-          : null;
-      const workingHours = workingHoursRaw !== null ? Number(workingHoursRaw.toFixed(2)) : null;
-
-      return {
-        id: item.id || item.attendance_id || `hist-${idx}-${dStr}`,
-        date: dStr,
-        checkInTime: item.check_in_time ? new Date(item.check_in_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : null,
-        checkOutTime: item.check_out_time ? new Date(item.check_out_time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : null,
-        workingHours,
-        employeeName: item.employee_name || item.employeeName || "",
-        status,
-        shiftName: item.shift_name || item.shiftName || undefined,
-        isLate: item.is_late ?? item.isLate ?? undefined,
-        lateMinutes: item.late_minutes ?? item.lateMinutes ?? undefined,
-        location: (item.latitude && item.longitude) ? "Geofenced Site" : (item.location || "Office"),
-        verificationStatus: item.verification_status || item.verificationStatus || undefined,
-      };
-    });
+    const path = `attendance/face/history?page=${page}&limit=${limit}`;
+    const res: any = options?.signal
+      ? await api.get(path, { signal: options.signal })
+      : await api.get(path);
+    const { items, total } = mapAttendanceHistoryItems(res, options?.timeZone);
 
     return {
       page,
@@ -393,6 +407,13 @@ export async function getMyAttendanceHistory(page = 1, limit = 20): Promise<{
       items,
     };
   } catch (err: any) {
+    if (axios.isCancel(err) || err?.name === "AbortError") {
+      throw err;
+    }
+    const status = err?.response?.status ?? err?.status;
+    if (status === 401 || status === 403) {
+      throw err;
+    }
     console.warn("Could not fetch attendance history:", err);
     return {
       page,

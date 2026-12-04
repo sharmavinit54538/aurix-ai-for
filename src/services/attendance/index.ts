@@ -1,5 +1,6 @@
 import { getTodayAttendance, getAttendanceAnalytics, getAttendanceTrends, getAttendanceDistribution, getWeeklyAttendance, getAttendanceRateKPI } from "./todayAttendanceApi";
 import {
+  fetchFaceMeRaw,
   getMyTodayStatus,
   checkIn,
   checkOut,
@@ -10,6 +11,7 @@ import {
   verifyGeofence,
 } from "./punchGeofenceApi";
 import {
+  getConsolidatedFaceAttendanceState,
   getFaceAttendanceStatus,
   getFaceStatus,
   enrollFace,
@@ -82,6 +84,8 @@ export const attendanceApi = {
   getAttendanceRateKPI,
 
   // 2. Check In / Check Out / Break / Geofence
+  fetchFaceMeRaw,
+  getConsolidatedFaceAttendanceState,
   getMyTodayStatus,
   getFaceAttendanceStatus,
   getFaceStatus,

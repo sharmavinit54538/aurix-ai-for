@@ -1,5 +1,7 @@
 import { statusBadgeClass } from "@/lib/status-styles";
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, useContext } from "react";
+import axios from "axios";
+import { QueryClientContext, useQuery } from "@tanstack/react-query";
 import {
   AlertCircle, Briefcase, CalendarDays, Camera, CheckCircle2,
   ChevronDown, ChevronRight, Clock, Coffee, Download,
@@ -10,6 +12,9 @@ import {
 } from "lucide-react";
 import { toast as sonnerToast } from "sonner";
 import { useAurix } from "@/lib/aurix-store";
+import { isCompanyRole, isSuperAdmin, normalizeRole } from "@/lib/roles";
+import { getQueryClient } from "@/lib/query-client";
+import { generateIdempotencyKey } from "@/features/payroll/utils/idempotency";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,18 +34,26 @@ import {
   AttendancePunchResult,
   FaceAttendanceStatus,
   AttendanceTodayResponse,
-  TodayPunchStatus,
-  AttendanceShiftSummary,
   extractErrorCode,
+  extractFaceApiError,
+  formatTimeInOrganizationTz,
+  resolveOrganizationTimezone,
 } from "@/services/attendance";
 import { ConfirmAlertDialog } from "@/components/ui/confirm-alert-dialog";
-import { formatHHmmTo12h } from "@/lib/datetime";
+import {
+  formatHHmmTo12h,
+  getCurrentYearMonthDayInTz,
+  parseHHmm,
+} from "@/lib/datetime";
 import { FaceAttendanceDialog, type FaceAttendanceMode } from "../components/FaceAttendanceDialog";
 
+const CAMERA_INIT_TIMEOUT_MS = 15_000;
+
 // ── Attendance State Machine Types ─────────────────────────────
-type AttendanceState = 
+type AttendanceState =
   | "LOADING"
   | "STATUS_UNAVAILABLE"
+  | "NOT_ELIGIBLE"
   | "NOT_CHECKED_IN"
   | "VERIFYING"
   | "CHECKED_IN"
@@ -77,13 +90,15 @@ function fmtHM(sec: number) {
   return `${h}h ${m.toString().padStart(2, "0")}m`;
 }
 
-function nowDateStr() {
-  return new Date().toLocaleDateString("en-IN", {
+function nowDateStr(organizationTimezone?: string) {
+  const tz = resolveOrganizationTimezone(organizationTimezone);
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: tz,
     weekday: "long",
     year: "numeric",
     month: "long",
     day: "numeric",
-  });
+  }).format(new Date());
 }
 
 // ── Section Header ─────────────────────────────────────────────
@@ -176,22 +191,24 @@ interface CalendarDayStatus {
   holidayName?: string;
 }
 
-function MiniCalendar({ 
-  history, 
+function MiniCalendar({
+  history,
   todayAttendance,
   holidays,
-  shiftSchedule 
-}: { 
-  history: AttendanceHistoryItem[]; 
+  shiftSchedule,
+  organizationTimezone,
+}: {
+  history: AttendanceHistoryItem[];
   todayAttendance: AttendanceTodayResponse | null;
   holidays: HolidayRecord[];
   shiftSchedule?: { workingDays: string[] } | null;
+  organizationTimezone: string;
 }) {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const firstDay = new Date(year, month, 1).getDay();
+  const tzParts = getCurrentYearMonthDayInTz(organizationTimezone);
+  const year = tzParts.year;
+  const month = tzParts.monthIndex;
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const firstDay = new Date(Date.UTC(year, month, 1)).getUTCDay();
 
   // Create lookup maps
   const historyMap = new Map<string, AttendanceHistoryItem>();
@@ -204,15 +221,27 @@ function MiniCalendar({
     if (h.date) holidayMap.set(h.date, h);
   });
 
-  const workingDaysSet = new Set(shiftSchedule?.workingDays?.map(d => d.toLowerCase().slice(0, 3)) || ["mon", "tue", "wed", "thu", "fri"]);
+  const workingDaysSet = new Set(
+    shiftSchedule?.workingDays?.map((d) => d.toLowerCase().slice(0, 3)) || [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+    ]
+  );
 
   const statuses: Record<number, CalendarDayStatus> = {};
-  const todayDate = today.getDate();
+  const todayDate = tzParts.day;
 
   for (let d = 1; d <= daysInMonth; d++) {
-    const dayDate = new Date(year, month, d);
-    const dayOfWeek = dayDate.getDay();
-    const dayName = dayDate.toLocaleDateString("en-US", { weekday: "short" }).toLowerCase();
+    const dayDate = new Date(Date.UTC(year, month, d));
+    const dayName = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      weekday: "short",
+    })
+      .format(dayDate)
+      .toLowerCase();
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const isWorkingDay = workingDaysSet.has(dayName);
 
@@ -228,10 +257,10 @@ function MiniCalendar({
     } else if (!isWorkingDay) {
       statuses[d] = { date: dateStr, status: "weekend" };
     } else if (record) {
-      statuses[d] = { 
-        date: dateStr, 
+      statuses[d] = {
+        date: dateStr,
         status: record.status === "Late" ? "late" : record.status === "Absent" ? "absent" : "present",
-        shiftName: record.shiftName
+        shiftName: record.shiftName,
       };
     } else {
       // No record on a working day - could be absent or not yet processed
@@ -256,10 +285,16 @@ function MiniCalendar({
   const cells: (number | null)[] = Array(firstDay).fill(null);
   for (let i = 1; i <= daysInMonth; i++) cells.push(i);
 
+  const monthHeading = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(Date.UTC(year, month, 1)));
+
   return (
     <div>
       <div className="mb-3 text-center text-sm font-semibold">
-        {today.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}
+        {monthHeading}
       </div>
       <div className="grid grid-cols-7 gap-1 text-center">
         {days.map((d) => (
@@ -337,54 +372,83 @@ function AttendBtn({
 }
  
 // ── Helper Functions ─────────────────────────────────────────
-function parseTimeToMinutes(timeStr: string): number {
-  const [h, m] = timeStr.split(":").map(Number);
-  return h * 60 + m;
-}
+function parseShiftTimeToMinutes(timeStr?: string | null): number | null {
+  if (!timeStr || typeof timeStr !== "string") return null;
+  const trimmed = timeStr.trim();
+  if (!trimmed) return null;
 
-function calculateLateMinutes(checkInTimeStr: string, shift: AttendanceShiftSummary): number {
-  const checkInDate = new Date(checkInTimeStr);
-  if (isNaN(checkInDate.getTime())) return 0;
-  
-  const shiftStartStr = shift.start_time;
-  const graceMinutes = shift.grace_period_mins ?? 0;
-  
-  let shiftH = 0;
-  let shiftM = 0;
-  const is12Hour = shiftStartStr.includes("AM") || shiftStartStr.includes("PM");
-  if (is12Hour) {
-    const parts = shiftStartStr.trim().split(/\s+/);
-    const [hStr, mStr] = (parts[0] || "").split(":");
-    let h = parseInt(hStr, 10) || 0;
-    const m = parseInt(mStr, 10) || 0;
-    if (parts[1]?.toUpperCase() === "PM" && h < 12) h += 12;
-    if (parts[1]?.toUpperCase() === "AM" && h === 12) h = 0;
-    shiftH = h;
-    shiftM = m;
-  } else {
-    const [hStr, mStr] = shiftStartStr.split(":");
-    shiftH = parseInt(hStr, 10) || 0;
-    shiftM = parseInt(mStr, 10) || 0;
+  const ampmMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (ampmMatch) {
+    let h = parseInt(ampmMatch[1], 10);
+    const m = parseInt(ampmMatch[2], 10);
+    const period = ampmMatch[3].toUpperCase();
+    if (h < 1 || h > 12 || m < 0 || m > 59) return null;
+    if (period === "PM" && h < 12) h += 12;
+    if (period === "AM" && h === 12) h = 0;
+    return h * 60 + m;
   }
 
-  const shiftStart = new Date(checkInDate);
-  shiftStart.setHours(shiftH, shiftM, 0, 0);
-  const diffSec = Math.floor((checkInDate.getTime() - shiftStart.getTime()) / 1000);
-  const graceSec = graceMinutes * 60;
-  return diffSec > graceSec ? Math.floor(diffSec / 60) : 0;
+  const hhmm = parseHHmm(trimmed);
+  if (hhmm) {
+    return hhmm.h * 60 + hhmm.m;
+  }
+  return null;
 }
 
-function checkLate(checkInTimeStr: string, shift: AttendanceShiftSummary): boolean {
-  return calculateLateMinutes(checkInTimeStr, shift) > 0;
+function computeExpectedShiftHours(shift?: {
+  start_time?: string | null;
+  end_time?: string | null;
+  is_overnight?: boolean;
+  break_duration_mins?: number | null;
+} | null): number | null {
+  if (!shift) return null;
+  const startMin = parseShiftTimeToMinutes(shift.start_time);
+  const endMin = parseShiftTimeToMinutes(shift.end_time);
+  if (startMin === null || endMin === null) return null;
+
+  const overnight = Boolean(shift.is_overnight) || endMin <= startMin;
+  const spanMinutes = endMin - startMin + (overnight ? 1440 : 0);
+  const breakMins = typeof shift.break_duration_mins === "number" ? shift.break_duration_mins : 0;
+  const netMinutes = Math.max(0, spanMinutes - breakMins);
+  return Math.round((netMinutes / 60) * 10) / 10;
 }
- 
+
+function formatEmployeeCodeBadge(rawCode?: string | null): string {
+  if (!rawCode) return "";
+  const trimmed = String(rawCode).trim();
+  if (!trimmed) return "";
+  return /^EMP[-_]?/i.test(trimmed) ? trimmed : `EMP-${trimmed}`;
+}
+
 // ── Main Page ─────────────────────────────────────────────────
 function CheckInPage() {
   const ws = useAurix();
   const user = ws.user;
+  const currentRole = normalizeRole(user?.role);
+  const isSuperAdminUser = isSuperAdmin(currentRole);
+  const userFlags = (user ?? {}) as unknown as Record<string, unknown>;
+  const explicitlyIneligible =
+    userFlags.attendanceEligible === false ||
+    userFlags.attendance_eligible === false ||
+    userFlags.isEligibleForAttendance === false ||
+    userFlags.is_eligible_for_attendance === false;
+  const isAuthorizedCompanyUser = Boolean(
+    user &&
+      currentRole &&
+      !isSuperAdminUser &&
+      isCompanyRole(currentRole) &&
+      !explicitlyIneligible
+  );
+  const isAuthorizedCompanyUserRef = useRef(isAuthorizedCompanyUser);
+  isAuthorizedCompanyUserRef.current = isAuthorizedCompanyUser;
+
+  const contextQueryClient = useContext(QueryClientContext);
+  const queryClient = contextQueryClient ?? getQueryClient();
 
   // ── Attendance State Machine ─────────────────────────────────
-  const [attendanceState, setAttendanceState] = useState<AttendanceState>("LOADING");
+  const [attendanceState, setAttendanceState] = useState<AttendanceState>(
+    isAuthorizedCompanyUser ? "LOADING" : isSuperAdminUser ? "NOT_ELIGIBLE" : "STATUS_UNAVAILABLE"
+  );
   const [faceEnrollmentState, setFaceEnrollmentState] = useState<FaceEnrollmentState>("STATUS_UNAVAILABLE");
   const [loading, setLoading] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -396,14 +460,18 @@ function CheckInPage() {
   const [timerState, setTimerState] = useState<{
     workSec: number;
     breakSec: number;
+    baseBreakSec: number;
     activeSec: number;
     checkInTime: Date | null;
+    checkOutTime: Date | null;
     breakStartTime: Date | null;
   }>({
     workSec: 0,
     breakSec: 0,
+    baseBreakSec: 0,
     activeSec: 0,
     checkInTime: null,
+    checkOutTime: null,
     breakStartTime: null,
   });
 
@@ -420,6 +488,16 @@ function CheckInPage() {
     department?: string | null;
     designation?: string | null;
   } | null>(null);
+
+  const organizationTimezone = useMemo(
+    () =>
+      resolveOrganizationTimezone(
+        todayAttendance?.timezone,
+        faceAttendanceStatus?.timezone,
+        ws.company?.timezone
+      ),
+    [todayAttendance?.timezone, faceAttendanceStatus?.timezone, ws.company?.timezone]
+  );
 
   // ── Face Attendance Dialog State ─────────────────────────────
   const [faceModalOpen, setFaceModalOpen] = useState(false);
@@ -438,55 +516,174 @@ function CheckInPage() {
   const [isCameraStarting, setIsCameraStarting] = useState(false);
   const [modalCameraError, setModalCameraError] = useState<string | null>(null);
   const [uploadedPhotoBase64, setUploadedPhotoBase64] = useState<string | null>(null);
+  const cameraGenerationRef = useRef(0);
   const modalVideoRef = useRef<HTMLVideoElement | null>(null);
   const modalStreamRef = useRef<MediaStream | null>(null);
+  const modalInitTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const enrollAbortControllerRef = useRef<AbortController | null>(null);
+  const enrollSubmittingRef = useRef(false);
+  const enrollIdempotencyKeyRef = useRef<string | null>(null);
+  const isMountedRef = useRef(true);
+  const isEnrollModalOpenRef = useRef(showEnrollModal);
+  isEnrollModalOpenRef.current = showEnrollModal;
+  const uploadedPhotoBase64Ref = useRef(uploadedPhotoBase64);
+  uploadedPhotoBase64Ref.current = uploadedPhotoBase64;
+  const isEnrollingRef = useRef(isEnrolling);
+  isEnrollingRef.current = isEnrolling;
+  const showReEnrollConfirmRef = useRef(showReEnrollConfirm);
+  showReEnrollConfirmRef.current = showReEnrollConfirm;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // ── Toast Helper ─────────────────────────────────────────────
   const showToast = useCallback((msg: string, type: "success" | "error" | "info" = "success") => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 4000);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      if (isMountedRef.current) setToast(null);
+    }, 4000);
   }, []);
 
-  // Modal camera handlers for registration
+  // Modal camera handlers for registration (generation-guarded against stale resolutions)
   const stopModalCamera = useCallback(() => {
+    cameraGenerationRef.current += 1;
+
+    if (modalInitTimeoutRef.current) {
+      clearTimeout(modalInitTimeoutRef.current);
+      modalInitTimeoutRef.current = null;
+    }
+    if (enrollAbortControllerRef.current) {
+      enrollAbortControllerRef.current.abort();
+      enrollAbortControllerRef.current = null;
+    }
     if (modalStreamRef.current) {
-      modalStreamRef.current.getTracks().forEach((track) => track.stop());
+      modalStreamRef.current.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          // Ignore track stop errors
+        }
+      });
       modalStreamRef.current = null;
     }
     if (modalVideoRef.current) {
+      const attached = modalVideoRef.current.srcObject as MediaStream | null;
+      if (attached && typeof attached.getTracks === "function") {
+        attached.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // Ignore duplicate stop errors
+          }
+        });
+      }
       modalVideoRef.current.srcObject = null;
     }
-    setModalCameraActive(false);
-    setIsCameraStarting(false);
+    if (isMountedRef.current) {
+      setModalCameraActive(false);
+      setIsCameraStarting(false);
+    }
   }, []);
 
   const startModalCamera = useCallback(async () => {
+    if (!isAuthorizedCompanyUserRef.current || !isEnrollModalOpenRef.current || !isMountedRef.current) {
+      return;
+    }
+
+    stopModalCamera();
+    const generation = ++cameraGenerationRef.current;
+
     setModalCameraError(null);
     setIsCameraStarting(true);
     setUploadedPhotoBase64(null);
+
+    const requestWithTimeout = (constraints: MediaStreamConstraints) =>
+      new Promise<MediaStream>((resolve, reject) => {
+        modalInitTimeoutRef.current = setTimeout(() => {
+          const timeoutErr = new Error(
+            "Camera initialization timed out. Please verify camera permissions and device availability."
+          );
+          timeoutErr.name = "CameraInitTimeoutError";
+          reject(timeoutErr);
+        }, CAMERA_INIT_TIMEOUT_MS);
+
+        navigator.mediaDevices
+          .getUserMedia(constraints)
+          .then((s) => {
+            if (modalInitTimeoutRef.current) {
+              clearTimeout(modalInitTimeoutRef.current);
+              modalInitTimeoutRef.current = null;
+            }
+            resolve(s);
+          })
+          .catch((e) => {
+            if (modalInitTimeoutRef.current) {
+              clearTimeout(modalInitTimeoutRef.current);
+              modalInitTimeoutRef.current = null;
+            }
+            reject(e);
+          });
+      });
 
     try {
       if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
         throw new Error("Webcam access is not supported in this browser or requires a secure HTTPS connection.");
       }
 
-      if (modalStreamRef.current) {
-        modalStreamRef.current.getTracks().forEach((t) => t.stop());
-        modalStreamRef.current = null;
-      }
-
       let stream: MediaStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        stream = await requestWithTimeout({
           video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
           audio: false,
         });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({
+      } catch (primaryErr: any) {
+        // Do NOT open fallback camera streams after cancellation, permission denial, or timeout
+        if (
+          !isMountedRef.current ||
+          !isEnrollModalOpenRef.current ||
+          generation !== cameraGenerationRef.current
+        ) {
+          return;
+        }
+        if (
+          primaryErr?.name === "NotAllowedError" ||
+          primaryErr?.name === "PermissionDeniedError" ||
+          primaryErr?.name === "CameraInitTimeoutError"
+        ) {
+          throw primaryErr;
+        }
+        stream = await requestWithTimeout({
           video: true,
           audio: false,
         });
+      }
+
+      if (
+        !isMountedRef.current ||
+        !isEnrollModalOpenRef.current ||
+        generation !== cameraGenerationRef.current
+      ) {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // Ignore track stop errors
+          }
+        });
+        return;
       }
 
       modalStreamRef.current = stream;
@@ -497,10 +694,34 @@ function CheckInPage() {
         } catch {
           // Ignore autoplay restriction errors if any
         }
+
+        if (
+          !isMountedRef.current ||
+          !isEnrollModalOpenRef.current ||
+          generation !== cameraGenerationRef.current
+        ) {
+          stream.getTracks().forEach((track) => {
+            try {
+              track.stop();
+            } catch {
+              // Ignore track stop errors
+            }
+          });
+          if (modalVideoRef.current && modalVideoRef.current.srcObject === stream) {
+            modalVideoRef.current.srcObject = null;
+          }
+          if (modalStreamRef.current === stream) {
+            modalStreamRef.current = null;
+          }
+          return;
+        }
       }
       setModalCameraActive(true);
       setModalCameraError(null);
     } catch (err: any) {
+      if (!isMountedRef.current || generation !== cameraGenerationRef.current) {
+        return;
+      }
       console.warn("Modal camera could not be started:", err);
       let errMsg = "Could not access camera. Please allow camera permissions.";
       if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
@@ -515,14 +736,20 @@ function CheckInPage() {
       setModalCameraError(errMsg);
       setModalCameraActive(false);
     } finally {
-      setIsCameraStarting(false);
+      if (modalInitTimeoutRef.current && generation === cameraGenerationRef.current) {
+        clearTimeout(modalInitTimeoutRef.current);
+        modalInitTimeoutRef.current = null;
+      }
+      if (isMountedRef.current && generation === cameraGenerationRef.current) {
+        setIsCameraStarting(false);
+      }
     }
-  }, []);
+  }, [stopModalCamera]);
 
   // Callback ref so stream binds immediately when <video> mounts
   const setModalVideoRef = useCallback((node: HTMLVideoElement | null) => {
     modalVideoRef.current = node;
-    if (node && modalStreamRef.current) {
+    if (node && modalStreamRef.current && isEnrollModalOpenRef.current) {
       node.srcObject = modalStreamRef.current;
       node.play().catch(() => {});
     }
@@ -530,16 +757,16 @@ function CheckInPage() {
 
   // Auto-start camera when modal opens, and cleanly stop when closed
   useEffect(() => {
-    if (showEnrollModal) {
+    if (showEnrollModal && isAuthorizedCompanyUser) {
       setEnrollError(null);
       setUploadedPhotoBase64(null);
-      startModalCamera();
+      void startModalCamera();
     } else {
       stopModalCamera();
       setUploadedPhotoBase64(null);
       setEnrollError(null);
     }
-  }, [showEnrollModal, startModalCamera, stopModalCamera]);
+  }, [showEnrollModal, isAuthorizedCompanyUser, startModalCamera, stopModalCamera]);
 
   // Handle photo upload fallback
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -583,27 +810,55 @@ function CheckInPage() {
     }
   }, []);
 
-  // Registration modal unmount and visibility cleanup/resume
-  useEffect(() => {
-    return () => {
-      stopModalCamera();
-    };
-  }, [stopModalCamera]);
-
+  // Registration modal unmount, visibility, navigation, and session expiration cleanup
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden) {
         stopModalCamera();
-      } else if (showEnrollModal && !uploadedPhotoBase64) {
-        startModalCamera();
+      } else if (
+        isEnrollModalOpenRef.current &&
+        isAuthorizedCompanyUserRef.current &&
+        !uploadedPhotoBase64Ref.current &&
+        !isEnrollingRef.current &&
+        !showReEnrollConfirmRef.current
+      ) {
+        void startModalCamera();
       }
     };
+    const handleNavigationOrUnload = () => {
+      stopModalCamera();
+    };
+    const handleSessionExpiredEvent = () => {
+      stopModalCamera();
+      setShowEnrollModal(false);
+      setFaceModalOpen(false);
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [stopModalCamera, startModalCamera, showEnrollModal, uploadedPhotoBase64]);
+    window.addEventListener("popstate", handleNavigationOrUnload);
+    window.addEventListener("pagehide", handleNavigationOrUnload);
+    window.addEventListener("ofc360:session-expired", handleSessionExpiredEvent);
+
+    return () => {
+      stopModalCamera();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("popstate", handleNavigationOrUnload);
+      window.removeEventListener("pagehide", handleNavigationOrUnload);
+      window.removeEventListener("ofc360:session-expired", handleSessionExpiredEvent);
+    };
+  }, [stopModalCamera, startModalCamera]);
+
+  // Immediately close camera & dialogs if authentication is lost / user becomes unauthorized
+  useEffect(() => {
+    if (!isAuthorizedCompanyUser) {
+      stopModalCamera();
+      setShowEnrollModal(false);
+      setFaceModalOpen(false);
+    }
+  }, [isAuthorizedCompanyUser, stopModalCamera]);
 
   // ── Derived values from timer state ──────────────────────────
-  const { workSec, breakSec, activeSec, checkInTime, breakStartTime } = timerState;
+  const { workSec, breakSec, activeSec, checkInTime, checkOutTime } = timerState;
 
   // ── Live Working Clock Ticker (timestamp-based, no drift) ────
   useEffect(() => {
@@ -614,17 +869,17 @@ function CheckInPage() {
         const now = Date.now();
         let work = 0;
         let active = 0;
-        let brk = prev.breakSec;
+        let brk = prev.baseBreakSec;
 
         if (prev.checkInTime) {
           const elapsed = Math.max(0, Math.floor((now - prev.checkInTime.getTime()) / 1000));
           work = elapsed;
-          
+
           if (attendanceState === "CHECKED_IN") {
-            active = Math.max(0, elapsed - prev.breakSec);
+            active = Math.max(0, elapsed - prev.baseBreakSec);
           } else if (attendanceState === "ON_BREAK" && prev.breakStartTime) {
             const breakElapsed = Math.max(0, Math.floor((now - prev.breakStartTime.getTime()) / 1000));
-            brk = prev.breakSec - breakElapsed + breakElapsed; // current break session elapsed
+            brk = prev.baseBreakSec + breakElapsed;
             active = Math.max(0, elapsed - brk);
           }
         }
@@ -638,229 +893,332 @@ function CheckInPage() {
     return () => clearInterval(interval);
   }, [attendanceState]);
 
-  // ── Load Real Attendance State from Backend (single canonical call) ─────
-  const loadAttendanceState = useCallback(async () => {
-    setApiError(null);
-    setAttendanceState("LOADING");
-    setFaceEnrollmentState("STATUS_UNAVAILABLE");
+  // ── Consolidated Attendance Query (Single GET /face/me per refresh cycle) ──
+  const attendanceQueryKey = useMemo(
+    () => ["attendance", "checkin-state", user?.id ?? "anonymous"] as const,
+    [user?.id]
+  );
 
-    try {
-      const [punchRes, timelineRes, historyRes, faceStatusRes, holidaysRes, empRes] =
-        await Promise.allSettled([
-          attendanceApi.getMyTodayStatus(),
-          attendanceApi.getTimeline(),
-          attendanceApi.getMyAttendanceHistory(1, 20),
-          attendanceApi.getFaceAttendanceStatus(),
-          attendanceApi.getHolidays({ year: new Date().getFullYear() }),
-          attendanceApi.resolveCurrentEmployee(),
-        ]);
-
-      // 1. Process Face Enrollment Status (authoritative)
-      if (faceStatusRes.status === "fulfilled") {
-        const fs = faceStatusRes.value;
-        setFaceAttendanceStatus(fs);
-        if (fs.faceRegistered === true) {
-          setFaceEnrollmentState("ENROLLED");
-          setEnrolledAt(fs.enrolled_at || null);
-        } else if (fs.faceRegistered === false) {
-          setFaceEnrollmentState("NOT_ENROLLED");
-        } else {
-          setFaceEnrollmentState("STATUS_UNAVAILABLE");
-        }
-      } else if (faceStatusRes.status === "rejected") {
-        const err = faceStatusRes.reason;
-        const errorCode = extractErrorCode(err);
-        if (errorCode === "FACE_NOT_ENROLLED" || 
-            errorCode === "face_not_enrolled" ||
-            err?.message?.toLowerCase().includes("face not enrolled") ||
-            err?.message?.toLowerCase().includes("not enrolled")) {
-          setFaceEnrollmentState("NOT_ENROLLED");
-        } else {
-          setFaceEnrollmentState("STATUS_UNAVAILABLE");
-        }
+  const fetchCheckInBundle = useCallback(
+    async ({ signal }: { signal?: AbortSignal }) => {
+      if (!isAuthorizedCompanyUserRef.current) {
+        return null;
       }
 
-      // 2. Process Today's Attendance (single source of truth)
-      // Combine data from punchRes (TodayPunchStatus) and faceStatusRes (FaceAttendanceStatus)
-      let todayData: AttendanceTodayResponse | null = null;
-      let faceData: FaceAttendanceStatus | null = null;
-      
-      if (punchRes.status === "fulfilled") {
-        const punchData = punchRes.value as TodayPunchStatus;
-        faceData = faceStatusRes.status === "fulfilled" ? faceStatusRes.value : null;
-        
-        // Build AttendanceTodayResponse from both sources
-        todayData = {
-          checked_in: punchData.checkedIn,
-          checked_out: punchData.checkedOut,
-          check_in_time: punchData.checkInTime,
-          check_out_time: punchData.checkOutTime,
-          working_hours: punchData.workingHours,
-          break_duration_hours: punchData.breakDurationMinutes ? punchData.breakDurationMinutes / 60 : null,
-          total_break_minutes: punchData.breakDurationMinutes ?? null,
-          is_on_break: punchData.onBreak,
-          current_break: null, // Will be populated from faceData if available
-          breaks: null,
-          is_late: faceData?.shift ? (punchData.checkInTime ? checkLate(punchData.checkInTime, faceData.shift) : false) : false,
-          late_minutes: 0, // Will be calculated
-          shift: faceData?.shift ?? null,
-          is_face_enrolled: faceData?.faceRegistered ?? false,
-          face_enrolled_at: faceData?.enrolled_at ?? null,
-          verification_status: faceData?.message ?? null,
-          employee: null, // Will be populated from empRes
-          today_attendance: null,
-          timezone: faceData?.timezone,
-        };
-        
-        // Calculate late_minutes if we have check_in_time and shift
-        if (todayData.check_in_time && todayData.shift) {
-          todayData.late_minutes = calculateLateMinutes(todayData.check_in_time, todayData.shift);
-          todayData.is_late = todayData.late_minutes > 0;
-        }
-        
-        setTodayAttendance(todayData);
+      const orgTzHint = resolveOrganizationTimezone(ws.company?.timezone);
+      const currentYear = getCurrentYearMonthDayInTz(orgTzHint).year;
+
+      const [consolidatedRes, historyRes, holidaysRes, empRes] = await Promise.allSettled([
+        attendanceApi.getConsolidatedFaceAttendanceState({ timeZone: orgTzHint, signal }),
+        attendanceApi.getMyAttendanceHistory(1, 20, { timeZone: orgTzHint, signal }),
+        attendanceApi.getHolidays({ year: currentYear }),
+        attendanceApi.resolveCurrentEmployee(),
+      ]);
+
+      return {
+        consolidatedRes,
+        historyRes,
+        holidaysRes,
+        empRes,
+      };
+    },
+    [ws.company?.timezone]
+  );
+
+  const {
+    data: bundleData,
+    isLoading: isQueryLoading,
+    refetch: refetchAttendanceBundle,
+  } = useQuery(
+    {
+      queryKey: attendanceQueryKey,
+      queryFn: ({ signal }) => fetchCheckInBundle({ signal }),
+      enabled: isAuthorizedCompanyUser,
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+      refetchInterval: false,
+      retry: false,
+    },
+    queryClient
+  );
+
+  // Sync query bundle into component state using pure backend values (no client lateness calc)
+  useEffect(() => {
+    if (!isAuthorizedCompanyUser) {
+      setAttendanceState(isSuperAdminUser ? "NOT_ELIGIBLE" : "STATUS_UNAVAILABLE");
+      setFaceEnrollmentState("STATUS_UNAVAILABLE");
+      return;
+    }
+
+    if (isQueryLoading && !bundleData) {
+      setAttendanceState("LOADING");
+      return;
+    }
+
+    if (!bundleData) return;
+
+    const { consolidatedRes, historyRes, holidaysRes, empRes } = bundleData;
+
+    const resolvedEmp =
+      empRes.status === "fulfilled" && empRes.value ? empRes.value : null;
+
+    if (resolvedEmp) {
+      setEmployeeDetails(resolvedEmp);
+    }
+
+    if (historyRes.status === "fulfilled" && historyRes.value?.items) {
+      setHistoryList(historyRes.value.items);
+    }
+    if (holidaysRes.status === "fulfilled" && Array.isArray(holidaysRes.value)) {
+      setHolidays(holidaysRes.value);
+    }
+
+    if (consolidatedRes.status === "rejected") {
+      const err = consolidatedRes.reason;
+      if (axios.isCancel(err) || err?.name === "AbortError") {
+        return;
+      }
+      const errCode = extractErrorCode(err);
+      const httpStatus = err?.response?.status ?? err?.status;
+      const errMsg = extractFaceApiError(err);
+
+      if (
+        errCode === "EMPLOYEE_NOT_FOUND" ||
+        errCode === "EMPLOYEE_INELIGIBLE" ||
+        httpStatus === 403
+      ) {
+        setApiError(errMsg);
+        setAttendanceState("NOT_ELIGIBLE");
+        setFaceEnrollmentState("STATUS_UNAVAILABLE");
+        return;
       }
 
-      // 3. Derive attendance state from backend response
-      let derivedState: AttendanceState = "NOT_CHECKED_IN";
-      if (todayData) {
-        if (todayData.checked_out) {
-          derivedState = "CHECKED_OUT";
-        } else if (todayData.is_on_break) {
-          derivedState = "ON_BREAK";
-        } else if (todayData.checked_in) {
-          derivedState = "CHECKED_IN";
-        } else {
-          derivedState = "NOT_CHECKED_IN";
-        }
-      }
-      setAttendanceState(derivedState);
-
-      // 4. Initialize timer state from backend timestamps
-      if (todayData) {
-        let checkInTs: Date | null = null;
-        let breakStartTs: Date | null = null;
-        let totalBreakSec = 0;
-
-        if (todayData.check_in_time) {
-          const d = new Date(todayData.check_in_time);
-          if (!isNaN(d.getTime())) checkInTs = d;
-        }
-
-        if (todayData.current_break?.break_start) {
-          const d = new Date(todayData.current_break.break_start);
-          if (!isNaN(d.getTime())) breakStartTs = d;
-        }
-
-        if (todayData.total_break_minutes) {
-          totalBreakSec = todayData.total_break_minutes * 60;
-        } else if (todayData.break_duration_hours) {
-          totalBreakSec = Math.round(todayData.break_duration_hours * 3600);
-        }
-
-        const now = Date.now();
-        let work = 0;
-        let active = 0;
-
-        if (checkInTs) {
-          const elapsed = Math.max(0, Math.floor((now - checkInTs.getTime()) / 1000));
-          work = elapsed;
-          
-          if (derivedState === "CHECKED_IN") {
-            active = Math.max(0, elapsed - totalBreakSec);
-          } else if (derivedState === "ON_BREAK" && breakStartTs) {
-            const breakElapsed = Math.max(0, Math.floor((now - breakStartTs.getTime()) / 1000));
-            const currentBreakSec = totalBreakSec + breakElapsed;
-            active = Math.max(0, elapsed - currentBreakSec);
-          } else if (derivedState === "CHECKED_OUT" && todayData.check_out_time) {
-            const outTs = new Date(todayData.check_out_time);
-            if (!isNaN(outTs.getTime())) {
-              const totalElapsed = Math.max(0, Math.floor((outTs.getTime() - checkInTs.getTime()) / 1000));
-              work = totalElapsed;
-              active = Math.max(0, totalElapsed - totalBreakSec);
-            }
-          }
-        }
-
-        setTimerState({
-          workSec: work,
-          breakSec: totalBreakSec,
-          activeSec: active,
-          checkInTime: checkInTs,
-          breakStartTime: breakStartTs,
-        });
-      } else {
-        setTimerState({
-          workSec: 0,
-          breakSec: 0,
-          activeSec: 0,
-          checkInTime: null,
-          breakStartTime: null,
-        });
+      if (httpStatus === 401) {
+        stopModalCamera();
+        setShowEnrollModal(false);
+        setFaceModalOpen(false);
       }
 
-      // 5. Populate Timeline, History, Holidays, Employee Details
-      if (timelineRes.status === "fulfilled" && Array.isArray(timelineRes.value)) {
-        setTimeline(timelineRes.value);
-      }
-      if (historyRes.status === "fulfilled" && historyRes.value?.items) {
-        setHistoryList(historyRes.value.items);
-      }
-      if (holidaysRes.status === "fulfilled" && Array.isArray(holidaysRes.value)) {
-        setHolidays(holidaysRes.value);
-      }
-      if (empRes.status === "fulfilled" && empRes.value) {
-        setEmployeeDetails(empRes.value);
-      }
-    } catch (err: any) {
-      console.error("Error loading attendance state:", err);
-      setApiError(err?.message || "Failed to load attendance data from backend.");
+      setApiError(errMsg);
       setAttendanceState("STATUS_UNAVAILABLE");
       setFaceEnrollmentState("STATUS_UNAVAILABLE");
+      return;
     }
-  }, []);
 
-  useEffect(() => {
-    loadAttendanceState();
-  }, [loadAttendanceState]);
+    const consolidated = consolidatedRes.value;
+    const fs = consolidated.faceAttendanceStatus;
+    const todayData = consolidated.todayAttendance;
+
+    // Validate personal attendance eligibility for non-employee org roles
+    const hasBackendEmployeeIdentity = Boolean(
+      resolvedEmp ||
+        todayData.employee ||
+        fs.raw?.employee_id ||
+        fs.raw?.employeeId
+    );
+    if (currentRole && currentRole !== "employee" && !hasBackendEmployeeIdentity) {
+      setApiError("Your account is not associated with an eligible employee profile for personal attendance.");
+      setAttendanceState("NOT_ELIGIBLE");
+      setFaceEnrollmentState("STATUS_UNAVAILABLE");
+      return;
+    }
+
+    if (!resolvedEmp && todayData.employee) {
+      setEmployeeDetails({
+        id: todayData.employee.id,
+        employee_id: todayData.employee.employee_id,
+        full_name: todayData.employee.full_name,
+        department: todayData.employee.department,
+        designation: todayData.employee.designation,
+      });
+    }
+
+    setApiError(null);
+    setFaceAttendanceStatus(fs);
+    if (fs.faceRegistered === true) {
+      setFaceEnrollmentState("ENROLLED");
+      setEnrolledAt(fs.enrolled_at || null);
+    } else if (fs.faceRegistered === false) {
+      setFaceEnrollmentState("NOT_ENROLLED");
+    } else {
+      setFaceEnrollmentState("STATUS_UNAVAILABLE");
+    }
+
+    setTodayAttendance(todayData);
+    setTimeline(consolidated.timeline);
+
+    // Derive attendance state directly from backend response
+    let derivedState: AttendanceState = "NOT_CHECKED_IN";
+    if (todayData.checked_out) {
+      derivedState = "CHECKED_OUT";
+    } else if (todayData.is_on_break) {
+      derivedState = "ON_BREAK";
+    } else if (todayData.checked_in) {
+      derivedState = "CHECKED_IN";
+    }
+    setAttendanceState(derivedState);
+
+    // Initialize timer state from backend timestamps
+    let checkInTs: Date | null = null;
+    let checkOutTs: Date | null = null;
+    let breakStartTs: Date | null = null;
+    let totalBreakSec = 0;
+
+    if (todayData.check_in_time) {
+      const d = new Date(todayData.check_in_time);
+      if (!isNaN(d.getTime())) checkInTs = d;
+    }
+
+    if (todayData.check_out_time) {
+      const d = new Date(todayData.check_out_time);
+      if (!isNaN(d.getTime())) checkOutTs = d;
+    }
+
+    if (todayData.current_break?.break_start) {
+      const d = new Date(todayData.current_break.break_start);
+      if (!isNaN(d.getTime())) breakStartTs = d;
+    }
+
+    if (todayData.total_break_minutes) {
+      totalBreakSec = todayData.total_break_minutes * 60;
+    } else if (todayData.break_duration_hours) {
+      totalBreakSec = Math.round(todayData.break_duration_hours * 3600);
+    }
+
+    const now = Date.now();
+    let work = 0;
+    let active = 0;
+    let currentBreakTotalSec = totalBreakSec;
+
+    if (checkInTs) {
+      const elapsed = Math.max(0, Math.floor((now - checkInTs.getTime()) / 1000));
+      work = elapsed;
+
+      if (derivedState === "CHECKED_IN") {
+        active = Math.max(0, elapsed - totalBreakSec);
+      } else if (derivedState === "ON_BREAK" && breakStartTs) {
+        const breakElapsed = Math.max(0, Math.floor((now - breakStartTs.getTime()) / 1000));
+        currentBreakTotalSec = totalBreakSec + breakElapsed;
+        active = Math.max(0, elapsed - currentBreakTotalSec);
+      } else if (derivedState === "CHECKED_OUT") {
+        if (checkOutTs) {
+          const totalElapsed = Math.max(0, Math.floor((checkOutTs.getTime() - checkInTs.getTime()) / 1000));
+          work = totalElapsed;
+          active =
+            typeof todayData.working_hours === "number"
+              ? Math.round(todayData.working_hours * 3600)
+              : Math.max(0, totalElapsed - totalBreakSec);
+        } else if (typeof todayData.working_hours === "number") {
+          work = Math.round(todayData.working_hours * 3600);
+          active = work;
+        }
+      }
+    }
+
+    setTimerState({
+      workSec: work,
+      breakSec: currentBreakTotalSec,
+      baseBreakSec: totalBreakSec,
+      activeSec: active,
+      checkInTime: checkInTs,
+      checkOutTime: checkOutTs,
+      breakStartTime: breakStartTs,
+    });
+  }, [bundleData, currentRole, isAuthorizedCompanyUser, isQueryLoading, isSuperAdminUser, stopModalCamera]);
+
+  const loadAttendanceState = useCallback(async () => {
+    if (!isAuthorizedCompanyUserRef.current) return;
+    setApiError(null);
+    await queryClient.invalidateQueries({ queryKey: ["attendance"] });
+    await refetchAttendanceBundle();
+  }, [queryClient, refetchAttendanceBundle]);
 
   // ── Capture & Register Face (allowReEnroll: false by default) ─
   const executeEnrollFace = useCallback(async (base64: string, allowReEnroll = false) => {
+    if (!isAuthorizedCompanyUserRef.current || enrollSubmittingRef.current) return;
+    enrollSubmittingRef.current = true;
     setEnrollError(null);
     setIsEnrolling(true);
-    try {
-      const res = await attendanceApi.enrollFace(base64, allowReEnroll);
-      const successMsg = res.message || (allowReEnroll ? "Face profile updated successfully!" : "Face successfully registered!");
-      showToast(successMsg, "success");
-      sonnerToast.success(successMsg);
 
-      setFaceEnrollmentState("ENROLLED");
+    if (enrollAbortControllerRef.current) {
+      enrollAbortControllerRef.current.abort();
+    }
+    const abortController = new AbortController();
+    enrollAbortControllerRef.current = abortController;
+    const idempotencyKey = enrollIdempotencyKeyRef.current ?? generateIdempotencyKey();
+    enrollIdempotencyKeyRef.current = idempotencyKey;
+
+    try {
+      const res = await attendanceApi.enrollFace(base64, allowReEnroll, {
+        idempotencyKey,
+        signal: abortController.signal,
+      });
+
+      // Immediately close camera and clean modal state on enrollment success
+      enrollIdempotencyKeyRef.current = null;
+      stopModalCamera();
       setShowEnrollModal(false);
       setShowReEnrollConfirm(false);
       setPendingEnrollBase64(null);
-      stopModalCamera();
+      setUploadedPhotoBase64(null);
+      setFaceEnrollmentState("ENROLLED");
+
+      const successMsg =
+        res.message ||
+        (allowReEnroll ? "Face profile updated successfully!" : "Face successfully registered!");
+      showToast(successMsg, "success");
+      sonnerToast.success(successMsg);
+
       await loadAttendanceState();
     } catch (err: any) {
+      if (axios.isCancel(err) || err?.name === "AbortError" || abortController.signal.aborted) {
+        return;
+      }
+
+      const httpStatus = err?.response?.status || err?.status;
+      if (httpStatus === 401) {
+        stopModalCamera();
+        setShowEnrollModal(false);
+        const sessionMsg = "Session expired. Please log in again to continue.";
+        setEnrollError(sessionMsg);
+        showToast(sessionMsg, "error");
+        sonnerToast.error(sessionMsg);
+        return;
+      }
+
       const errorCode = extractErrorCode(err) || err?.errorCode;
       const isAlreadyEnrolled =
         errorCode === "ALREADY_ENROLLED" ||
-        err?.status === 409 ||
-        err?.response?.status === 409 ||
+        httpStatus === 409 ||
         err?.message?.toLowerCase().includes("already enrolled") ||
         err?.message?.toLowerCase().includes("already registered");
 
       if (isAlreadyEnrolled && !allowReEnroll) {
+        enrollIdempotencyKeyRef.current = null;
         setPendingEnrollBase64(base64);
         setShowReEnrollConfirm(true);
         return;
       }
 
-      const msg = err?.message || "Face registration failed. Please ensure your face is well-lit and fully visible.";
+      // On deterministic errors reset key; on network/5xx preserve or refresh status first
+      if (httpStatus && httpStatus < 500) {
+        enrollIdempotencyKeyRef.current = null;
+      }
+
+      const msg =
+        err?.message ||
+        "Face registration failed. Please ensure your face is well-lit and fully visible.";
       setEnrollError(msg);
       showToast(msg, "error");
       sonnerToast.error(msg);
     } finally {
-      setIsEnrolling(false);
+      if (enrollAbortControllerRef.current === abortController) {
+        enrollAbortControllerRef.current = null;
+      }
+      enrollSubmittingRef.current = false;
+      if (isMountedRef.current) {
+        setIsEnrolling(false);
+      }
     }
   }, [showToast, stopModalCamera, loadAttendanceState]);
 
@@ -873,15 +1231,16 @@ function CheckInPage() {
       showToast(msg, "error");
       return;
     }
+    enrollIdempotencyKeyRef.current = null;
     // Use allowReEnroll: false for initial enrollment
     await executeEnrollFace(base64, false);
   }, [uploadedPhotoBase64, captureModalBase64, executeEnrollFace, showToast]);
 
   // ── Face Check-In Trigger ────────────────────────────────────
   const handleCheckIn = useCallback(() => {
+    if (!isAuthorizedCompanyUserRef.current) return;
     if (faceEnrollmentState === "NOT_ENROLLED") {
       setShowEnrollModal(true);
-      startModalCamera();
       showToast("Face registration required before check-in.", "error");
       sonnerToast.error("Face registration required before check-in.");
       return;
@@ -896,10 +1255,11 @@ function CheckInPage() {
     }
     setFaceModalMode("check-in");
     setFaceModalOpen(true);
-  }, [faceEnrollmentState, attendanceState, showToast, startModalCamera]);
+  }, [faceEnrollmentState, attendanceState, showToast]);
 
   // ── Face Check-Out Trigger ───────────────────────────────────
   const handleCheckOut = useCallback(() => {
+    if (!isAuthorizedCompanyUserRef.current) return;
     if (attendanceState === "NOT_CHECKED_IN") {
       sonnerToast.error("You must check in first before checking out.");
       return;
@@ -910,7 +1270,6 @@ function CheckInPage() {
     }
     if (faceEnrollmentState === "NOT_ENROLLED") {
       setShowEnrollModal(true);
-      startModalCamera();
       sonnerToast.error("Face registration required before check-out.");
       return;
     }
@@ -920,7 +1279,7 @@ function CheckInPage() {
     }
     setFaceModalMode("check-out");
     setFaceModalOpen(true);
-  }, [attendanceState, faceEnrollmentState, showToast, startModalCamera]);
+  }, [attendanceState, faceEnrollmentState, showToast]);
 
   // ── Successful Face Punch Callback ───────────────────────────
   const handleFaceSuccess = useCallback(
@@ -949,6 +1308,7 @@ function CheckInPage() {
 
   // ── Break In & Out Controls (Face-Verified) ───────────────────
   const handleBreakIn = useCallback(() => {
+    if (!isAuthorizedCompanyUserRef.current) return;
     if (attendanceState !== "CHECKED_IN") {
       const msg =
         attendanceState === "ON_BREAK"
@@ -962,7 +1322,6 @@ function CheckInPage() {
     }
     if (faceEnrollmentState === "NOT_ENROLLED") {
       setShowEnrollModal(true);
-      startModalCamera();
       showToast("Face registration required before starting break.", "error");
       sonnerToast.error("Face registration required before starting break.");
       return;
@@ -973,9 +1332,10 @@ function CheckInPage() {
     }
     setFaceModalMode("break-in");
     setFaceModalOpen(true);
-  }, [attendanceState, faceEnrollmentState, showToast, startModalCamera]);
+  }, [attendanceState, faceEnrollmentState, showToast]);
 
   const handleBreakOut = useCallback(() => {
+    if (!isAuthorizedCompanyUserRef.current) return;
     if (attendanceState !== "ON_BREAK") {
       const msg =
         attendanceState === "CHECKED_IN"
@@ -989,7 +1349,6 @@ function CheckInPage() {
     }
     if (faceEnrollmentState === "NOT_ENROLLED") {
       setShowEnrollModal(true);
-      startModalCamera();
       showToast("Face registration required before ending break.", "error");
       sonnerToast.error("Face registration required before ending break.");
       return;
@@ -1000,24 +1359,22 @@ function CheckInPage() {
     }
     setFaceModalMode("break-out");
     setFaceModalOpen(true);
-  }, [attendanceState, faceEnrollmentState, showToast, startModalCamera]);
+  }, [attendanceState, faceEnrollmentState, showToast]);
 
-  // ── Overtime & Late calculation from BACKEND data (not frontend) ────
-  // Use backend-provided overtime hours if available
+  // ── Overtime & Late values from BACKEND data only ────
+  const shiftSummary = todayAttendance?.shift || faceAttendanceStatus?.shift;
+  const expectedShiftHours = computeExpectedShiftHours(shiftSummary);
   const overtimeSec = todayAttendance?.overtime_hours ? todayAttendance.overtime_hours * 3600 : 0;
-  // Fallback to frontend calculation if backend doesn't provide overtime
-  const fallbackOvertimeSec = (() => {
-    const shiftSummary = todayAttendance?.shift || faceAttendanceStatus?.shift;
-    const expectedHours = shiftSummary?.grace_period_mins != null 
-      ? Math.round((parseTimeToMinutes(shiftSummary.end_time) - parseTimeToMinutes(shiftSummary.start_time) + (shiftSummary.is_overnight ? 1440 : 0) - shiftSummary.grace_period_mins) / 60)
-      : null;
-    return expectedHours != null ? Math.max(0, workSec - expectedHours * 3600) : 0;
-  })();
-  const displayOvertimeSec = todayAttendance?.overtime_hours ? overtimeSec : fallbackOvertimeSec;
+  const fallbackOvertimeSec =
+    expectedShiftHours != null ? Math.max(0, workSec - expectedShiftHours * 3600) : 0;
+  const displayOvertimeSec = todayAttendance?.overtime_hours != null ? overtimeSec : fallbackOvertimeSec;
 
-  // Use backend-provided late minutes instead of frontend calculation
-  const lateBy = todayAttendance?.late_minutes ? todayAttendance.late_minutes * 60 : 0;
-  const isLate = todayAttendance?.is_late ?? false;
+  // Use actual backend-provided late values only
+  const lateBy =
+    typeof todayAttendance?.late_minutes === "number" && todayAttendance.late_minutes > 0
+      ? todayAttendance.late_minutes * 60
+      : 0;
+  const isLate = Boolean(todayAttendance?.is_late);
 
   const initials =
     user?.fullName
@@ -1041,6 +1398,24 @@ function CheckInPage() {
   const onlineStatus = typeof navigator !== "undefined" && navigator.onLine ? "Online" : "Offline";
   const screenSize = typeof window !== "undefined" ? `${window.screen.width} × ${window.screen.height}` : "Desktop";
 
+  if (!isAuthorizedCompanyUser || attendanceState === "NOT_ELIGIBLE") {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-4 text-center">
+        <div className="grid h-14 w-14 place-items-center rounded-2xl bg-destructive/10 text-destructive">
+          <ShieldAlert className="h-7 w-7" />
+        </div>
+        <h2 className="font-display text-lg font-semibold text-foreground">
+          {isSuperAdminUser ? "Super Admin Access Restricted" : "Personal Attendance Unavailable"}
+        </h2>
+        <p className="max-w-md text-xs text-muted-foreground leading-relaxed">
+          {isSuperAdminUser
+            ? "Platform Owner (Super Admin) accounts do not participate in company employee attendance or biometric check-in operations."
+            : apiError || "Your account is not associated with an eligible employee profile for personal attendance."}
+        </p>
+      </div>
+    );
+  }
+
   if (attendanceState === "LOADING") {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
@@ -1052,15 +1427,34 @@ function CheckInPage() {
 
   if (attendanceState === "STATUS_UNAVAILABLE") {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-4 text-center">
         <AlertCircle className="h-8 w-8 text-destructive" />
-        <p className="text-sm text-muted-foreground font-medium">Status Unavailable</p>
+        <p className="text-sm font-medium text-foreground">Attendance Status Unavailable</p>
+        {apiError && <p className="max-w-md text-xs text-muted-foreground">{apiError}</p>}
         <Button onClick={loadAttendanceState} className="gap-1 text-xs">
           <RefreshCw className="h-3 w-3" /> Retry
         </Button>
       </div>
     );
   }
+
+  const displayEmployeeName =
+    employeeDetails?.full_name || todayAttendance?.employee?.full_name || user?.fullName || "Employee";
+  const displayEmployeeCode = formatEmployeeCodeBadge(
+    employeeDetails?.employee_id || todayAttendance?.employee?.employee_id || employeeDetails?.id
+  );
+  const formattedCheckIn = formatTimeInOrganizationTz(
+    checkInTime || todayAttendance?.check_in_time,
+    organizationTimezone
+  );
+  const formattedCheckOut = formatTimeInOrganizationTz(
+    checkOutTime || todayAttendance?.check_out_time,
+    organizationTimezone
+  );
+  const effectiveWorkingSec =
+    attendanceState === "CHECKED_OUT" && typeof todayAttendance?.working_hours === "number"
+      ? Math.round(todayAttendance.working_hours * 3600)
+      : workSec;
 
   return (
     <div className="relative space-y-6 pb-16">
@@ -1115,12 +1509,11 @@ function CheckInPage() {
             <Button
               onClick={() => {
                 setShowEnrollModal(true);
-                startModalCamera();
               }}
               className="w-full sm:w-auto shrink-0 gap-2"
             >
               <ScanFace className="h-4 w-4" />
-              Register Face Now
+              Enroll Face
             </Button>
           </div>
         </div>
@@ -1180,12 +1573,12 @@ function CheckInPage() {
                   {/* Info */}
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-display text-lg font-semibold">{user?.fullName || "Employee"}</h2>
+                      <h2 className="font-display text-lg font-semibold">{displayEmployeeName}</h2>
                     </div>
-                    {employeeDetails?.employee_id && (
+                    {displayEmployeeCode && (
                       <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1">
-                          <User className="h-3 w-3" /> EMP-{employeeDetails.employee_id}
+                          <User className="h-3 w-3" /> {displayEmployeeCode}
                         </span>
                       </div>
                     )}
@@ -1195,7 +1588,7 @@ function CheckInPage() {
                 {/* Working hours today */}
                 <div className="text-right">
                   <div className="text-xs text-muted-foreground uppercase tracking-wide">Working Today</div>
-                  <div className="font-mono text-2xl font-bold tabular-nums">{fmtHM(workSec)}</div>
+                  <div className="font-mono text-2xl font-bold tabular-nums">{fmtHM(effectiveWorkingSec)}</div>
                   <div className="text-xs text-muted-foreground">
                     {attendanceState === "CHECKED_IN" ? "Shift in progress" : attendanceState === "CHECKED_OUT" ? "Shift completed" : attendanceState === "ON_BREAK" ? "On break" : "Awaiting check-in"}
                   </div>
@@ -1332,8 +1725,8 @@ function CheckInPage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <StatCard
                 label="Working Hours"
-                value={fmtHM(workSec)}
-                hint={todayAttendance?.shift?.grace_period_mins != null ? `Expected: ${Math.round((parseTimeToMinutes(todayAttendance.shift.end_time) - parseTimeToMinutes(todayAttendance.shift.start_time) + (todayAttendance.shift.is_overnight ? 1440 : 0) - todayAttendance.shift.grace_period_mins) / 60)}h` : "Flexible"}
+                value={fmtHM(effectiveWorkingSec)}
+                hint={expectedShiftHours != null ? `Expected: ${expectedShiftHours}h` : "Flexible"}
                 icon={Clock}
                 accent="brand"
               />
@@ -1353,15 +1746,25 @@ function CheckInPage() {
               />
               <StatCard
                 label="Late By"
-                value={isLate && lateBy > 0 ? fmtHM(lateBy) : "On Time"}
+                value={isLate && lateBy > 0 ? fmtHM(lateBy) : isLate ? "Late" : "On Time"}
                 hint={todayAttendance?.shift?.grace_period_mins ? `Grace: ${todayAttendance.shift.grace_period_mins}m` : "Standard timing"}
                 icon={AlertCircle}
                 accent={isLate ? "danger" : "success"}
               />
               <StatCard
-                label="Check In Time"
-                value={checkInTime ? checkInTime.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }) : "—"}
-                hint={checkInTime ? "Recorded today" : "Pending check-in"}
+                label={attendanceState === "CHECKED_OUT" && formattedCheckOut ? "Check In / Out" : "Check In Time"}
+                value={
+                  attendanceState === "CHECKED_OUT" && formattedCheckOut
+                    ? `${formattedCheckIn || "—"} – ${formattedCheckOut}`
+                    : formattedCheckIn || "—"
+                }
+                hint={
+                  attendanceState === "CHECKED_OUT" && formattedCheckOut
+                    ? `Checked out at ${formattedCheckOut}`
+                    : formattedCheckIn
+                    ? "Recorded today"
+                    : "Pending check-in"
+                }
                 icon={LogIn}
                 accent="brand"
               />
@@ -1372,7 +1775,7 @@ function CheckInPage() {
                   attendanceState === "ON_BREAK" ? "On Break" : 
                   attendanceState === "CHECKED_OUT" ? "Checked Out" : "Not In"
                 }
-                hint={nowDateStr()}
+                hint={nowDateStr(organizationTimezone)}
                 icon={CheckCircle2}
                 accent={attendanceState === "CHECKED_IN" ? "success" : "muted"}
               />
@@ -1435,10 +1838,7 @@ function CheckInPage() {
                     <div className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-muted/40 transition-colors">
                       <span className="text-muted-foreground text-xs">Expected Hours</span>
                       <span className="font-medium text-xs">
-                        {faceAttendanceStatus.shift.grace_period_mins != null
-                          ? Math.round((parseTimeToMinutes(faceAttendanceStatus.shift.end_time) - parseTimeToMinutes(faceAttendanceStatus.shift.start_time) + (faceAttendanceStatus.shift.is_overnight ? 1440 : 0) - faceAttendanceStatus.shift.grace_period_mins) / 60)
-                          : "—"
-                        }h
+                        {expectedShiftHours != null ? `${expectedShiftHours}h` : "—"}
                       </span>
                     </div>
                     <div className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-muted/40 transition-colors">
@@ -1477,7 +1877,7 @@ function CheckInPage() {
                       faceEnrollmentState === "NOT_ENROLLED" ? "bg-muted-foreground animate-pulse" : "bg-muted-foreground"
                     }`} />
                     {faceEnrollmentState === "ENROLLED" ? "Face Profile Active" : 
-                     faceEnrollmentState === "NOT_ENROLLED" ? "Registration Required" : "Status Unknown"}
+                     faceEnrollmentState === "NOT_ENROLLED" ? "Not Enrolled" : "Status Unknown"}
                   </span>
                   {faceEnrollmentState === "ENROLLED" && (
                     <Button
@@ -1486,7 +1886,6 @@ function CheckInPage() {
                       size="sm"
                       onClick={() => {
                         setShowEnrollModal(true);
-                        startModalCamera();
                       }}
                       className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
                     >
@@ -1530,11 +1929,10 @@ function CheckInPage() {
                     <Button
                       onClick={() => {
                         setShowEnrollModal(true);
-                        startModalCamera();
                       }}
                       className="w-full gap-2 text-xs"
                     >
-                      <ScanFace className="h-4 w-4" /> Register Face Profile
+                      <ScanFace className="h-4 w-4" /> Enroll Face
                     </Button>
                   ) : faceEnrollmentState === "STATUS_UNAVAILABLE" ? (
                     <Button
@@ -1634,6 +2032,7 @@ function CheckInPage() {
               todayAttendance={todayAttendance}
               holidays={holidays}
               shiftSchedule={todayAttendance?.shift ? { workingDays: todayAttendance.shift.working_days } : null}
+              organizationTimezone={organizationTimezone}
             />
           </GlassCard>
 
@@ -1716,8 +2115,10 @@ function CheckInPage() {
                       : "Awaiting Punch"}
                   </div>
                   <div className="text-muted-foreground mt-0.5">
-                    {checkInTime
-                      ? `Checked in at ${checkInTime.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}`
+                    {attendanceState === "CHECKED_OUT" && formattedCheckOut
+                      ? `Checked in at ${formattedCheckIn || "—"} • Checked out at ${formattedCheckOut}`
+                      : formattedCheckIn
+                      ? `Checked in at ${formattedCheckIn}`
                       : "Punch in to begin recording today's work hours."}
                   </div>
                 </div>
@@ -1803,12 +2204,17 @@ function CheckInPage() {
         employeeDetails={employeeDetails}
         currentUser={user}
         notes={noteEmp}
+        organizationTimezone={organizationTimezone}
+        onSyncRequired={loadAttendanceState}
       />
 
       {/* ── Face Registration Required Modal (Condition A) ── */}
       <Dialog
         open={showEnrollModal}
         onOpenChange={(open) => {
+          if (!open) {
+            stopModalCamera();
+          }
           setShowEnrollModal(open);
         }}
       >
@@ -1967,6 +2373,7 @@ function CheckInPage() {
               variant="outline"
               size="sm"
               onClick={() => {
+                stopModalCamera();
                 setShowEnrollModal(false);
               }}
               disabled={isEnrolling}

@@ -104,6 +104,14 @@ export function handleSessionExpired() {
   clearSessionHint();
   aurix.set({ isRestoring: false, user: null, company: null });
 
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent("ofc360:session-expired"));
+    } catch {
+      // Ignore event dispatch issues in restricted environments
+    }
+  }
+
   if (!isSessionExpiredHandled) {
     isSessionExpiredHandled = true;
     toast.error("Session expired. Please sign in again.");
