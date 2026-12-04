@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { LatestAnnouncementsWidget } from "@/features/announcements/components/LatestAnnouncementsWidget";
 import { Loader } from "@/components/aurix/Loader";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,6 +93,8 @@ export function RecruitmentDashboardPage() {
           </div>
         </div>
       )}
+
+      <LatestAnnouncementsWidget />
     </div>
   );
 }

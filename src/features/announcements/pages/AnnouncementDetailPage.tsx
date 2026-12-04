@@ -1,225 +1,431 @@
-import React, { useState } from "react";
-import { useParams, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "@tanstack/react-router";
 import {
   ArrowLeft,
-  Calendar,
-  User,
-  Globe,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  History,
+  Paperclip,
   Pin,
-  Edit,
-  Clock,
-  RefreshCw,
-  AlertCircle,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/aurix/DashboardShell";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCurrentRole } from "@/lib/use-current-role";
-import { useAnnouncement } from "../hooks/useAnnouncements";
-import { AnnouncementFormDialog } from "../components/AnnouncementFormDialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  useAcknowledgeAnnouncement,
+  useAnnouncementAuditLogs,
+  useAnnouncementDetail,
+  useAnnouncementEngagement,
+  useAnnouncementPermissions,
+  useAuthSession,
+  useMarkAnnouncementRead,
+  useMarkAnnouncementUnread,
+} from "@/features/announcements/hooks/useAnnouncements";
+import { hasAnnouncementPermission } from "@/features/announcements/types";
+import {
+  formatAnnouncementDateTime,
+  formatFileSize,
+  getPublisherDisplayName,
+} from "@/features/announcements/utils/formatting";
+import { isSuperAdmin } from "@/lib/roles";
+import announcementsApi, { parseAnnouncementApiError } from "@/services/announcementsApi";
+import { SanitizedRichText } from "../components/SanitizedRichText";
 
 export default function AnnouncementDetailPage() {
-  const { id } = useParams({ strict: false }) as { id?: string };
-  const currentRole = useCurrentRole();
-  const canManage = currentRole === "hr_admin" || currentRole === "super_admin";
+  const params = useParams({ strict: false }) as { id?: string };
+  const id = params.id ?? "";
+  const { authReady, user } = useAuthSession();
+  const isPlatformAdmin = isSuperAdmin(user?.role);
 
-  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [ackNote, setAckNote] = useState("");
+  const [markedInitialRead, setMarkedInitialRead] = useState(false);
 
-  const { data: announcement, isLoading, isError, error, refetch } = useAnnouncement(id);
+  const permissionsQuery = useAnnouncementPermissions({ enabled: authReady && !isPlatformAdmin });
+  const canViewAnalytics = hasAnnouncementPermission(
+    permissionsQuery.data?.permissions,
+    "announcements.analytics.read",
+  );
 
-  const formattedDate = announcement?.created_at
-    ? new Date(announcement.created_at).toLocaleDateString(undefined, {
-        weekday: "long",
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
-    : "—";
+  const detailQuery = useAnnouncementDetail(id, {
+    markRead: false,
+    enabled: authReady && !isPlatformAdmin && Boolean(id),
+  });
+  const engagementQuery = useAnnouncementEngagement(id, {
+    enabled: authReady && !isPlatformAdmin && canViewAnalytics && Boolean(id),
+  });
+  const auditLogsQuery = useAnnouncementAuditLogs(id, {
+    enabled: authReady && !isPlatformAdmin && canViewAnalytics && Boolean(id),
+  });
 
-  const formattedTime = announcement?.created_at
-    ? new Date(announcement.created_at).toLocaleTimeString(undefined, {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : null;
+  const markReadMutation = useMarkAnnouncementRead();
+  const markUnreadMutation = useMarkAnnouncementUnread();
+  const ackMutation = useAcknowledgeAnnouncement();
+
+  // Persist read receipt cleanly when an authorized user views a published announcement
+  useEffect(() => {
+    const ann = detailQuery.data;
+    if (
+      !markedInitialRead &&
+      ann &&
+      String(ann.status).toUpperCase() === "PUBLISHED" &&
+      ann.is_read === false &&
+      !markReadMutation.isPending
+    ) {
+      setMarkedInitialRead(true);
+      void markReadMutation.mutateAsync(ann.id).catch(() => {});
+    }
+  }, [detailQuery.data, markedInitialRead, markReadMutation]);
+
+  if (authReady && isPlatformAdmin) {
+    return (
+      <Card className="max-w-lg mx-auto mt-12 border-destructive/30">
+        <CardContent className="p-6 text-center space-y-3">
+          <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
+          <h2 className="text-lg font-semibold">Access Restricted</h2>
+          <p className="text-sm text-muted-foreground">
+            Super Admin does not have access to tenant announcements.
+          </p>
+          <Button asChild>
+            <Link to="/dashboard/super-admin">Back to Super Admin</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (detailQuery.isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-72 w-full rounded-lg" />
+      </div>
+    );
+  }
+
+  if (detailQuery.isError || !detailQuery.data) {
+    return (
+      <Card className="max-w-lg mx-auto mt-12 border-destructive/30">
+        <CardContent className="p-6 text-center space-y-3">
+          <ShieldAlert className="mx-auto h-10 w-10 text-destructive" />
+          <h2 className="text-lg font-semibold">Announcement Unavailable</h2>
+          <p className="text-sm text-muted-foreground">
+            {parseAnnouncementApiError(
+              detailQuery.error,
+              "You do not have permission to view this announcement or it has been removed.",
+            ).message}
+          </p>
+          <Button asChild variant="outline">
+            <Link to="/dashboard/announcements">Back to Announcements</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const ann = detailQuery.data;
+  const publisherName = getPublisherDisplayName(ann);
+  const initials = publisherName
+    .split(" ")
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase();
+  const publishedText = formatAnnouncementDateTime(
+    ann.published_at || ann.publish_at || ann.publish_date,
+    ann.organization_timezone,
+  );
+  const expiresText =
+    ann.expires_at || ann.expiry_date
+      ? formatAnnouncementDateTime(ann.expires_at || ann.expiry_date, ann.organization_timezone)
+      : null;
+
+  const handleToggleRead = async () => {
+    try {
+      if (ann.is_read) {
+        await markUnreadMutation.mutateAsync(ann.id);
+        toast.success("Marked as unread.");
+      } else {
+        await markReadMutation.mutateAsync(ann.id);
+        toast.success("Marked as read.");
+      }
+    } catch (err) {
+      toast.error(parseAnnouncementApiError(err, "Failed to update read status.").message);
+    }
+  };
+
+  const handleAcknowledge = async () => {
+    try {
+      await ackMutation.mutateAsync({ id: ann.id, note: ackNote.trim() || undefined });
+      toast.success("Acknowledgment recorded.");
+      setAckNote("");
+    } catch (err) {
+      toast.error(parseAnnouncementApiError(err, "Could not acknowledge announcement.").message);
+    }
+  };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      {/* Navigation header */}
-      <div className="flex items-center justify-between">
-        <Button variant="ghost" size="sm" asChild className="gap-1.5 -ml-2 text-muted-foreground hover:text-foreground">
-          <Link to="/dashboard/announcements">
-            <ArrowLeft className="h-4 w-4" />
-            <span>Back to Announcements</span>
-          </Link>
-        </Button>
-
-        {canManage && announcement && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setEditDialogOpen(true)}
-            className="gap-1.5"
-          >
-            <Edit className="h-3.5 w-3.5" />
-            <span>Edit Announcement</span>
-          </Button>
-        )}
-      </div>
-
-      {isLoading ? (
-        <Card className="p-8 space-y-4">
-          <div className="flex gap-2">
-            <Skeleton className="h-5 w-20 rounded-full" />
-            <Skeleton className="h-5 w-24 rounded-full" />
-          </div>
-          <Skeleton className="h-8 w-3/4" />
-          <div className="flex gap-4">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-4 w-28" />
-          </div>
-          <div className="pt-6 space-y-3">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-            <Skeleton className="h-4 w-4/6" />
-          </div>
-        </Card>
-      ) : isError ? (
-        <Card className="border-destructive/30 bg-destructive/5 p-8 text-center space-y-3">
-          <AlertCircle className="h-8 w-8 text-destructive mx-auto" />
-          <h2 className="text-lg font-semibold text-destructive">Announcement Not Available</h2>
-          <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            {error?.message ?? "Unable to load the requested announcement details."}
-          </p>
-          <div className="flex justify-center gap-3 pt-2">
-            <Button size="sm" variant="outline" onClick={() => refetch()} className="gap-1.5">
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Retry</span>
+    <div className="space-y-6 max-w-4xl">
+      <PageHeader
+        title={ann.title}
+        description={`Category: ${ann.category} • Priority: ${ann.priority} • Timezone: ${ann.organization_timezone}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/dashboard/announcements">
+                <ArrowLeft className="mr-1.5 h-4 w-4" /> Back
+              </Link>
             </Button>
-            <Button size="sm" asChild variant="secondary">
-              <Link to="/dashboard/announcements">Return to Feed</Link>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={markReadMutation.isPending || markUnreadMutation.isPending}
+              onClick={() => void handleToggleRead()}
+              className="gap-1.5"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {ann.is_read ? "Mark as Unread" : "Mark as Read"}
             </Button>
           </div>
-        </Card>
-      ) : !announcement ? (
-        <Card className="p-8 text-center text-muted-foreground">
-          <p className="text-sm">Announcement not found.</p>
-        </Card>
-      ) : (
-        <article className="space-y-6">
-          <Card className="overflow-hidden border border-border/70 shadow-xs">
-            <div className="p-6 sm:p-8 space-y-4">
-              {/* Badges / Metadata */}
-              <div className="flex flex-wrap items-center gap-2">
-                {announcement.is_pinned && (
-                  <Badge variant="default" className="text-xs gap-1 bg-primary text-primary-foreground">
-                    <Pin className="h-3 w-3 fill-current rotate-45" />
-                    <span>PINNED</span>
-                  </Badge>
-                )}
+        }
+      />
 
-                {announcement.status && (
-                  <Badge variant="outline" className="text-xs capitalize">
-                    {announcement.status}
-                  </Badge>
+      <Card className="border-border/60">
+        <CardContent className="p-6 space-y-5">
+          {/* Publisher & Metadata Header */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-border/60">
+            <div className="flex items-center gap-3">
+              <Avatar className="h-10 w-10">
+                {ann.publisher?.profile_photo_url && (
+                  <AvatarImage src={ann.publisher.profile_photo_url} alt={publisherName} />
                 )}
+                <AvatarFallback>{initials || "HR"}</AvatarFallback>
+              </Avatar>
+              <div>
+                <p className="text-sm font-semibold">{publisherName}</p>
+                <p className="text-xs text-muted-foreground">
+                  {ann.publisher?.designation || "Authorized Publisher"} • Published {publishedText}
+                </p>
+              </div>
+            </div>
 
-                {announcement.priority && (
-                  <Badge variant="secondary" className="text-xs capitalize">
-                    Priority: {announcement.priority}
-                  </Badge>
-                )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {ann.is_pinned && (
+                <Badge className="bg-amber-500/15 text-amber-700 border-amber-500/30 gap-1" variant="outline">
+                  <Pin className="h-3 w-3" /> Pinned
+                </Badge>
+              )}
+              <Badge variant="outline">{ann.status}</Badge>
+              {expiresText && <Badge variant="secondary">Expires {expiresText}</Badge>}
+            </div>
+          </div>
 
-                {announcement.visibility && (
-                  <Badge variant="outline" className="text-xs gap-1">
-                    <Globe className="h-3 w-3" />
-                    <span>{announcement.visibility.replace(/_/g, " ")}</span>
-                  </Badge>
-                )}
+          {/* Sanitized Rich-Text Body */}
+          <SanitizedRichText html={ann.description} className="text-foreground" />
 
-                {announcement.department && (
-                  <Badge variant="outline" className="text-xs gap-1">
-                    <span>Dept: {announcement.department}</span>
-                  </Badge>
-                )}
+          {/* Attachments */}
+          {ann.attachments && ann.attachments.length > 0 && (
+            <div className="pt-4 border-t border-border/60 space-y-2.5">
+              <h3 className="text-sm font-semibold flex items-center gap-1.5">
+                <Paperclip className="h-4 w-4" /> Attachments ({ann.attachments.length})
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {ann.attachments.map((att) => {
+                  const canPreviewInline =
+                    att.mime_type.startsWith("image/") || att.mime_type === "application/pdf";
+                  return (
+                    <div
+                      key={att.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{att.original_filename}</p>
+                        <p className="text-muted-foreground">{formatFileSize(att.file_size)}</p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {canPreviewInline && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs gap-1"
+                            onClick={() =>
+                              void announcementsApi.downloadAttachment(
+                                ann.id,
+                                att.id,
+                                att.original_filename,
+                                true,
+                              )
+                            }
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Preview
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs gap-1"
+                          onClick={() =>
+                            void announcementsApi.downloadAttachment(
+                              ann.id,
+                              att.id,
+                              att.original_filename,
+                              false,
+                            )
+                          }
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-                {announcement.branch && (
-                  <Badge variant="outline" className="text-xs gap-1">
-                    <span>Branch: {announcement.branch}</span>
-                  </Badge>
-                )}
-
-                {announcement.expiry_date && (
-                  <Badge variant="outline" className="text-xs gap-1">
-                    <Calendar className="h-3 w-3" />
-                    <span>Expires: {new Date(announcement.expiry_date).toLocaleDateString()}</span>
-                  </Badge>
+          {/* Mandatory Acknowledgment Card */}
+          {ann.require_acknowledgment && (
+            <div
+              className={`rounded-lg border p-4 space-y-3 ${
+                ann.is_acknowledged
+                  ? "border-emerald-500/40 bg-emerald-500/5"
+                  : "border-rose-500/40 bg-rose-500/5"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-sm">
+                  <ShieldCheck
+                    className={`h-4 w-4 ${ann.is_acknowledged ? "text-emerald-600" : "text-rose-600"}`}
+                  />
+                  {ann.is_acknowledged
+                    ? "You have acknowledged this announcement"
+                    : "Mandatory Acknowledgment Required"}
+                </div>
+                {ann.acknowledged_at && (
+                  <span className="text-xs text-muted-foreground">
+                    Acknowledged at{" "}
+                    {formatAnnouncementDateTime(ann.acknowledged_at, ann.organization_timezone)}
+                  </span>
                 )}
               </div>
 
-              {/* Title */}
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-tight">
-                {announcement.title}
-              </h1>
-
-              {/* Author & Timestamp */}
-              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground border-y border-border/40 py-3">
-                <span className="flex items-center gap-1.5 font-medium text-foreground">
-                  <User className="h-3.5 w-3.5 text-primary" />
-                  <span>{announcement.created_by ?? "Organization Executive Office"}</span>
-                </span>
-
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5" />
-                  <span>{formattedDate}</span>
-                </span>
-
-                {formattedTime && (
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5" />
-                    <span>{formattedTime}</span>
-                  </span>
-                )}
-
-                {announcement.publish_date && (
-                  <span className="flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5" />
-                    <span>Published: {new Date(announcement.publish_date).toLocaleDateString()}</span>
-                  </span>
-                )}
-              </div>
-
-              {/* Summary / Description Lead if present */}
-              {announcement.description && (
-                <div className="p-4 rounded-lg bg-muted/40 border-l-4 border-primary text-sm font-medium text-foreground leading-relaxed">
-                  {announcement.description}
+              {!ann.is_acknowledged && String(ann.status).toUpperCase() === "PUBLISHED" && (
+                <div className="space-y-2.5">
+                  <Textarea
+                    value={ackNote}
+                    onChange={(e) => setAckNote(e.target.value)}
+                    placeholder="Optional confirmation note..."
+                    rows={2}
+                    disabled={ackMutation.isPending}
+                  />
+                  <Button
+                    type="button"
+                    disabled={ackMutation.isPending}
+                    onClick={() => void handleAcknowledge()}
+                    className="gap-1.5"
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    I Acknowledge Reading & Understanding This Notice
+                  </Button>
                 </div>
               )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
-              {/* Main Content */}
-              <CardContent className="px-0 pt-4 pb-2">
-                {announcement.description ? (
-                  <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap leading-relaxed text-foreground/90 font-normal">
-                    {announcement.description}
-                  </div>
+      {/* HR / Manager Analytics & Immutable Audit Trail */}
+      {canViewAnalytics && (
+        <Tabs defaultValue="engagement">
+          <TabsList>
+            <TabsTrigger value="engagement" className="gap-1.5">
+              <Users className="h-3.5 w-3.5" />
+              Engagement Report
+            </TabsTrigger>
+            <TabsTrigger value="audit" className="gap-1.5">
+              <History className="h-3.5 w-3.5" />
+              Audit Logs
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="engagement">
+            <Card className="border-border/60">
+              <CardHeader>
+                <CardTitle className="text-base">Recipient Read & Acknowledgment Breakdown</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {engagementQuery.data ? (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div className="rounded border p-2.5">
+                        Eligible: <strong className="text-sm">{engagementQuery.data.eligible_count}</strong>
+                      </div>
+                      <div className="rounded border p-2.5">
+                        Reads:{" "}
+                        <strong className="text-sm">
+                          {engagementQuery.data.read_count} ({engagementQuery.data.read_percentage}%)
+                        </strong>
+                      </div>
+                      <div className="rounded border p-2.5">
+                        Acknowledged:{" "}
+                        <strong className="text-sm">{engagementQuery.data.acknowledged_count}</strong>
+                      </div>
+                      <div className="rounded border p-2.5">
+                        Pending Ack:{" "}
+                        <strong className="text-sm">
+                          {engagementQuery.data.pending_acknowledgment_count}
+                        </strong>
+                      </div>
+                    </div>
+                  </>
                 ) : (
-                  <p className="text-xs text-muted-foreground italic">No detailed content provided.</p>
+                  <p className="text-xs text-muted-foreground">Loading engagement report...</p>
                 )}
               </CardContent>
-            </div>
-          </Card>
-        </article>
-      )}
+            </Card>
+          </TabsContent>
 
-      {/* Edit Dialog */}
-      {canManage && announcement && (
-        <AnnouncementFormDialog
-          open={editDialogOpen}
-          onOpenChange={setEditDialogOpen}
-          announcement={announcement}
-        />
+          <TabsContent value="audit">
+            <Card className="border-border/60">
+              <CardContent className="p-4 space-y-2 text-xs">
+                {(auditLogsQuery.data ?? []).map((log) => (
+                  <div key={log.id} className="flex items-center justify-between border-b pb-2 last:border-0">
+                    <div>
+                      <span className="font-semibold">{log.action}</span>
+                      {log.previous_status && log.updated_status && (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          ({log.previous_status} → {log.updated_status})
+                        </span>
+                      )}
+                      <span className="text-muted-foreground">
+                        {" "}
+                        by {log.actor_name || "System"}
+                      </span>
+                    </div>
+                    <span className="text-muted-foreground">
+                      {formatAnnouncementDateTime(log.created_at, ann.organization_timezone)}
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       )}
     </div>
   );

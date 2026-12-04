@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api";
+import { LatestAnnouncementsWidget } from "@/features/announcements/components/LatestAnnouncementsWidget";
 import { essApi } from "@/features/payroll/api/essApi";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -960,6 +961,7 @@ export function EmployeeDashboard() {
         <EmployeeCalendar />
         <EmployeeNotifications />
       </div>
+      <LatestAnnouncementsWidget />
     </div>
   );
 }

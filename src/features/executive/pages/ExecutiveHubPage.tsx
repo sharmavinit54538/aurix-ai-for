@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { LatestAnnouncementsWidget } from "@/features/announcements/components/LatestAnnouncementsWidget";
 import {
   Crown,
   Code2,
@@ -123,6 +124,8 @@ export function ExecutiveHubPage() {
           );
         })}
       </div>
+
+      <LatestAnnouncementsWidget />
     </div>
   );
 }

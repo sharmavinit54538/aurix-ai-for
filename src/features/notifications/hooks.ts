@@ -256,6 +256,7 @@ export function useMarkRead() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: notificationKeys.all(userId) });
+      queryClient.invalidateQueries({ queryKey: ["announcements"] });
     },
   });
 }
@@ -316,6 +317,7 @@ export function useMarkUnread() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: notificationKeys.all(userId) });
+      queryClient.invalidateQueries({ queryKey: ["announcements"] });
     },
   });
 }
@@ -381,6 +383,7 @@ export function useMarkAllRead() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: notificationKeys.all(userId) });
+      queryClient.invalidateQueries({ queryKey: ["announcements"] });
     },
   });
 }
@@ -453,6 +456,7 @@ export function useArchive() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: notificationKeys.all(userId) });
+      queryClient.invalidateQueries({ queryKey: ["announcements"] });
     },
   });
 }

@@ -29,8 +29,14 @@ function unwrapData<T>(res: any): T {
 }
 
 export const designationsApi = {
-  getDesignations: async (params?: { department_id?: string; limit?: number; search?: string }): Promise<DesignationsListResponse> => {
-    const res = await apiInstance.get("/api/v1/settings/designations", { params });
+  getDesignations: async (
+    params?: { department_id?: string; limit?: number; search?: string },
+    config?: { signal?: AbortSignal },
+  ): Promise<DesignationsListResponse> => {
+    const res = await apiInstance.get("/api/v1/settings/designations", {
+      params,
+      signal: config?.signal,
+    });
     const payload = unwrapData<{ items: Designation[]; total: number; page: number; limit: number }>(res);
     const items: Designation[] = Array.isArray(payload) ? payload : Array.isArray(payload?.items) ? payload.items : [];
     return {

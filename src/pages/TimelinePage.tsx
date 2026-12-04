@@ -1,4 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { stripHtmlToPlainText } from "@/features/announcements/components/SanitizedRichText";
+import { getPublisherDisplayName } from "@/features/announcements/utils/formatting";
+import { useCurrentRole } from "@/lib/use-current-role";
+import { isSuperAdmin } from "@/lib/roles";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Award,
@@ -181,6 +185,8 @@ const KIND_META: Record<
 const ALL_KINDS = Object.keys(KIND_META) as TimelineKind[];
 
 export function TimelinePage() {
+  const currentRole = useCurrentRole();
+  const skipTenantAnnouncements = isSuperAdmin(currentRole);
   const [loading, setLoading] = useState(false);
   const [events, setEvents] = useState<TimelineEventItem[]>([]);
   const [query, setQuery] = useState("");
@@ -202,7 +208,9 @@ export function TimelinePage() {
     try {
       const [empRes, intRes, deptsRes, exitsRes] = await Promise.allSettled([
         apiInstance.get("/employees"),
-        apiInstance.get("/internal/dashboard"),
+        skipTenantAnnouncements
+          ? Promise.resolve({ data: { data: null } })
+          : apiInstance.get("/internal/dashboard"),
         apiInstance.get("/departments"),
         apiInstance.get("/exits"),
       ]);
@@ -259,21 +267,29 @@ export function TimelinePage() {
 
       // 3. Live Internal Announcements & News
       if (intRes.status === "fulfilled" && intRes.value.data?.data) {
-        const announcements =
-          intRes.value.data.data.pinned_announcements ??
-          intRes.value.data.data.recent_announcements ??
-          [];
-        announcements.forEach((a: any, idx: number) => {
+        const dashData = intRes.value.data.data;
+        const combined = [
+          ...(dashData.pinned_announcements ?? []),
+          ...(dashData.recent_announcements ?? []),
+        ];
+        const seenAnn = new Set<string>();
+        combined.forEach((a: any, idx: number) => {
+          const aid = String(a.id ?? idx);
+          if (seenAnn.has(aid)) return;
+          seenAnn.add(aid);
+          const pubName = getPublisherDisplayName(a);
+          const cleanDesc =
+            stripHtmlToPlainText(a.summary ?? a.plain_description ?? a.description ?? a.content) ||
+            "Official company announcement logged in timeline history.";
           liveList.push({
-            id: `api_ann_${a.id ?? idx}`,
+            id: `api_ann_${aid}`,
             kind: "project",
             title: a.title ?? "Enterprise Milestone Event",
-            employeeName: a.author_name ?? "Leadership Office",
-            department: "Enterprise",
+            employeeName: pubName,
+            department: a.department || "Enterprise",
             date: a.created_at ? String(a.created_at).split("T")[0] : "2026-07-15",
-            description:
-              a.content ?? a.summary ?? "Official company announcement logged in timeline history.",
-            performedBy: a.author_name ?? "Executive Team",
+            description: cleanDesc,
+            performedBy: pubName,
           });
         });
       }

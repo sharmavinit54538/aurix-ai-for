@@ -1,187 +1,183 @@
-import React from "react";
-import { Link } from "@tanstack/react-router";
-import { Pin, Calendar, User, Eye, Edit, Trash2, Send, Archive, Globe } from "lucide-react";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import {
+  CheckCircle2,
+  Eye,
+  Paperclip,
+  Pin,
+  ShieldCheck,
+  UserCheck,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { Announcement } from "@/services/announcementsApi";
+import { Card, CardContent } from "@/components/ui/card";
+import type { Announcement } from "@/features/announcements/types";
+import {
+  formatAnnouncementDateTime,
+  getPublisherDisplayName,
+} from "@/features/announcements/utils/formatting";
+import { stripHtmlToPlainText } from "./SanitizedRichText";
+
+const PRIORITY_STYLES: Record<string, { label: string; className: string }> = {
+  URGENT: { label: "Urgent", className: "bg-red-500/15 text-red-600 border-red-500/30 dark:text-red-400" },
+  HIGH: { label: "High", className: "bg-orange-500/15 text-orange-600 border-orange-500/30 dark:text-orange-400" },
+  MEDIUM: { label: "Medium", className: "bg-blue-500/15 text-blue-600 border-blue-500/30 dark:text-blue-400" },
+  LOW: { label: "Low", className: "bg-slate-500/15 text-slate-600 border-slate-500/30 dark:text-slate-400" },
+};
 
 interface AnnouncementCardProps {
   announcement: Announcement;
-  isManageMode?: boolean;
-  onEdit?: (announcement: Announcement) => void;
-  onDelete?: (id: string) => void;
-  onPublish?: (id: string) => void;
-  onArchive?: (id: string) => void;
+  onView: (announcement: Announcement) => void;
+  onToggleRead?: (announcement: Announcement) => void;
+  onAcknowledge?: (announcement: Announcement) => void;
+  isBusy?: boolean;
 }
 
 export function AnnouncementCard({
   announcement,
-  isManageMode = false,
-  onEdit,
-  onDelete,
-  onPublish,
-  onArchive,
+  onView,
+  onToggleRead,
+  onAcknowledge,
+  isBusy = false,
 }: AnnouncementCardProps) {
-  const formattedDate = announcement.created_at
-    ? new Date(announcement.created_at).toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      })
-    : "—";
-
-  const statusColor: Record<string, string> = {
-    published: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
-    draft: "bg-amber-500/10 text-amber-500 border-amber-500/20",
-    archived: "bg-muted text-muted-foreground border-border",
-  };
-
-  const priorityColor: Record<string, string> = {
-    urgent: "bg-rose-500/15 text-rose-500 border-rose-500/30",
-    high: "bg-amber-500/15 text-amber-500 border-amber-500/30",
-    medium: "bg-blue-500/15 text-blue-500 border-blue-500/30",
-    low: "bg-muted text-muted-foreground border-border",
-  };
-
-  const status = announcement.status?.toLowerCase() ?? "draft";
-  const priority = announcement.priority?.toLowerCase() ?? "medium";
+  const isRead = announcement.is_read === true;
+  const prio =
+    PRIORITY_STYLES[String(announcement.priority || "MEDIUM").toUpperCase()] ||
+    PRIORITY_STYLES.MEDIUM;
+  const publisherName = getPublisherDisplayName(announcement);
+  const previewText =
+    announcement.summary?.trim() ||
+    announcement.plain_description?.trim() ||
+    stripHtmlToPlainText(announcement.description);
+  const publishedDisplay = formatAnnouncementDateTime(
+    announcement.published_at || announcement.publish_at || announcement.publish_date,
+    announcement.organization_timezone,
+  );
+  const attachmentsCount = announcement.attachments?.length ?? 0;
 
   return (
     <Card
-      className={`relative overflow-hidden transition-all duration-200 hover:shadow-md border ${
-        announcement.is_pinned
-          ? "border-primary/40 bg-gradient-to-br from-primary/[0.03] to-transparent shadow-sm"
-          : "border-border/60 hover:border-border"
+      className={`group transition-all hover:shadow-sm cursor-pointer ${
+        !isRead
+          ? "border-primary/40 bg-primary/[0.025]"
+          : "border-border/60 bg-card/80"
       }`}
+      onClick={() => onView(announcement)}
     >
-      {announcement.is_pinned && (
-        <div className="absolute top-0 right-0">
-          <div className="bg-primary/90 text-primary-foreground text-[10px] font-semibold px-2.5 py-0.5 rounded-bl-md flex items-center gap-1 shadow-sm">
-            <Pin className="h-3 w-3 fill-current rotate-45" />
-            <span>PINNED</span>
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!isRead && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary"
+                  aria-label="Unread announcement"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                  Unread
+                </span>
+              )}
+              {announcement.is_pinned && (
+                <Badge
+                  variant="secondary"
+                  className="bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-400 text-[11px] gap-1"
+                >
+                  <Pin className="h-3 w-3" />
+                  Pinned
+                </Badge>
+              )}
+              <Badge variant="outline" className="text-[11px] font-medium">
+                {announcement.category}
+              </Badge>
+              <Badge variant="outline" className={`text-[11px] font-semibold ${prio.className}`}>
+                {prio.label}
+              </Badge>
+              {announcement.require_acknowledgment && (
+                announcement.is_acknowledged ? (
+                  <Badge className="bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400 text-[11px] gap-1" variant="outline">
+                    <ShieldCheck className="h-3 w-3" />
+                    Acknowledged
+                  </Badge>
+                ) : (
+                  <Badge className="bg-rose-500/15 text-rose-700 border-rose-500/30 dark:text-rose-400 text-[11px] gap-1" variant="outline">
+                    <UserCheck className="h-3 w-3" />
+                    Action Required
+                  </Badge>
+                )
+              )}
+            </div>
+
+            <span className="text-xs text-muted-foreground whitespace-nowrap">
+              {publishedDisplay}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <h3 className={`text-base font-semibold leading-snug group-hover:text-primary transition-colors ${!isRead ? "text-foreground" : "text-foreground/90"}`}>
+              {announcement.title}
+            </h3>
+            <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">
+              {previewText}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-medium text-foreground/85">{publisherName}</span>
+              {announcement.publisher?.designation && (
+                <span className="text-muted-foreground">• {announcement.publisher.designation}</span>
+              )}
+              {attachmentsCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-muted-foreground">
+                  <Paperclip className="h-3.5 w-3.5" />
+                  {attachmentsCount} {attachmentsCount === 1 ? "file" : "files"}
+                </span>
+              )}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {onToggleRead && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isBusy}
+                  className="h-7 px-2 text-xs gap-1"
+                  onClick={() => onToggleRead(announcement)}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {isRead ? "Mark Unread" : "Mark as Read"}
+                </Button>
+              )}
+              {announcement.require_acknowledgment &&
+                !announcement.is_acknowledged &&
+                onAcknowledge && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isBusy}
+                    className="h-7 px-2.5 text-xs gap-1"
+                    onClick={() => onAcknowledge(announcement)}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Acknowledge
+                  </Button>
+                )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-xs gap-1"
+                onClick={() => onView(announcement)}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                View Details
+              </Button>
+            </div>
           </div>
         </div>
-      )}
-
-      <CardHeader className="pb-3 pt-5">
-        <div className="flex flex-wrap items-center gap-2 pr-16 mb-2">
-          {announcement.status && (
-            <Badge
-              variant="outline"
-              className={`text-[11px] capitalize ${statusColor[status] ?? ""}`}
-            >
-              {announcement.status}
-            </Badge>
-          )}
-
-          {announcement.priority && (
-            <Badge
-              variant="outline"
-              className={`text-[11px] capitalize ${priorityColor[priority] ?? ""}`}
-            >
-              {announcement.priority}
-            </Badge>
-          )}
-
-          {announcement.visibility && (
-            <Badge variant="secondary" className="text-[11px] flex items-center gap-1">
-              <Globe className="h-3 w-3" />
-              <span>{announcement.visibility.replace(/_/g, " ")}</span>
-            </Badge>
-          )}
-        </div>
-
-        <h3 className="text-lg font-semibold tracking-tight text-foreground line-clamp-2">
-          {announcement.title}
-        </h3>
-      </CardHeader>
-
-      <CardContent className="pb-4">
-        {announcement.description ? (
-          <p className="text-sm text-muted-foreground line-clamp-3 leading-relaxed">
-            {announcement.description}
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground italic">No description provided.</p>
-        )}
       </CardContent>
-
-      <CardFooter className="pt-2 pb-4 border-t border-border/40 flex items-center justify-between text-xs text-muted-foreground">
-        <div className="flex items-center gap-4 flex-wrap">
-          <span className="flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5" />
-            <span>{formattedDate}</span>
-          </span>
-
-          <span className="flex items-center gap-1.5">
-            <User className="h-3.5 w-3.5" />
-            <span>{announcement.created_by ?? "Organization"}</span>
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {isManageMode ? (
-            <>
-              {announcement.status !== "PUBLISHED" && onPublish && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-8 text-xs gap-1 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
-                  onClick={() => onPublish(announcement.id)}
-                  title="Publish Announcement"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  <span>Publish</span>
-                </Button>
-              )}
-
-              {announcement.status !== "ARCHIVED" && onArchive && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                  onClick={() => onArchive(announcement.id)}
-                  title="Archive Announcement"
-                >
-                  <Archive className="h-3.5 w-3.5" />
-                </Button>
-              )}
-
-              {onEdit && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-8 text-xs gap-1"
-                  onClick={() => onEdit(announcement)}
-                >
-                  <Edit className="h-3.5 w-3.5" />
-                  <span>Edit</span>
-                </Button>
-              )}
-
-              {onDelete && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 text-xs text-destructive hover:bg-destructive/10"
-                  onClick={() => onDelete(announcement.id)}
-                  title="Delete"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              )}
-            </>
-          ) : (
-            <Button size="sm" variant="ghost" asChild className="h-8 text-xs gap-1 text-primary">
-              <Link to="/dashboard/announcements/$id" params={{ id: announcement.id }}>
-                <span>Read More</span>
-                <Eye className="h-3.5 w-3.5" />
-              </Link>
-            </Button>
-          )}
-        </div>
-      </CardFooter>
     </Card>
   );
 }

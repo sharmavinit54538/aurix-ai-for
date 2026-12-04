@@ -21,6 +21,7 @@ import {
   MailCheck,
   Mail,
   Archive,
+  Megaphone,
 } from "lucide-react";
 import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,7 @@ import {
 
 const CATEGORIES: { value: NotificationCategory | "all"; label: string }[] = [
   { value: "all", label: "All Categories" },
+  { value: "announcements", label: "Announcements" },
   { value: "attendance", label: "Attendance" },
   { value: "leave", label: "Leave" },
   { value: "payroll", label: "Payroll" },
@@ -79,6 +81,8 @@ function getCategoryIcon(category?: NotificationCategory, priority?: Notificatio
     return <AlertTriangle className="h-4 w-4 text-rose-500" />;
   }
   switch (category) {
+    case "announcements":
+      return <Megaphone className="h-4 w-4 text-primary" />;
     case "recruitment":
       return <Briefcase className="h-4 w-4 text-blue-500" />;
     case "payroll":

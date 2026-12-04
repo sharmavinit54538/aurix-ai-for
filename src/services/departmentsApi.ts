@@ -134,13 +134,19 @@ function unwrapData<T>(res: any): T {
 }
 
 export const departmentsApi = {
-  getDepartments: async (params?: { limit?: number; search?: string }): Promise<DepartmentsListResponse> => {
+  getDepartments: async (
+    params?: { limit?: number; search?: string },
+    config?: { signal?: AbortSignal },
+  ): Promise<DepartmentsListResponse> => {
     const normalizedParams = params ? { ...params } : undefined;
     if (normalizedParams?.limit != null && Number.isFinite(Number(normalizedParams.limit))) {
       normalizedParams.limit = Math.min(Math.max(Math.trunc(Number(normalizedParams.limit)), 1), 100);
     }
 
-    const res = await apiInstance.get("/departments", { params: normalizedParams });
+    const res = await apiInstance.get("/departments", {
+      params: normalizedParams,
+      signal: config?.signal,
+    });
     const payload = unwrapData<Record<string, unknown> | unknown[]>(res);
     const rawItems = extractDepartmentEntries(payload);
     const items = rawItems

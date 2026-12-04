@@ -8,6 +8,8 @@ import {
   Users,
 } from "lucide-react";
 import { GeminiIcon } from "@/components/icons/GeminiIcon";
+import { useCurrentRole } from "@/lib/use-current-role";
+import { isSuperAdmin } from "@/lib/roles";
 import {
   CommandDialog,
   CommandEmpty,
@@ -25,6 +27,8 @@ export function QuickSearchDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const navigate = useNavigate();
+  const currentRole = useCurrentRole();
+  const hideTenantAnnouncements = isSuperAdmin(currentRole);
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
@@ -52,16 +56,18 @@ export function QuickSearchDialog({
             <Users className="mr-2 h-4 w-4" />
             <span>Workforce & Employees</span>
           </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              navigate({ to: "/dashboard/announcements" });
-              onOpenChange(false);
-            }}
-            className="cursor-pointer"
-          >
-            <Megaphone className="mr-2 h-4 w-4" />
-            <span>Company Announcements</span>
-          </CommandItem>
+          {!hideTenantAnnouncements && (
+            <CommandItem
+              onSelect={() => {
+                navigate({ to: "/dashboard/announcements" });
+                onOpenChange(false);
+              }}
+              className="cursor-pointer"
+            >
+              <Megaphone className="mr-2 h-4 w-4" />
+              <span>Company Announcements</span>
+            </CommandItem>
+          )}
           <CommandItem
             onSelect={() => {
               navigate({ to: "/dashboard/leaves" });

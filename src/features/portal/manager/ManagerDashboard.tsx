@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
 import { useAurix } from "@/lib/aurix-store";
+import { LatestAnnouncementsWidget } from "@/features/announcements/components/LatestAnnouncementsWidget";
 import { useAuthReady } from "@/lib/auth-bootstrap";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import {
@@ -186,6 +187,10 @@ export function ManagerDashboard() {
           onRetry={handleRefresh}
           isRetrying={dash.isRefreshing}
         />
+      </WidgetErrorBoundary>
+
+      <WidgetErrorBoundary name="Latest Announcements">
+        <LatestAnnouncementsWidget />
       </WidgetErrorBoundary>
     </div>
   );

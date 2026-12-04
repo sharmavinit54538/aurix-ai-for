@@ -32,7 +32,7 @@ export const ROUTE_ROLE_ACCESS: Record<string, AppRole[]> = {
   "/dashboard/meetings": ALL_COMPANY_ROLES,
 
   // ── Company Announcements Routes ────────────────────────────────
-  "/dashboard/announcements/manage": HR_OPERATIONS_ROLES,
+  "/dashboard/announcements/manage": ["hr_admin", "manager", "it_admin", "executive", "recruiter"],
   "/dashboard/announcements": ALL_COMPANY_ROLES,
 
   // ── Helpdesk & Support Routes (COMPANY ROLES) ────────────────────
@@ -179,8 +179,9 @@ export function checkRouteAccess(pathname: string, userRole?: string | null): Ro
     if (pathname === "/dashboard" || pathname === "/dashboard/") {
       return { allowed: false, redirectPath: "/dashboard/super-admin" };
     }
-    // Super Admin is separate from company employee, payroll, and recruitment operations
+    // Super Admin is separate from company employee, announcements, payroll, and recruitment operations
     if (
+      pathname.startsWith("/dashboard/announcements") ||
       pathname.startsWith("/dashboard/payroll") ||
       pathname.startsWith("/dashboard/employee") ||
       pathname.startsWith("/dashboard/manager") ||

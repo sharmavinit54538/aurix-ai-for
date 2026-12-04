@@ -81,6 +81,7 @@ import { GlobalCallOverlay } from "@/features/connect/components/GlobalCallOverl
 
 const QuickSearchDialog = lazy(() => import("./QuickSearchDialog"));
 import { useTheme } from "@/components/site/ThemeProvider";
+import { useAnnouncementRealtimeSync } from "@/features/announcements/hooks/useAnnouncements";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import {
   selectExpandedSections,
@@ -317,6 +318,12 @@ const MANAGER_NAV_SECTIONS: SidebarNavSection[] = [
         roles: ["manager"],
       })),
       {
+        to: "/dashboard/announcements",
+        label: "Announcements",
+        icon: Megaphone,
+        roles: ["manager"],
+      },
+      {
         to: "/dashboard/ai-hub/assistant",
         label: "AI Assistant",
         icon: GeminiIcon,
@@ -425,6 +432,7 @@ const IT_ADMIN_NAV_SECTIONS: SidebarNavSection[] = [
   {
     items: [
       { to: "/dashboard/admin", label: "IT Overview", icon: LayoutDashboard, exact: true },
+      { to: "/dashboard/announcements", label: "Announcements", icon: Megaphone },
       { to: "/dashboard/assets", label: "Asset Management", icon: Package },
       { to: "/dashboard/helpdesk", label: "IT Helpdesk", icon: ShieldCheck },
       { to: "/dashboard/ai-hub/assistant", label: "AI Assistant", icon: GeminiIcon },
@@ -471,6 +479,11 @@ const RECRUITER_NAV_SECTIONS: SidebarNavSection[] = [
         to: "/dashboard/recruitment/reports",
         label: "Reports",
         icon: BarChart3,
+      },
+      {
+        to: "/dashboard/announcements",
+        label: "Announcements",
+        icon: Megaphone,
       },
       {
         to: "/dashboard/ai-hub",
@@ -642,6 +655,7 @@ export function DashboardShell() {
   const dispatch = useAppDispatch();
   const userPermissions = useAppSelector(selectUserPermissions);
   const { theme, toggle: toggleTheme } = useTheme();
+  useAnnouncementRealtimeSync();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);

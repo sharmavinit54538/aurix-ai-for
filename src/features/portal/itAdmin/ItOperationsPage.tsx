@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api";
+import { LatestAnnouncementsWidget } from "@/features/announcements/components/LatestAnnouncementsWidget";
 import { helpdeskApi } from "@/features/helpdesk/helpdeskApi";
 
 type AssetAnalytics = {
@@ -62,6 +63,7 @@ export default function ItOperationsPage() {
         <Link to="/dashboard/assets" className="rounded-lg border px-4 py-2 hover:bg-accent">Manage assets</Link>
         <Link to="/dashboard/helpdesk" className="rounded-lg border px-4 py-2 hover:bg-accent">Open helpdesk</Link>
       </div>
+      <LatestAnnouncementsWidget />
     </main>
   );
 }

@@ -1,8 +1,14 @@
 import apiInstance from "@/api/apiInstance";
 
 export interface Branch {
-  id: string | number;
+  id: string;
   name: string;
+  branch_name?: string;
+  code?: string | null;
+  timezone?: string;
+  state_code?: string | null;
+  address?: string | null;
+  is_active?: boolean;
 }
 
 export interface BranchesListResult {
@@ -11,8 +17,6 @@ export interface BranchesListResult {
   page?: number;
   limit?: number;
 }
-
-let branchesEndpointExists: boolean | null = null;
 
 function unwrapData<T>(res: any): T {
   const payload = res.data?.data ?? res.data;
@@ -26,38 +30,39 @@ function unwrapData<T>(res: any): T {
 }
 
 export const branchesApi = {
-  getBranches: async (params?: Record<string, unknown>): Promise<BranchesListResult> => {
-    if (branchesEndpointExists === false) {
-      return { items: [], total: 0 };
-    }
-    try {
-      const res = await apiInstance.get("/branches", { params });
-      branchesEndpointExists = true;
-      const payload = unwrapData<{ items: Branch[]; total: number; page: number; limit: number }>(res);
-      const items: Branch[] = Array.isArray(payload)
-        ? payload
-        : Array.isArray(payload?.items)
-          ? payload.items
-          : [];
-      return {
-        items,
-        total: Number(payload?.total ?? items.length),
-        page: payload?.page,
-        limit: payload?.limit,
-      };
-    } catch (err: unknown) {
-      const status = err && typeof err === "object" && "response" in err
-        ? (err as { response?: { status?: number } }).response?.status
-        : undefined;
-      if (status === 404) {
-        branchesEndpointExists = false;
-      }
-      return { items: [], total: 0 };
-    }
+  getBranches: async (
+    params?: Record<string, unknown>,
+    config?: { signal?: AbortSignal },
+  ): Promise<BranchesListResult> => {
+    const res = await apiInstance.get("/branches", {
+      params,
+      signal: config?.signal,
+    });
+    const payload = unwrapData<{ items?: Branch[]; total?: number; page?: number; limit?: number } | Branch[]>(
+      res,
+    );
+    const items: Branch[] = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.items)
+        ? payload.items
+        : [];
+    const normalized = items
+      .filter((b) => b && (b.id != null || b.name))
+      .map((b) => ({
+        ...b,
+        id: String(b.id ?? b.name),
+        name: String(b.name ?? b.branch_name ?? b.id),
+      }));
+    return {
+      items: normalized,
+      total: Number(!Array.isArray(payload) ? (payload?.total ?? normalized.length) : normalized.length),
+      page: !Array.isArray(payload) ? payload?.page : undefined,
+      limit: !Array.isArray(payload) ? payload?.limit : undefined,
+    };
   },
 
-  getBranch: async (id: string): Promise<Branch> => {
-    const res = await apiInstance.get(`/branches/${id}`);
+  getBranch: async (id: string, config?: { signal?: AbortSignal }): Promise<Branch> => {
+    const res = await apiInstance.get(`/branches/${id}`, { signal: config?.signal });
     return unwrapData<Branch>(res);
   },
 };

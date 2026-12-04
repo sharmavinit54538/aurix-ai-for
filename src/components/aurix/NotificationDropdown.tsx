@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   Inbox,
   AlertCircle,
+  Megaphone,
 } from "lucide-react";
 import {
   Popover,
@@ -53,6 +54,8 @@ function getCategoryIcon(category?: NotificationCategory, priority?: Notificatio
   }
 
   switch (category) {
+    case "announcements":
+      return <Megaphone className="h-4 w-4 text-primary" />;
     case "recruitment":
       return <Briefcase className="h-4 w-4 text-primary" />;
     case "payroll":

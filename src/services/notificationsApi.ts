@@ -10,6 +10,7 @@ export const NotificationPrioritySchema = z.enum(["low", "normal", "high", "crit
 export type NotificationPriority = z.infer<typeof NotificationPrioritySchema>;
 
 export const NotificationCategorySchema = z.enum([
+  "announcements",
   "attendance",
   "leave",
   "payroll",
@@ -25,6 +26,7 @@ export const NotificationCategorySchema = z.enum([
 export type NotificationCategory = z.infer<typeof NotificationCategorySchema> | (string & {});
 
 export const NotificationModuleSchema = z.enum([
+  "announcements",
   "core_hr",
   "workforce",
   "payroll",

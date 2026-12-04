@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useDebounce } from "@/hooks/useDebounce";
+import { LatestAnnouncementsWidget } from "@/features/announcements/components/LatestAnnouncementsWidget";
 import {
   Download,
   Plus,
@@ -860,6 +861,8 @@ const result = await dispatch(
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <LatestAnnouncementsWidget />
     </div>
   );
 }

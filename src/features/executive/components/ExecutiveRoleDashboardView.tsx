@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { motion } from "framer-motion";
+import { LatestAnnouncementsWidget } from "@/features/announcements/components/LatestAnnouncementsWidget";
 import {
   AreaChart,
   Area,
@@ -268,6 +269,8 @@ export function ExecutiveRoleDashboardView({ role }: ExecutiveRoleDashboardViewP
           rows={initiatives}
         />
       )}
+
+      <LatestAnnouncementsWidget />
     </div>
   );
 }
