@@ -249,19 +249,30 @@ export const recruitmentApi = {
     return res.data;
   },
 
-  generateJobDescription: async (payload: Record<string, unknown>) => {
-    const res = await apiInstance.post(RECRUITMENT_ENDPOINTS.JOB_GENERATE_DESC, payload);
+  generateJobDescription: async (payload: Record<string, unknown>, signal?: AbortSignal) => {
+    const res = await apiInstance.post(RECRUITMENT_ENDPOINTS.JOB_GENERATE_DESC, payload, {
+      timeout: 120_000,
+      signal,
+    });
     return unwrapPayload(res);
   },
 
   modifyJobDescription: async (payload: {
-    current_description: string;
-    instruction: string;
+    current_jd?: string | Record<string, unknown>;
+    current_description?: string | Record<string, unknown>;
+    action?: string;
+    custom_instruction?: string;
+    instruction?: string;
     job_title?: string;
     department?: string;
     skills?: string[];
   }) => {
-    const res = await apiInstance.post(RECRUITMENT_ENDPOINTS.JOB_MODIFY_DESC, payload);
+    const body = {
+      current_jd: payload.current_jd ?? payload.current_description ?? "",
+      action: payload.action ?? (payload.instruction || payload.custom_instruction ? "custom" : "improve"),
+      custom_instruction: payload.custom_instruction ?? payload.instruction,
+    };
+    const res = await apiInstance.post(RECRUITMENT_ENDPOINTS.JOB_MODIFY_DESC, body);
     return unwrapPayload(res);
   },
 

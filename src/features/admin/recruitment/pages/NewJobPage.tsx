@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import axios from "axios";
 import ReactMarkdown from "react-markdown";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
-  ArrowLeft,
-  ChevronRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   ExternalLink,
   Eye,
+  Gift,
+  Globe,
   Loader2,
   Plus,
   QrCode,
@@ -17,7 +21,6 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { PageHeader } from "@/components/aurix/DashboardShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,14 +46,15 @@ import { getErrorMessage } from "@/api/utils";
 import { departmentsApi, type Department } from "@/services/departmentsApi";
 import { recruitmentApi } from "@/services/recruitmentApi";
 import { useRecruitment } from "@/features/admin/recruitment/hooks/useRecruitment";
-import type {
-  ApplicationFieldRequirement,
-  ApplicationFormConfig,
-} from "@/features/admin/recruitment/types";
+import type { ApplicationFormConfig } from "@/features/admin/recruitment/types";
 import { RichTextJdEditor } from "@/features/admin/recruitment/components/RichTextJdEditor";
 import { JobPublishSuccessDialog } from "@/features/admin/recruitment/components/JobPublishSuccessDialog";
-import { getJobApplicationUrl, sanitizePublicUrl } from "@/lib/publicUrl";
-import { downloadQrCodePng, downloadQrCodeSvg } from "@/lib/qrDownload";
+import { getJobApplicationUrl, getPublicAppUrl, sanitizePublicUrl } from "@/lib/publicUrl";
+import {
+  downloadQrCodePng,
+  downloadQrCodeSvg,
+  generateClientQrAssets,
+} from "@/lib/qrDownload";
 
 const UNIVERSAL_JOB_CATEGORIES = [
   "Information Technology",
@@ -94,13 +98,97 @@ const EXPERIENCE_LEVELS = [
 
 const WORK_MODES = ["On-site", "Remote", "Hybrid", "Field-based"] as const;
 
+const SKILL_PHRASES: Record<string, string> = {
+  "java script": "JavaScript", javascript: "JavaScript", typescript: "TypeScript",
+  react: "React.js", "next js": "Next.js", next: "Next.js", css: "CSS",
+  "tilwind css": "Tailwind CSS", "tailwind css": "Tailwind CSS",
+  "machine learning": "Machine Learning", "rest api": "REST API",
+  "project management": "Project Management",
+};
+
+function suggestSkillSplit(raw: string): string[] | null {
+  const words = raw.toLowerCase().trim().split(/\s+/);
+  if (words.length < 2 || SKILL_PHRASES[words.join(" ")]) return null;
+  const phrases = Object.keys(SKILL_PHRASES).sort((a, b) => b.split(" ").length - a.split(" ").length);
+  const result: string[] = [];
+  for (let i = 0; i < words.length;) {
+    const phrase = phrases.find((candidate) => words.slice(i, i + candidate.split(" ").length).join(" ") === candidate);
+    if (!phrase) return null;
+    result.push(SKILL_PHRASES[phrase]);
+    i += phrase.split(" ").length;
+  }
+  return result.length > 1 ? result : null;
+}
+
 const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD"] as const;
 
-const FIELD_REQUIREMENT_OPTIONS: Array<{ value: ApplicationFieldRequirement; label: string }> = [
-  { value: "optional", label: "Optional" },
-  { value: "required", label: "Required" },
-  { value: "hidden", label: "Hidden" },
-];
+const JD_GENERATION_STYLES = [
+  "Professional",
+  "Concise",
+  "Detailed",
+  "Technical",
+  "Fresher-friendly",
+  "Senior-level",
+] as const;
+
+const DEFAULT_APPLICATION_FORM_CONFIG: ApplicationFormConfig = {
+  skills: "optional",
+  linkedin: "optional",
+  cover_letter: "optional",
+  current_location: "required",
+};
+
+interface NormalizationChangeItem {
+  field: string;
+  original: string;
+  normalized: string;
+  reason?: string;
+}
+
+interface SuggestedCorrectionItem {
+  field: string;
+  original: string;
+  suggestions: string[];
+  reason?: string;
+}
+
+function appendSkillToMarkdown(currentMarkdown: string, skill: string): string {
+  const clean = skill.trim();
+  if (!clean) return currentMarkdown;
+  const headingRe = /^(##\s+Required Skills\s*\n+)/im;
+  if (headingRe.test(currentMarkdown)) {
+    return currentMarkdown.replace(headingRe, (m) => `${m}- ${clean}\n`);
+  }
+  return `${currentMarkdown.trim()}\n\n## Required Skills\n\n- ${clean}\n`.trim();
+}
+
+function buildRecruiterManualTemplate(params: {
+  title: string;
+  department: string;
+  employmentTypeLabel: string;
+  workMode: string;
+  location: string;
+  experienceSummary: string;
+  skills: string[];
+  benefits: string[];
+}): string {
+  const lines: string[] = [
+    `# ${params.title || "Job Title"}`,
+    `## Job Overview\n\nWe are hiring for a ${params.title || "[Job Title]"} (${params.employmentTypeLabel}, ${params.workMode}) in ${params.department || "[Department]"} at ${params.location || "[Location]"}.`,
+    `## Key Responsibilities\n\n- [Add key responsibility 1]\n- [Add key responsibility 2]\n- [Add key responsibility 3]`,
+    `## Qualifications & Requirements\n\n- Experience: ${params.experienceSummary}\n- [Add domain qualification or education requirement]`,
+  ];
+  if (params.skills.length > 0) {
+    lines.push(`## Required Skills\n\n${params.skills.map((s) => `- ${s}`).join("\n")}`);
+  }
+  lines.push(
+    `## Employment Details\n\n- Employment Type: ${params.employmentTypeLabel}\n- Work Mode: ${params.workMode}\n- Location: ${params.location || "[Location]"}`,
+  );
+  if (params.benefits.length > 0) {
+    lines.push(`## Benefits\n\n${params.benefits.map((b) => `- ${b}`).join("\n")}`);
+  }
+  return lines.join("\n\n").trim();
+}
 
 function formatAiResponseToMarkdown(res: Record<string, unknown>, hasCompanyBenefits: boolean): string {
   if (typeof res.formatted_jd === "string" && res.formatted_jd.trim()) {
@@ -186,6 +274,7 @@ export function NewJobPage() {
 
   // Optional skills
   const [skillInput, setSkillInput] = useState("");
+  const [pendingSkillSplit, setPendingSkillSplit] = useState<string[] | null>(null);
   const [skills, setSkills] = useState<string[]>([]);
 
   // Optional company-provided benefits (AI will never invent these)
@@ -196,33 +285,42 @@ export function NewJobPage() {
   const [jdSyncToken, setJdSyncToken] = useState(0);
   const [hasGeneratedJd, setHasGeneratedJd] = useState(false);
   const [isGeneratingJd, setIsGeneratingJd] = useState(false);
+  const jdRequestController = useRef<AbortController | null>(null);
+  const jdRequestInFlight = useRef(false);
+  const [isRefiningJd, setIsRefiningJd] = useState(false);
+  const [jdStyle, setJdStyle] = useState<string>("Professional");
+  const [jdAiError, setJdAiError] = useState<string | null>(null);
+  const [recommendedSkills, setRecommendedSkills] = useState<string[]>([]);
+  const [normalizationChanges, setNormalizationChanges] = useState<NormalizationChangeItem[]>([]);
+  const [validationWarnings, setValidationWarnings] = useState<string[]>([]);
+  const [suggestedCorrections, setSuggestedCorrections] = useState<SuggestedCorrectionItem[]>([]);
 
-  // Employee Referral Settings
-  const [referralEnabled, setReferralEnabled] = useState(false);
+  // Distribution & Sharing Options (Public URL, Referral, QR Code)
+  const [enablePublicUrl, setEnablePublicUrl] = useState(true);
+  const [referralEnabled, setReferralEnabled] = useState(true);
+  const [showReferralOptions, setShowReferralOptions] = useState(false);
   const [referralBonusAmount, setReferralBonusAmount] = useState("");
   const [referralDeadline, setReferralDeadline] = useState("");
   const [referralEligibility, setReferralEligibility] = useState("");
   const [referralInstructions, setReferralInstructions] = useState("");
-
-  // Configurable optional/required fields for Public Job Application Form
-  const [formConfig, setFormConfig] = useState<ApplicationFormConfig>({
-    skills: "optional",
-    linkedin: "optional",
-    cover_letter: "optional",
-    current_location: "required",
-  });
+  const [enableQrSharing, setEnableQrSharing] = useState(true);
 
   // UI state & modals
-  const [enableQrSharing, setEnableQrSharing] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<"DRAFT" | "PUBLISHED" | null>(null);
+  const [isGeneratingAssets, setIsGeneratingAssets] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [showPublishDialog, setShowPublishDialog] = useState(false);
+  const [copiedAsset, setCopiedAsset] = useState<"public" | "referral" | null>(null);
   const [publishedResult, setPublishedResult] = useState<{
     id: string;
     title: string;
     publicUrl?: string | null;
     uniqueKey?: string | null;
+    referralUrl?: string | null;
+    referralCode?: string | null;
+    qrDataUrl?: string | null;
+    qrSvg?: string | null;
   } | null>(null);
 
   const todayIso = useMemo(() => new Date().toISOString().split("T")[0], []);
@@ -258,22 +356,29 @@ export function NewJobPage() {
     }
   };
 
-  const addSkill = (raw: string) => {
-    const tokens = raw
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-    if (!tokens.length) return;
+  const applySkills = (tokens: string[]) => {
     setSkills((prev) => {
       const next = [...prev];
       for (const token of tokens) {
-        if (!next.some((s) => s.toLowerCase() === token.toLowerCase())) {
-          next.push(token);
-        }
+        if (!next.some((s) => s.toLowerCase() === token.toLowerCase())) next.push(token);
       }
       return next;
     });
     setSkillInput("");
+    setPendingSkillSplit(null);
+  };
+
+  const addSkill = (raw: string) => {
+    const tokens = raw.split(/[,;\r\n]+/).map((t) => t.trim()).filter(Boolean);
+    if (!tokens.length) return;
+    if (tokens.length === 1) {
+      const suggestion = suggestSkillSplit(tokens[0]);
+      if (suggestion) {
+        setPendingSkillSplit(suggestion);
+        return;
+      }
+    }
+    applySkills(tokens);
   };
 
   const removeSkill = (target: string) => {
@@ -289,7 +394,8 @@ export function NewJobPage() {
     [companyBenefitsText],
   );
 
-  const handleGenerateJd = async () => {
+  const handleGenerateJd = async (targetSection?: string) => {
+    if (jdRequestInFlight.current || isRefiningJd) return;
     if (!title.trim()) {
       setValidationError("Please enter a Job Title before generating the job description.");
       toast.error("Job Title is required to generate a JD.");
@@ -297,6 +403,10 @@ export function NewJobPage() {
     }
 
     setValidationError(null);
+    setJdAiError(null);
+    jdRequestInFlight.current = true;
+    const controller = new AbortController();
+    jdRequestController.current = controller;
     setIsGeneratingJd(true);
     try {
       const expMinVal = Number(minExperience || 0);
@@ -305,6 +415,11 @@ export function NewJobPage() {
         setValidationError("Maximum experience cannot be less than minimum experience.");
         return;
       }
+
+      const toneValue =
+        jdStyle === "Concise" || jdStyle === "Detailed" ? "Professional" : jdStyle;
+      const lengthValue =
+        jdStyle === "Concise" ? "Short" : jdStyle === "Detailed" ? "Detailed" : "Standard";
 
       const payload: Record<string, unknown> = {
         job_title: title.trim(),
@@ -322,23 +437,156 @@ export function NewJobPage() {
         salary_max: maxSalary.trim() ? Number(maxSalary) : undefined,
         skills,
         company_benefits: parsedBenefits.length > 0 ? parsedBenefits : undefined,
+        tone: toneValue,
+        length: lengthValue,
+        section: targetSection || undefined,
       };
 
-      const raw = (await recruitmentApi.generateJobDescription(payload)) as Record<string, unknown>;
+      const raw = (await recruitmentApi.generateJobDescription(payload, controller.signal)) as Record<string, unknown>;
+      if (controller.signal.aborted) return;
       const markdown = formatAiResponseToMarkdown(raw, parsedBenefits.length > 0);
       if (!markdown) {
+        setJdAiError("AI service returned an empty description. Please try again.");
         toast.error("AI service returned an empty description. Please try again.");
         return;
       }
+
+      // Sync audited spelling/casing normalizations cleanly without dropping required entries
+      const changes = Array.isArray(raw.normalization_changes)
+        ? (raw.normalization_changes as NormalizationChangeItem[])
+        : [];
+      setNormalizationChanges(changes);
+      if (typeof raw.job_title === "string" && raw.job_title.trim() && changes.some((c) => c.field === "job_title")) {
+        setTitle(raw.job_title.trim());
+      }
+      if (typeof raw.location === "string" && raw.location.trim() && changes.some((c) => c.field === "location")) {
+        setLocation(raw.location.trim());
+      }
+      if (Array.isArray(raw.required_skills) && raw.required_skills.length > 0 && skills.length > 0) {
+        setSkills(raw.required_skills.map((s) => String(s).trim()).filter(Boolean));
+      }
+
+      const rawRecommended = Array.isArray(raw.recommended_skills)
+        ? raw.recommended_skills.map((s) => String(s).trim()).filter(Boolean)
+        : [];
+      setRecommendedSkills(
+        rawRecommended.filter(
+          (rec) => !skills.some((req) => req.toLowerCase() === rec.toLowerCase()),
+        ),
+      );
+      setValidationWarnings(
+        Array.isArray(raw.validation_warnings)
+          ? raw.validation_warnings.map((w) => String(w).trim()).filter(Boolean)
+          : [],
+      );
+      setSuggestedCorrections(
+        Array.isArray(raw.suggested_corrections)
+          ? (raw.suggested_corrections as SuggestedCorrectionItem[])
+          : [],
+      );
+
       setJobDescription(markdown);
       setJdSyncToken((n) => n + 1);
       setHasGeneratedJd(true);
       toast.success(hasGeneratedJd ? "Job description regenerated" : "Job description generated");
     } catch (err) {
-      toast.error(getErrorMessage(err, "Failed to generate job description."));
+      if (axios.isCancel(err) || controller.signal.aborted) return;
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      const msg = (axios.isAxiosError(err) && err.code === "ECONNABORTED") || status === 504
+        ? "The AI is taking longer than expected. Please retry or use the manual JD template."
+        : status === 429
+          ? "The AI is busy. Please try again shortly."
+          : status === 401 || status === 403
+            ? "Your session does not allow JD generation. Please sign in with a recruitment account."
+            : status === 404 || status === 502 || status === 503
+              ? "The AI service is unavailable. Please retry or use the manual JD template."
+              : !status && axios.isAxiosError(err)
+                ? "Network error while generating the JD. Check your connection and retry."
+                : getErrorMessage(err, "AI job description generation failed. Please retry or use the manual JD template.");
+      setJdAiError(msg);
+      toast.error(msg);
     } finally {
+      jdRequestInFlight.current = false;
+      jdRequestController.current = null;
       setIsGeneratingJd(false);
     }
+  };
+
+  const cancelGenerateJd = () => {
+    jdRequestController.current?.abort();
+    setJdAiError(null);
+  };
+
+  const handleRefineJdAction = async (action: string) => {
+    if (isGeneratingJd || isRefiningJd || !jobDescription.trim()) return;
+    setJdAiError(null);
+    setIsRefiningJd(true);
+    try {
+      const refined = await recruitmentApi.modifyJobDescription({
+        current_jd: jobDescription,
+        action,
+      });
+      const updatedText =
+        typeof refined === "string"
+          ? refined.trim()
+          : refined && typeof refined === "object" && "formatted_jd" in refined
+            ? String((refined as Record<string, unknown>).formatted_jd || "").trim()
+            : "";
+      if (!updatedText) {
+        toast.error("AI returned an empty refined description.");
+        return;
+      }
+      setJobDescription(updatedText);
+      setJdSyncToken((n) => n + 1);
+      toast.success("Job description refined");
+    } catch (err) {
+      const msg = getErrorMessage(err, "Unable to refine job description right now.");
+      setJdAiError(msg);
+      toast.error(msg);
+    } finally {
+      setIsRefiningJd(false);
+    }
+  };
+
+  const handleApproveRecommendedSkill = (skillToAdd: string) => {
+    setSkills((prev) =>
+      prev.some((s) => s.toLowerCase() === skillToAdd.toLowerCase()) ? prev : [...prev, skillToAdd],
+    );
+    setRecommendedSkills((prev) =>
+      prev.filter((s) => s.toLowerCase() !== skillToAdd.toLowerCase()),
+    );
+    if (jobDescription.trim()) {
+      setJobDescription((prev) => appendSkillToMarkdown(prev, skillToAdd));
+      setJdSyncToken((n) => n + 1);
+    }
+    toast.success(`Added '${skillToAdd}' to Required Skills`);
+  };
+
+  const handleInsertManualTemplate = () => {
+    const expMin = Math.max(0, Number(minExperience || 0));
+    const expMax = maxExperience.trim() ? Number(maxExperience) : null;
+    const expSummary =
+      experienceLevel === "Fresher" && expMin === 0 && (!expMax || expMax === 0)
+        ? "0–1 years (Fresher / Entry-level)"
+        : expMax !== null
+          ? `${expMin}–${expMax} years${expMin === 0 ? " (Freshers and experienced candidates eligible)" : ""}`
+          : `${expMin}+ years`;
+
+    const template = buildRecruiterManualTemplate({
+      title: title.trim(),
+      department: resolvedDepartment,
+      employmentTypeLabel:
+        EMPLOYMENT_TYPES.find((t) => t.value === employmentType)?.label ?? "Full-time",
+      workMode,
+      location: location.trim(),
+      experienceSummary: expSummary,
+      skills,
+      benefits: parsedBenefits,
+    });
+    setJobDescription(template);
+    setJdSyncToken((n) => n + 1);
+    setJdAiError(null);
+    toast.info("Inserted structured manual template (not AI-generated). Customize before publishing.");
   };
 
   const validateForm = (): string | null => {
@@ -390,8 +638,152 @@ export function NewJobPage() {
     return null;
   };
 
-  const handleSubmitJob = async (targetStatus: "DRAFT" | "PUBLISHED") => {
-    if (isSubmitting) return;
+  const resolveDistributionAssets = useCallback(
+    async (base: {
+      id: string;
+      title: string;
+      publicUrl?: string | null;
+      uniqueKey?: string | null;
+      referralUrl?: string | null;
+      referralCode?: string | null;
+    }) => {
+      let resolvedUniqueKey = base.uniqueKey || null;
+      let resolvedPublicUrl = base.publicUrl
+        ? sanitizePublicUrl(base.publicUrl)
+        : getJobApplicationUrl(resolvedUniqueKey || base.id);
+      let resolvedReferralUrl = base.referralUrl ? sanitizePublicUrl(base.referralUrl) : null;
+      let resolvedReferralCode = base.referralCode || null;
+      let resolvedQrDataUrl: string | null = null;
+      let resolvedQrSvg: string | null = null;
+
+      const [linkSettled, refSettled, qrSettled] = await Promise.allSettled([
+        enablePublicUrl || enableQrSharing
+          ? recruitmentApi.getSourcingLink(base.id)
+          : Promise.resolve(null),
+        referralEnabled && !resolvedReferralUrl
+          ? recruitmentApi.getMyReferralLink(base.id)
+          : Promise.resolve(null),
+        enableQrSharing ? recruitmentApi.getJobQr(base.id) : Promise.resolve(null),
+      ]);
+
+      if (linkSettled.status === "fulfilled" && linkSettled.value && typeof linkSettled.value === "object") {
+        const linkObj = linkSettled.value as Record<string, unknown>;
+        if (typeof linkObj.unique_key === "string" && linkObj.unique_key.trim()) {
+          resolvedUniqueKey = linkObj.unique_key.trim();
+        }
+        const rawLinkUrl =
+          typeof linkObj.apply_url === "string"
+            ? linkObj.apply_url
+            : typeof linkObj.sourcing_link === "string"
+              ? linkObj.sourcing_link
+              : typeof linkObj.url === "string"
+                ? linkObj.url
+                : "";
+        if (rawLinkUrl.trim()) {
+          resolvedPublicUrl = sanitizePublicUrl(rawLinkUrl.trim());
+        } else if (resolvedUniqueKey) {
+          resolvedPublicUrl = getJobApplicationUrl(resolvedUniqueKey);
+        }
+      }
+
+      if (referralEnabled) {
+        if (refSettled.status === "fulfilled" && refSettled.value && typeof refSettled.value === "object") {
+          const refObj = refSettled.value as Record<string, unknown>;
+          if (typeof refObj.referral_code === "string" && refObj.referral_code.trim()) {
+            resolvedReferralCode = refObj.referral_code.trim();
+          }
+          if (typeof refObj.referral_url === "string" && refObj.referral_url.trim()) {
+            resolvedReferralUrl = sanitizePublicUrl(refObj.referral_url.trim());
+          }
+        }
+        if (!resolvedReferralUrl) {
+          if (resolvedReferralCode) {
+            resolvedReferralUrl = `${resolvedPublicUrl}${resolvedPublicUrl.includes("?") ? "&" : "?"}ref=${encodeURIComponent(resolvedReferralCode)}`;
+          } else {
+            resolvedReferralUrl = `${getPublicAppUrl()}/dashboard/employee/referrals?job=${encodeURIComponent(base.id)}`;
+          }
+        }
+      }
+
+      if (enableQrSharing) {
+        if (qrSettled.status === "fulfilled" && qrSettled.value && typeof qrSettled.value === "object") {
+          const qrObj = qrSettled.value as Record<string, unknown>;
+          const serverApply =
+            typeof qrObj.apply_url === "string"
+              ? sanitizePublicUrl(qrObj.apply_url)
+              : typeof qrObj.url === "string"
+                ? sanitizePublicUrl(qrObj.url)
+                : "";
+          if (serverApply) resolvedPublicUrl = serverApply;
+          if (typeof qrObj.qr_data_url === "string") resolvedQrDataUrl = qrObj.qr_data_url;
+          if (typeof qrObj.qr_svg === "string") resolvedQrSvg = qrObj.qr_svg;
+          if (!resolvedQrDataUrl && typeof qrObj.objectUrl === "string") {
+            resolvedQrDataUrl = qrObj.objectUrl;
+          }
+        }
+        if (!resolvedQrDataUrl || !resolvedQrSvg) {
+          try {
+            const qrTarget = enablePublicUrl
+              ? resolvedPublicUrl
+              : resolvedReferralUrl || resolvedPublicUrl;
+            const generated = await generateClientQrAssets(qrTarget);
+            if (!resolvedQrDataUrl) resolvedQrDataUrl = generated.qrDataUrl;
+            if (!resolvedQrSvg) resolvedQrSvg = generated.qrSvg;
+          } catch {
+            // Headless unit test environments without canvas ignore client fallback failure
+          }
+        }
+      }
+
+      return {
+        id: base.id,
+        title: base.title,
+        uniqueKey: resolvedUniqueKey,
+        publicUrl: enablePublicUrl ? resolvedPublicUrl : null,
+        referralUrl: referralEnabled ? resolvedReferralUrl : null,
+        referralCode: referralEnabled ? resolvedReferralCode : null,
+        qrDataUrl: enableQrSharing ? resolvedQrDataUrl : null,
+        qrSvg: enableQrSharing ? resolvedQrSvg : null,
+      };
+    },
+    [enablePublicUrl, referralEnabled, enableQrSharing],
+  );
+
+  const handleCopyAssetUrl = async (url: string, kind: "public" | "referral", message: string) => {
+    if (!url || typeof navigator === "undefined" || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedAsset(kind);
+      toast.success(message);
+      setTimeout(() => setCopiedAsset(null), 2000);
+    } catch {
+      toast.error("Unable to copy URL.");
+    }
+  };
+
+  const handleSubmitJob = async (
+    targetStatus: "DRAFT" | "PUBLISHED",
+    options?: { openDialog?: boolean },
+  ) => {
+    if (isSubmitting || isGeneratingAssets) return;
+    const openDialog = options?.openDialog ?? true;
+
+    if (targetStatus === "PUBLISHED" && publishedResult) {
+      if (openDialog && (enablePublicUrl || referralEnabled || enableQrSharing)) {
+        setShowPublishDialog(true);
+      } else {
+        setIsGeneratingAssets(true);
+        try {
+          const refreshed = await resolveDistributionAssets(publishedResult);
+          setPublishedResult(refreshed);
+          toast.success("Generated links and QR code refreshed!");
+        } finally {
+          setIsGeneratingAssets(false);
+        }
+      }
+      return;
+    }
+
     const errMsg = validateForm();
     if (errMsg) {
       setValidationError(errMsg);
@@ -443,7 +835,7 @@ export function NewJobPage() {
           referralEnabled && referralEligibility.trim() ? referralEligibility.trim() : null,
         referral_instructions:
           referralEnabled && referralInstructions.trim() ? referralInstructions.trim() : null,
-        application_form_config: formConfig,
+        application_form_config: DEFAULT_APPLICATION_FORM_CONFIG,
         status: targetStatus,
       };
 
@@ -463,15 +855,26 @@ export function NewJobPage() {
         return;
       }
 
-      toast.success("Job published successfully!");
-      const resultObj = {
+      const resolvedAssets = await resolveDistributionAssets({
         id: jobId,
         title: String(created?.title ?? title.trim()),
         publicUrl: typeof created?.public_url === "string" ? created.public_url : null,
         uniqueKey: typeof created?.unique_key === "string" ? created.unique_key : null,
-      };
-      setPublishedResult(resultObj);
-      setShowPublishDialog(enableQrSharing);
+        referralUrl: typeof created?.referral_url === "string" ? created.referral_url : null,
+        referralCode: typeof created?.referral_code === "string" ? created.referral_code : null,
+      });
+
+      setPublishedResult(resolvedAssets);
+      const hasAnyEnabled = enablePublicUrl || referralEnabled || enableQrSharing;
+      if (openDialog && hasAnyEnabled) {
+        toast.success("Job published successfully!");
+        setShowPublishDialog(true);
+      } else if (hasAnyEnabled) {
+        toast.success("Job published & selected links/QR generated!");
+      } else {
+        toast.success("Job published successfully!");
+        void navigate({ to: "/dashboard/recruitment/jobs" });
+      }
     } catch (err) {
       const msg = getErrorMessage(err, "Failed to save job requisition.");
       setValidationError(msg);
@@ -483,32 +886,6 @@ export function NewJobPage() {
 
   return (
     <div className="w-full space-y-6 pb-12">
-      {/* Breadcrumb bar */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Link to="/dashboard/recruitment" className="hover:text-foreground transition-colors">
-          Recruitment
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5" />
-        <Link to="/dashboard/recruitment/jobs" className="hover:text-foreground transition-colors">
-          Jobs
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5" />
-        <span className="font-medium text-foreground">New Position</span>
-      </nav>
-
-      <PageHeader
-        title="Create New Job Requisition"
-        description="Publish a clear, structured opening across any role or department with optional employee referrals."
-        actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/dashboard/recruitment/jobs">
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-              Back to Jobs
-            </Link>
-          </Button>
-        }
-      />
-
       {/* Centered Single-Column Form */}
       <div className="mx-auto w-full max-w-3xl space-y-6">
         {validationError && (
@@ -806,7 +1183,7 @@ export function NewJobPage() {
                 <Input
                   id="skills-input"
                   value={skillInput}
-                  onChange={(e) => setSkillInput(e.target.value)}
+                  onChange={(e) => { setSkillInput(e.target.value); setPendingSkillSplit(null); }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === ",") {
                       e.preventDefault();
@@ -825,6 +1202,15 @@ export function NewJobPage() {
                   Add
                 </Button>
               </div>
+              {pendingSkillSplit && (
+                <div className="rounded-md border p-2 text-sm" role="status">
+                  Suggested skills: {pendingSkillSplit.join(", ")}
+                  <div className="mt-2 flex gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => applySkills(pendingSkillSplit)}>Use suggested skills</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => applySkills([skillInput.trim()])}>Keep as one skill</Button>
+                  </div>
+                </div>
+              )}
               {skills.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {skills.map((skill) => (
@@ -874,303 +1260,570 @@ export function NewJobPage() {
                 Generate a tailored description from your role details or write and edit manually.
               </p>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-40">
+                <Select value={jdStyle} onValueChange={setJdStyle}>
+                  <SelectTrigger id="jd-style" aria-label="AI JD Style" className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {JD_GENERATION_STYLES.map((styleOpt) => (
+                      <SelectItem key={styleOpt} value={styleOpt}>
+                        {styleOpt}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                type="button"
+                variant={hasGeneratedJd ? "outline" : "default"}
+                size="sm"
+                onClick={() => void handleGenerateJd()}
+                disabled={isGeneratingJd || isRefiningJd || !title.trim()}
+              >
+                {isGeneratingJd ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Generating your job description...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                    {hasGeneratedJd ? "Regenerate JD" : "Generate JD with AI"}
+                  </>
+                )}
+              </Button>
+              {isGeneratingJd && (
+                <Button type="button" variant="outline" size="sm" onClick={cancelGenerateJd}>
+                  Cancel generation
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Normalization & Ambiguity Feedback */}
+          {(normalizationChanges.length > 0 || validationWarnings.length > 0 || suggestedCorrections.length > 0) && (
+            <div className="rounded-xl border border-border/80 bg-muted/30 px-4 py-3 text-xs space-y-2">
+              {normalizationChanges.length > 0 && (
+                <div className="space-y-1">
+                  <div className="font-medium text-foreground">
+                    Input Normalization Applied:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {normalizationChanges.map((ch, idx) => (
+                      <Badge key={`${ch.field}-${idx}`} variant="secondary" className="text-[11px] font-normal">
+                        {ch.original} → {ch.normalized}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {validationWarnings.map((warn, idx) => (
+                <div key={idx} className="flex items-start gap-1.5 text-amber-600 dark:text-amber-400">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{warn}</span>
+                </div>
+              ))}
+              {suggestedCorrections.map((item, idx) => (
+                <div key={idx} className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-muted-foreground">Suggested {item.field.replace("_", " ")}:</span>
+                  {item.suggestions.map((opt) => (
+                    <Button
+                      key={opt}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() => setTitle(opt)}
+                    >
+                      {opt}
+                    </Button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* AI Recommended Skills (Requires Recruiter Approval) */}
+          {recommendedSkills.length > 0 && (
+            <div className="rounded-xl border border-border bg-muted/20 px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-foreground">
+                  AI Recommended Skills (Approve to add as Required)
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-[11px]"
+                  onClick={() => recommendedSkills.forEach((s) => handleApproveRecommendedSkill(s))}
+                >
+                  Approve All
+                </Button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recommendedSkills.map((recSkill) => (
+                  <Button
+                    key={recSkill}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-xs gap-1"
+                    onClick={() => handleApproveRecommendedSkill(recSkill)}
+                  >
+                    <Plus className="h-3 w-3 text-primary" />
+                    {recSkill}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* AI Unavailable / Error Alert with Manual Template Fallback */}
+          {jdAiError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+            >
+              <div className="flex items-start gap-2 flex-1 min-w-0">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{jdAiError}</span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs bg-background text-foreground"
+                onClick={handleInsertManualTemplate}
+              >
+                Insert Manual JD Template
+              </Button>
+            </div>
+          )}
+
+          {/* Section-wise & Quick AI Refinement Controls */}
+          {jobDescription.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-muted-foreground mr-1">Refine:</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                disabled={isGeneratingJd || isRefiningJd}
+                onClick={() => void handleGenerateJd("overview")}
+              >
+                Overview
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                disabled={isGeneratingJd || isRefiningJd}
+                onClick={() => void handleGenerateJd("responsibilities")}
+              >
+                Responsibilities
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                disabled={isGeneratingJd || isRefiningJd}
+                onClick={() => void handleGenerateJd("qualifications")}
+              >
+                Qualifications
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                disabled={isGeneratingJd || isRefiningJd}
+                onClick={() => void handleRefineJdAction("concise")}
+              >
+                {isRefiningJd ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+                More Concise
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                disabled={isGeneratingJd || isRefiningJd}
+                onClick={() => void handleRefineJdAction("detailed")}
+              >
+                More Detailed
+              </Button>
+            </div>
+          )}
+
+          <RichTextJdEditor
+            value={jobDescription}
+            onChange={setJobDescription}
+            syncToken={jdSyncToken}
+            disabled={isSubmitting !== null || isGeneratingJd || isRefiningJd}
+            placeholder="Write the job overview, key responsibilities, qualifications, and employment details, or click 'Generate JD with AI'."
+          />
+        </section>
+
+        {/* 3. Public URL, Referral & QR Code (3 Options) */}
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">
+                Public URL, Referral & QR Code
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Enable and generate a Public URL, Employee Referral link, and scannable QR Code for
+                this job.
+              </p>
+            </div>
             <Button
               type="button"
-              variant={hasGeneratedJd ? "outline" : "default"}
               size="sm"
-              onClick={() => void handleGenerateJd()}
-              disabled={isGeneratingJd || !title.trim()}
+              variant={publishedResult ? "outline" : "secondary"}
+              disabled={
+                isSubmitting !== null ||
+                isGeneratingAssets ||
+                (!enablePublicUrl && !referralEnabled && !enableQrSharing)
+              }
+              onClick={() => void handleSubmitJob("PUBLISHED", { openDialog: false })}
             >
-              {isGeneratingJd ? (
+              {isSubmitting === "PUBLISHED" || isGeneratingAssets ? (
                 <>
                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   Generating...
                 </>
               ) : (
                 <>
-                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                  {hasGeneratedJd ? "Regenerate JD" : "Generate JD with AI"}
+                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                  {publishedResult ? "Regenerate Assets" : "Generate All"}
                 </>
               )}
             </Button>
           </div>
 
-          <RichTextJdEditor
-            value={jobDescription}
-            onChange={setJobDescription}
-            syncToken={jdSyncToken}
-            disabled={isSubmitting !== null}
-            placeholder="Write the job overview, key responsibilities, qualifications, and employment details, or click 'Generate JD with AI'."
-          />
-        </section>
-
-        {/* 3. Employee Referral Program */}
-        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">Employee Referral</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Show this job on the Employee Referral Portal so colleagues can refer candidates.
-              </p>
-            </div>
-            <Switch
-              id="referral-enabled"
-              aria-label="Enable Employee Referral"
-              checked={referralEnabled}
-              onCheckedChange={setReferralEnabled}
-            />
-          </div>
-
-          {referralEnabled && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="referral-bonus">Referral Bonus Amount ({currency}, Optional)</Label>
-                <Input
-                  id="referral-bonus"
-                  type="number"
-                  min={0}
-                  value={referralBonusAmount}
-                  onChange={(e) => setReferralBonusAmount(e.target.value)}
-                  placeholder="Optional"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="referral-deadline">Referral Deadline (Optional)</Label>
-                <Input
-                  id="referral-deadline"
-                  type="date"
-                  min={todayIso}
-                  value={referralDeadline}
-                  onChange={(e) => setReferralDeadline(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="referral-eligibility">Referral Eligibility (Optional)</Label>
-                <Input
-                  id="referral-eligibility"
-                  value={referralEligibility}
-                  onChange={(e) => setReferralEligibility(e.target.value)}
-                  placeholder="e.g. All confirmed full-time employees except Hiring Managers"
-                  maxLength={250}
-                />
-              </div>
-
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="referral-instructions">Referral Instructions (Optional)</Label>
-                <Textarea
-                  id="referral-instructions"
-                  rows={2}
-                  value={referralInstructions}
-                  onChange={(e) => setReferralInstructions(e.target.value)}
-                  placeholder="Optional guidelines for referring employees..."
-                />
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* 4. Public Application Form Fields */}
-        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">
-              Public Application Form Fields
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Core contact details, current location, total experience, resume upload, and privacy
-              consent are collected on every application. Configure optional fields below.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="cfg-skills">Relevant Skills</Label>
-              <Select
-                value={formConfig.skills || "optional"}
-                onValueChange={(v) =>
-                  setFormConfig((prev) => ({ ...prev, skills: v as ApplicationFieldRequirement }))
-                }
-              >
-                <SelectTrigger id="cfg-skills" aria-label="Configure Relevant Skills field">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {FIELD_REQUIREMENT_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cfg-linkedin">LinkedIn Profile</Label>
-              <Select
-                value={formConfig.linkedin || "optional"}
-                onValueChange={(v) =>
-                  setFormConfig((prev) => ({ ...prev, linkedin: v as ApplicationFieldRequirement }))
-                }
-              >
-                <SelectTrigger id="cfg-linkedin" aria-label="Configure LinkedIn Profile field">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {FIELD_REQUIREMENT_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cfg-cover">Cover Letter</Label>
-              <Select
-                value={formConfig.cover_letter || "optional"}
-                onValueChange={(v) =>
-                  setFormConfig((prev) => ({
-                    ...prev,
-                    cover_letter: v as ApplicationFieldRequirement,
-                  }))
-                }
-              >
-                <SelectTrigger id="cfg-cover" aria-label="Configure Cover Letter field">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {FIELD_REQUIREMENT_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Public Application Link & QR Code */}
-        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                <QrCode className="h-4 w-4" />
-              </div>
-              <div>
-                <h2 className="text-base font-semibold text-foreground">
-                  Public Application Link & QR Code
-                </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Automatically generate a shareable public link and scannable PNG/SVG QR code when
-                  you publish this position.
-                </p>
-              </div>
-            </div>
-            <Switch
-              id="enable-qr-sharing"
-              aria-label="Generate Public Application Link and QR Code on Publish"
-              checked={enableQrSharing}
-              onCheckedChange={setEnableQrSharing}
-            />
-          </div>
-
-          {enableQrSharing && (
-            <div className="rounded-xl border border-border/80 bg-muted/20 p-4 text-xs text-muted-foreground space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium text-foreground">
-                  Ready on Publish: Scannable QR Code + Direct Apply Link
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  <Badge variant="secondary" className="text-[11px] font-normal">PNG Download</Badge>
-                  <Badge variant="secondary" className="text-[11px] font-normal">SVG Download</Badge>
-                  <Badge variant="secondary" className="text-[11px] font-normal">Social & WhatsApp Share</Badge>
+          <div className="space-y-3">
+            {/* Option 1: Public URL */}
+            <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Globe className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium text-foreground">1. Public URL</div>
+                    <p className="text-xs text-muted-foreground">
+                      Generate a direct public application link for candidates.
+                    </p>
+                  </div>
                 </div>
+                <Switch
+                  id="enable-public-url"
+                  aria-label="Enable Public URL"
+                  checked={enablePublicUrl}
+                  onCheckedChange={setEnablePublicUrl}
+                />
               </div>
-              <div className="font-mono text-[11px] text-muted-foreground truncate">
-                {publishedResult
-                  ? publishedResult.publicUrl
-                    ? sanitizePublicUrl(publishedResult.publicUrl)
-                    : getJobApplicationUrl(publishedResult.uniqueKey || publishedResult.id)
-                  : "https://www.ofc360.com/jobs/apply/<generated-job-key>"}
-              </div>
-              {publishedResult && (
-                <div className="flex flex-wrap gap-2 pt-2 border-t border-border/60">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setShowPublishDialog(true)}
-                  >
-                    <QrCode className="mr-1.5 h-3.5 w-3.5" />
-                    Open QR Code & Share
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const url = publishedResult.publicUrl
-                        ? sanitizePublicUrl(publishedResult.publicUrl)
-                        : getJobApplicationUrl(publishedResult.uniqueKey || publishedResult.id);
-                      void downloadQrCodePng(url, `qr-${publishedResult.title}`);
-                      toast.success("Downloaded QR code as PNG");
-                    }}
-                  >
-                    <Download className="mr-1.5 h-3.5 w-3.5" />
-                    PNG
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const url = publishedResult.publicUrl
-                        ? sanitizePublicUrl(publishedResult.publicUrl)
-                        : getJobApplicationUrl(publishedResult.uniqueKey || publishedResult.id);
-                      void downloadQrCodeSvg(url, `qr-${publishedResult.title}`);
-                      toast.success("Downloaded QR code as SVG");
-                    }}
-                  >
-                    <Download className="mr-1.5 h-3.5 w-3.5" />
-                    SVG
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const url = publishedResult.publicUrl
-                        ? sanitizePublicUrl(publishedResult.publicUrl)
-                        : getJobApplicationUrl(publishedResult.uniqueKey || publishedResult.id);
-                      if (navigator.clipboard) {
-                        void navigator.clipboard.writeText(url);
-                        toast.success("Public application link copied!");
-                      }
-                    }}
-                  >
-                    <Copy className="mr-1.5 h-3.5 w-3.5" />
-                    Copy Link
-                  </Button>
-                  <Button type="button" variant="ghost" size="sm" asChild>
-                    <a
-                      href={
-                        publishedResult.publicUrl
-                          ? sanitizePublicUrl(publishedResult.publicUrl)
-                          : getJobApplicationUrl(publishedResult.uniqueKey || publishedResult.id)
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                      View Form
-                    </a>
-                  </Button>
+
+              {enablePublicUrl && (
+                <div className="border-t border-border/60 pt-3">
+                  {publishedResult?.publicUrl ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex-1 min-w-[200px] rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground truncate select-all">
+                        {publishedResult.publicUrl}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          void handleCopyAssetUrl(
+                            publishedResult.publicUrl!,
+                            "public",
+                            "Public URL copied!",
+                          )
+                        }
+                      >
+                        {copiedAsset === "public" ? (
+                          <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-500" />
+                        ) : (
+                          <Copy className="mr-1.5 h-3.5 w-3.5" />
+                        )}
+                        {copiedAsset === "public" ? "Copied" : "Copy Link"}
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" asChild>
+                        <a
+                          href={publishedResult.publicUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                          View Form
+                        </a>
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-muted-foreground">
+                      Ready to generate on Publish or click{" "}
+                      <span className="font-medium text-foreground">Generate All</span>.
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          )}
+
+            {/* Option 2: Referral */}
+            <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Gift className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium text-foreground">2. Referral</div>
+                    <p className="text-xs text-muted-foreground">
+                      Generate an employee referral link & list this job on the Employee Referral
+                      Portal.
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  id="referral-enabled"
+                  aria-label="Enable Employee Referral"
+                  checked={referralEnabled}
+                  onCheckedChange={setReferralEnabled}
+                />
+              </div>
+
+              {referralEnabled && (
+                <div className="border-t border-border/60 pt-3 space-y-3">
+                  {publishedResult?.referralUrl ? (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex-1 min-w-[200px] rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground truncate select-all">
+                          {publishedResult.referralUrl}
+                        </div>
+                        {publishedResult.referralCode && (
+                          <Badge variant="secondary" className="font-mono text-[11px]">
+                            Code: {publishedResult.referralCode}
+                          </Badge>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            void handleCopyAssetUrl(
+                              publishedResult.referralUrl!,
+                              "referral",
+                              "Referral link copied!",
+                            )
+                          }
+                        >
+                          {copiedAsset === "referral" ? (
+                            <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="mr-1.5 h-3.5 w-3.5" />
+                          )}
+                          {copiedAsset === "referral" ? "Copied" : "Copy Referral"}
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" asChild>
+                          <a
+                            href={publishedResult.referralUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                            Open
+                          </a>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-muted-foreground">
+                      Ready to generate on Publish or click{" "}
+                      <span className="font-medium text-foreground">Generate All</span>.
+                    </div>
+                  )}
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowReferralOptions((prev) => !prev)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      {showReferralOptions ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          Hide referral bonus & guidelines (Optional)
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" />
+                          Configure referral bonus & guidelines (Optional)
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {showReferralOptions && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="referral-bonus">
+                          Referral Bonus Amount ({currency}, Optional)
+                        </Label>
+                        <Input
+                          id="referral-bonus"
+                          type="number"
+                          min={0}
+                          value={referralBonusAmount}
+                          onChange={(e) => setReferralBonusAmount(e.target.value)}
+                          placeholder="Optional"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="referral-deadline">Referral Deadline (Optional)</Label>
+                        <Input
+                          id="referral-deadline"
+                          type="date"
+                          min={todayIso}
+                          value={referralDeadline}
+                          onChange={(e) => setReferralDeadline(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="referral-eligibility">
+                          Referral Eligibility (Optional)
+                        </Label>
+                        <Input
+                          id="referral-eligibility"
+                          value={referralEligibility}
+                          onChange={(e) => setReferralEligibility(e.target.value)}
+                          placeholder="e.g. All confirmed full-time employees except Hiring Managers"
+                          maxLength={250}
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="referral-instructions">
+                          Referral Instructions (Optional)
+                        </Label>
+                        <Textarea
+                          id="referral-instructions"
+                          rows={2}
+                          value={referralInstructions}
+                          onChange={(e) => setReferralInstructions(e.target.value)}
+                          placeholder="Optional guidelines for referring employees..."
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Option 3: QR Code */}
+            <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <QrCode className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium text-foreground">3. QR Code</div>
+                    <p className="text-xs text-muted-foreground">
+                      Generate a scannable PNG & SVG QR code for instant mobile applications.
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  id="enable-qr-sharing"
+                  aria-label="Enable QR Code"
+                  checked={enableQrSharing}
+                  onCheckedChange={setEnableQrSharing}
+                />
+              </div>
+
+              {enableQrSharing && (
+                <div className="border-t border-border/60 pt-3">
+                  {publishedResult ? (
+                    <div className="flex flex-wrap items-center gap-4">
+                      {publishedResult.qrDataUrl && (
+                        <div className="rounded-lg border border-border bg-white p-1.5 shadow-sm shrink-0">
+                          <img
+                            src={publishedResult.qrDataUrl}
+                            alt={`QR code for ${publishedResult.title}`}
+                            className="h-20 w-20 object-contain"
+                          />
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => setShowPublishDialog(true)}
+                        >
+                          <QrCode className="mr-1.5 h-3.5 w-3.5" />
+                          Open QR Code & Share
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const url =
+                              publishedResult.publicUrl ||
+                              publishedResult.referralUrl ||
+                              getJobApplicationUrl(publishedResult.uniqueKey || publishedResult.id);
+                            void downloadQrCodePng(
+                              url,
+                              `qr-${publishedResult.title}`,
+                              publishedResult.qrDataUrl,
+                            );
+                            toast.success("Downloaded QR code as PNG");
+                          }}
+                        >
+                          <Download className="mr-1.5 h-3.5 w-3.5" />
+                          PNG
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const url =
+                              publishedResult.publicUrl ||
+                              publishedResult.referralUrl ||
+                              getJobApplicationUrl(publishedResult.uniqueKey || publishedResult.id);
+                            void downloadQrCodeSvg(
+                              url,
+                              `qr-${publishedResult.title}`,
+                              publishedResult.qrSvg,
+                            );
+                            toast.success("Downloaded QR code as SVG");
+                          }}
+                        >
+                          <Download className="mr-1.5 h-3.5 w-3.5" />
+                          SVG
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-muted-foreground">
+                      Ready to generate PNG & SVG QR code on Publish or click{" "}
+                      <span className="font-medium text-foreground">Generate All</span>.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </section>
 
         {/* Bottom Action Bar (In-flow, responsive, zero overlap) */}
@@ -1209,12 +1862,17 @@ export function NewJobPage() {
             <Button
               type="button"
               onClick={() => void handleSubmitJob("PUBLISHED")}
-              disabled={isSubmitting !== null}
+              disabled={isSubmitting !== null || isGeneratingAssets}
             >
               {isSubmitting === "PUBLISHED" ? (
                 <>
                   <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                   Publishing...
+                </>
+              ) : publishedResult ? (
+                <>
+                  <QrCode className="mr-1.5 h-4 w-4" />
+                  View Generated Assets
                 </>
               ) : (
                 <>
@@ -1277,7 +1935,7 @@ export function NewJobPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Publishing Success + QR + Sharing Dialog */}
+      {/* Publishing Success + Public URL + Referral + QR + Sharing Dialog */}
       {publishedResult && (
         <JobPublishSuccessDialog
           open={showPublishDialog}
@@ -1286,6 +1944,13 @@ export function NewJobPage() {
           jobTitle={publishedResult.title}
           publicUrl={publishedResult.publicUrl}
           uniqueKey={publishedResult.uniqueKey}
+          referralUrl={publishedResult.referralUrl}
+          referralCode={publishedResult.referralCode}
+          initialQrDataUrl={publishedResult.qrDataUrl}
+          initialQrSvg={publishedResult.qrSvg}
+          showPublicUrl={enablePublicUrl}
+          showReferral={referralEnabled}
+          showQrCode={enableQrSharing}
           onDone={() => {
             setShowPublishDialog(false);
             void navigate({ to: "/dashboard/recruitment/jobs" });

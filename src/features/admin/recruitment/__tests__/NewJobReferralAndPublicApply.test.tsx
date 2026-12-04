@@ -118,9 +118,13 @@ describe("Simplified Recruitment, Universal Jobs, Public Apply & Referrals", () 
     expect(screen.queryByDisplayValue("800000")).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue("1600000")).not.toBeInTheDocument();
 
-    // Only one AI button present & visible Public Application Link & QR Code option
+    // Only one AI button present & 3 distribution options (Public URL, Referral, QR Code) without form fields builder
     expect(screen.getByRole("button", { name: /Generate JD with AI/i })).toBeInTheDocument();
-    expect(screen.getByText(/Public Application Link & QR Code/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Public Application Form Fields/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Public URL, Referral & QR Code/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\. Public URL/i)).toBeInTheDocument();
+    expect(screen.getByText(/2\. Referral/i)).toBeInTheDocument();
+    expect(screen.getByText(/3\. QR Code/i)).toBeInTheDocument();
 
     // Recruitment Analytics tile removed from modules hub list
     expect(
@@ -130,7 +134,7 @@ describe("Simplified Recruitment, Universal Jobs, Public Apply & Referrals", () 
     ).toBe(false);
   });
 
-  it("supports creating & publishing a non-technical Accountant job with AI JD, Referrals, and real QR dialog", async () => {
+  it("supports creating & publishing a non-technical Accountant job and generates Public URL, Referral, and QR Code", async () => {
     vi.spyOn(departmentsApi, "getDepartments").mockResolvedValue({
       items: [
         { id: "d-fin", name: "Finance" },
@@ -152,6 +156,18 @@ describe("Simplified Recruitment, Universal Jobs, Public Apply & Referrals", () 
       title: "Accountant",
       public_url: "https://www.ofc360.com/jobs/apply/ukey-acc-2026",
       unique_key: "ukey-acc-2026",
+    });
+
+    vi.spyOn(recruitmentApi, "getSourcingLink").mockResolvedValue({
+      apply_url: "https://www.ofc360.com/jobs/apply/ukey-acc-2026",
+      unique_key: "ukey-acc-2026",
+    });
+
+    vi.spyOn(recruitmentApi, "getMyReferralLink").mockResolvedValue({
+      job_id: "11111111-1111-1111-1111-111111111111",
+      job_title: "Accountant",
+      referral_code: "REFACC26",
+      referral_url: "https://www.ofc360.com/jobs/apply/ukey-acc-2026?ref=REFACC26",
     });
 
     vi.spyOn(recruitmentApi, "getJobQr").mockResolvedValue({
@@ -185,9 +201,9 @@ describe("Simplified Recruitment, Universal Jobs, Public Apply & Referrals", () 
       target: { value: "Mumbai, Maharashtra" },
     });
 
-    // Enable Employee Referral section conditionally
+    // Referral option is enabled by default; optional bonus & rules expand on demand
     expect(screen.queryByLabelText(/Referral Bonus Amount/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText(/Enable Employee Referral/i));
+    fireEvent.click(screen.getByRole("button", { name: /Configure referral bonus & guidelines/i }));
     expect(screen.getByLabelText(/Referral Bonus Amount/i)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Referral Bonus Amount/i), {
       target: { value: "10000" },
@@ -203,11 +219,12 @@ describe("Simplified Recruitment, Universal Jobs, Public Apply & Referrals", () 
           department: "Finance",
           company_benefits: undefined,
         }),
+        expect.any(AbortSignal),
       );
       expect(screen.getByRole("button", { name: /Regenerate JD/i })).toBeInTheDocument();
     });
 
-    // Publish Job -> opens real QR & Public Link Success Dialog
+    // Publish Job -> generates Public URL, Referral Link, and QR Code + opens Success Dialog
     fireEvent.click(screen.getByRole("button", { name: /Publish Job/i }));
 
     await waitFor(() => {
@@ -226,7 +243,10 @@ describe("Simplified Recruitment, Universal Jobs, Public Apply & Referrals", () 
       expect(
         screen.getAllByText("https://www.ofc360.com/jobs/apply/ukey-acc-2026").length,
       ).toBeGreaterThanOrEqual(1);
-      expect(screen.getByRole("button", { name: /Open QR Code & Share/i })).toBeInTheDocument();
+      expect(
+        screen.getAllByText("https://www.ofc360.com/jobs/apply/ukey-acc-2026?ref=REFACC26").length,
+      ).toBeGreaterThanOrEqual(1);
+      expect(screen.getByRole("button", { name: /Open QR Code & Share/i, hidden: true })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Download QR Code as PNG/i })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Download QR Code as SVG/i })).toBeInTheDocument();
     });
@@ -344,5 +364,153 @@ describe("Simplified Recruitment, Universal Jobs, Public Apply & Referrals", () 
     expect(checkRouteAccess("/dashboard/recruitment/jobs/new", "recruiter").allowed).toBe(true);
     expect(checkRouteAccess("/dashboard/recruitment/jobs/new", "employee").allowed).toBe(false);
     expect(checkRouteAccess("/dashboard/recruitment/jobs/new", "super_admin").allowed).toBe(false);
+  });
+
+  it("handles AI JD normalization, recommended skill approval, and AI 503 manual template fallback", async () => {
+    vi.spyOn(departmentsApi, "getDepartments").mockResolvedValue({
+      items: [{ id: "d-eng", name: "Engineering" }],
+      total: 1,
+      page: 1,
+      limit: 100,
+    });
+
+    const genSpy = vi
+      .spyOn(recruitmentApi, "generateJobDescription")
+      .mockRejectedValueOnce(new Error("AI model is currently unavailable (503)."))
+      .mockResolvedValueOnce({
+        job_title: "Frontend Developer",
+        title: "Frontend Developer",
+        location: "Hyderabad",
+        work_mode: "On-site",
+        required_skills: ["JavaScript", "Python"],
+        recommended_skills: ["HTML5", "CSS3", "React.js", "TypeScript"],
+        normalization_changes: [
+          { field: "job_title", original: "forented dev", normalized: "Frontend Developer" },
+          { field: "location", original: "Hydrababd", normalized: "Hyderabad" },
+          { field: "skills", original: "Java Script", normalized: "JavaScript" },
+        ],
+        validation_warnings: [],
+        suggested_corrections: [],
+        formatted_jd:
+          "## Job Overview\n\nBuild on-site frontend interfaces in Hyderabad.\n\n## Required Skills\n\n- JavaScript\n- Python",
+      });
+
+    render(
+      <Provider store={createStore()}>
+        <NewJobPage />
+      </Provider>,
+    );
+
+    await waitFor(() => expect(screen.getByText("Engineering")).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/Job Title/i), {
+      target: { value: "forented dev" },
+    });
+    fireEvent.change(screen.getByLabelText(/Job Location/i), {
+      target: { value: "Hydrababd" },
+    });
+    fireEvent.change(screen.getByLabelText(/Required Skills/i), {
+      target: { value: "Java Script, Python" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
+
+    // Case A: AI 503 shows explicit error & clearly labeled Insert Manual JD Template button
+    fireEvent.click(screen.getByRole("button", { name: /Generate JD with AI/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/unavailable/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Insert Manual JD Template/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Insert Manual JD Template/i }));
+    expect(screen.queryByRole("button", { name: /Insert Manual JD Template/i })).not.toBeInTheDocument();
+
+    // Case B: AI succeeds -> shows normalizations & recommended skills requiring recruiter approval
+    fireEvent.click(screen.getByRole("button", { name: /Generate JD with AI/i }));
+    await waitFor(() => {
+      expect(genSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByText(/forented dev → Frontend Developer/i)).toBeInTheDocument();
+      expect(screen.getByText(/Hydrababd → Hyderabad/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /React\.js/i })).toBeInTheDocument();
+    });
+
+    // Required skill input updated to normalized JavaScript, Python; approve React.js adds it
+    expect((screen.getByLabelText(/Job Title/i) as HTMLInputElement).value).toBe("Frontend Developer");
+    expect((screen.getByLabelText(/Job Location/i) as HTMLInputElement).value).toBe("Hyderabad");
+    fireEvent.click(screen.getByRole("button", { name: /React\.js/i }));
+    expect(screen.queryByRole("button", { name: /^React\.js$/i })).not.toBeInTheDocument();
+    expect(screen.getAllByText("React.js").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("generates Public URL, Referral link, and QR Code inline when clicking Generate All", async () => {
+    vi.spyOn(departmentsApi, "getDepartments").mockResolvedValue({
+      items: [{ id: "d-ops", name: "Operations" }],
+      total: 1,
+      page: 1,
+      limit: 100,
+    });
+    vi.spyOn(recruitmentApi, "generateJobDescription").mockResolvedValue({
+      formatted_jd: "## Job Overview\nLead warehouse operations.",
+    });
+    vi.spyOn(recruitmentApi, "createJob").mockResolvedValue({
+      id: "22222222-2222-2222-2222-222222222222",
+      title: "Warehouse Supervisor",
+      public_url: "https://www.ofc360.com/jobs/apply/ukey-wh-2026",
+      unique_key: "ukey-wh-2026",
+    });
+    vi.spyOn(recruitmentApi, "getSourcingLink").mockResolvedValue({
+      apply_url: "https://www.ofc360.com/jobs/apply/ukey-wh-2026",
+      unique_key: "ukey-wh-2026",
+    });
+    vi.spyOn(recruitmentApi, "getMyReferralLink").mockResolvedValue({
+      job_id: "22222222-2222-2222-2222-222222222222",
+      job_title: "Warehouse Supervisor",
+      referral_code: "REFWH99",
+      referral_url: "https://www.ofc360.com/jobs/apply/ukey-wh-2026?ref=REFWH99",
+    });
+    vi.spyOn(recruitmentApi, "getJobQr").mockResolvedValue({
+      qr_data_url: "data:image/png;base64,ZmFrZXBuZw==",
+      qr_svg: "<svg></svg>",
+    });
+    vi.spyOn(recruitmentApi, "fetchRecruitmentDashboardData").mockResolvedValue({
+      jobs: [],
+      candidates: [],
+      interviews: [],
+      offers: [],
+    });
+
+    render(
+      <Provider store={createStore()}>
+        <NewJobPage />
+      </Provider>,
+    );
+
+    await waitFor(() => expect(screen.getByText("Operations")).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/Job Title/i), {
+      target: { value: "Warehouse Supervisor" },
+    });
+    // Select both category and department Operations buttons
+    screen.getAllByRole("button", { name: "Operations" }).forEach((btn) => fireEvent.click(btn));
+    fireEvent.change(screen.getByLabelText(/Job Location/i), {
+      target: { value: "Pune" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Generate JD with AI/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Regenerate JD/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Generate All/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("https://www.ofc360.com/jobs/apply/ukey-wh-2026")).toBeInTheDocument();
+      expect(
+        screen.getByText("https://www.ofc360.com/jobs/apply/ukey-wh-2026?ref=REFWH99"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Code: REFWH99")).toBeInTheDocument();
+      expect(screen.getByAltText("QR code for Warehouse Supervisor")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Open QR Code & Share/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^PNG$/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^SVG$/i })).toBeInTheDocument();
+    });
   });
 });
