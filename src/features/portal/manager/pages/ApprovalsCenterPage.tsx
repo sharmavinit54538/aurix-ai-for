@@ -274,12 +274,12 @@ export function ApprovalsCenterPage() {
                       <div className="flex items-center gap-2 shrink-0">
                         {req.status === "pending" && (
                           <div className="flex gap-1">
-                            <Button size="sm" variant="default" className="h-8" onClick={() => handleReview(req, "APPROVED")}>
+                            <Button size="sm" variant="default" className="h-8" disabled={reviewingId !== null} onClick={() => handleReview(req, "APPROVED")}>
                               <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Approve
                             </Button>
-                            <Button size="sm" variant="outline" className="h-8" onClick={() => {
+                            <Button size="sm" variant="outline" className="h-8" disabled={reviewingId !== null} onClick={() => {
                               const reason = prompt("Rejection reason (required):");
-                              if (reason?.trim().length >= 3) handleReview(req, "REJECTED", reason);
+                              if (reason && reason.trim().length >= 3) handleReview(req, "REJECTED", reason);
                             }}>
                               <X className="mr-1 h-3.5 w-3.5" /> Reject
                             </Button>
@@ -468,13 +468,13 @@ export function ApprovalsCenterPage() {
 
                 {selectedRequest.status === "pending" && (
                   <div className="pt-4 border-t flex justify-end gap-2">
-                    <Button variant="outline" onClick={() => {
+                    <Button variant="outline" disabled={reviewingId !== null} onClick={() => {
                       const reason = prompt("Rejection reason (required):");
-                      if (reason?.trim().length >= 3) handleReview(selectedRequest, "REJECTED", reason);
+                      if (reason && reason.trim().length >= 3) handleReview(selectedRequest, "REJECTED", reason);
                     }}>
                       <X className="mr-2 h-4 w-4" /> Reject
                     </Button>
-                    <Button onClick={() => handleReview(selectedRequest, "APPROVED")}>
+                    <Button disabled={reviewingId !== null} onClick={() => handleReview(selectedRequest, "APPROVED")}>
                       <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
                     </Button>
                   </div>

@@ -9,7 +9,7 @@ import type {
   AttendanceRateKPIResponse,
   AttendanceAnalyticsFilters,
 } from "./attendance/types";
-import type { LeaveRequest, LeaveRequestExtended, LeaveBalance, LeavePaginationMeta } from "@/features/leaves/types";
+import type { LeaveRequest, LeaveRequestExtended, LeaveRequestResponse, LeaveBalance, LeavePaginationMeta } from "@/features/leaves/types";
 
 export interface ManagerKpi {
   id: string;
@@ -463,8 +463,9 @@ export const managerApi = {
     const res = await api.get(`/manager/leaves/balances/${employeeId}`, {
       headers: { "x-skip-cache": "true" },
     });
-    const data = unwrapData<{ data: LeaveBalance[] }>(res);
-    return data.data || [];
+    const data = unwrapData<LeaveBalance[]>(res);
+    if (!Array.isArray(data)) throw new Error("Invalid employee leave balance response");
+    return data;
   },
 
   async reviewLeaveRequest(leaveId: string, status: "APPROVED" | "REJECTED", rejectionReason?: string): Promise<LeaveRequestResponse> {

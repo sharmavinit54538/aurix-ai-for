@@ -13,7 +13,6 @@ import {
   Plus,
   Grid,
   List,
-  MoreVertical,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api, apiInstance } from "@/api";
@@ -279,7 +278,7 @@ export function LeaveManagementPage() {
                                   </Button>
                                   <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => {
                                     const reason = prompt("Rejection reason (required):");
-                                    if (reason?.trim().length >= 3) handleReview(req.id, "REJECTED", reason);
+                                    if (reason && reason.trim().length >= 3) handleReview(req.id, "REJECTED", reason);
                                   }}>
                                     <X className="mr-1 h-3 w-3" /> Reject
                                   </Button>
@@ -351,10 +350,9 @@ export function LeaveManagementPage() {
                     month_grid: "gap-0.5",
                     day: "h-10 w-10 p-1",
                     day_button: "h-full w-full rounded-none border-0 hover:bg-accent focus:bg-accent focus:ring-0",
-                    today_button: "bg-primary/10 font-semibold",
-                    outside_day: "text-muted-foreground/50",
+                    today: "bg-primary/10 font-semibold",
+                    outside: "text-muted-foreground/50",
                     week_number: "text-muted-foreground text-xs p-2",
-                    day_button: "h-full w-full rounded-none border-0 hover:bg-accent focus:bg-accent focus:ring-0",
                   }}
                 >
                   {({ date, dateUtils }: { date: Date; dateUtils: { format: (date: Date, format: string) => string } }) => {

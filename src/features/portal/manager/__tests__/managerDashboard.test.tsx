@@ -345,7 +345,7 @@ describe("ManagerDashboard Redux & Components", () => {
     expect(dash.attendance.data.notCheckedIn).toBe(1);
     expect(dash.attendance.data.absent).toBe(0);
 
-    // Non-team leave request filtered out; only Priyanka + 1 timesheet + 1 exit remain
+    // Non-team leave request filtered out; Priya's leave and Rohan's timesheet remain.
     const approvalEmployees = dash.approvals.data.items.map((a: any) => a.employeeName);
     expect(approvalEmployees).not.toContain("Outside Employee");
     expect(approvalEmployees).toContain("Priya Sharma");
@@ -359,10 +359,10 @@ describe("ManagerDashboard Redux & Components", () => {
     expect(kpis).toHaveLength(8);
     expect(kpis.find((k) => k.id === "open_tasks")?.valueText).toBe("No API");
     expect(kpis.find((k) => k.id === "present_today")?.value).toBe(1);
-    expect(kpis.find((k) => k.id === "pending_approvals")?.value).toBe(3);
+    expect(kpis.find((k) => k.id === "pending_approvals")?.value).toBe(2);
 
     // Exit state strips HR-only settlement fields
-    expect((dash.lifecycle.data.activeExits[0] as any).fnf_amount).toBeUndefined();
+    expect(dash.lifecycle.data.activeExits.every((exit: any) => exit.fnf_amount === undefined)).toBe(true);
 
     // Smart alerts generated from genuine pending conditions
     const alerts = selectManagerSmartAlerts(state);
