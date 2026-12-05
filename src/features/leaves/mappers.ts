@@ -142,6 +142,8 @@ export function mapBalance(raw: any): LeaveBalance {
     total_days: Number(raw.total_days) || 0,
     used_days: Number(raw.used_days) || 0,
     remaining_days: Number(raw.remaining_days) || 0,
+    pending_days: Number(raw.pending_days) || 0,
+    available_days: raw.available_days == null ? undefined : Number(raw.available_days),
   };
 }
 

@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { Plus, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useAurix } from "@/lib/aurix-store";
 import { useCurrentRole } from "@/lib/use-current-role";
 import { canViewAllBalances, canViewAllRequests } from "@/lib/roles";
 import { toast } from "sonner";
@@ -29,14 +28,10 @@ import {
 } from "@/hooks/useLeaves";
 
 export function LeavesPage() {
-  const ws = useAurix();
   const currentRole = useCurrentRole();
   const isHrAdmin = currentRole === "hr_admin";
   const isManager = currentRole === "manager";
   const isSuperAdminRole = currentRole === "super_admin";
-
-  // State to track whether super_admin is allowed by backend to review leaves
-  const [superAdminReviewAllowed, setSuperAdminReviewAllowed] = useState(false);
 
   // Profile existence state (e.g. 404 Employee profile not found)
   const [noEmployeeProfile, setNoEmployeeProfile] = useState(false);
@@ -51,53 +46,23 @@ export function LeavesPage() {
   const [cancelTarget, setCancelTarget] = useState<LeaveRequest | null>(null);
 
   // TanStack Query hooks
-  const { data: balances = [], isLoading: balancesLoading, isError: balancesError, refetch: refetchBalances } = useMyLeaveBalances();
+  const { data: balances = [], isLoading: balancesLoading, isError: balancesError, error: balancesFailure, refetch: refetchBalances } = useMyLeaveBalances();
   const { data: historyData, isLoading: historyLoading, isError: historyError, refetch: refetchHistory } = useMyLeaveHistory(1, 20);
   const history = historyData?.items || [];
 
-  const canReview = isHrAdmin || isManager || (isSuperAdminRole && superAdminReviewAllowed);
+  const canReview = isHrAdmin || isManager;
   const { data: approvals = [], isLoading: pendingLoading, refetch: refetchPending } = usePendingApprovals(canReview);
 
   const approveMutation = useApproveLeave();
   const rejectMutation = useRejectLeave();
   const cancelMutation = useCancelLeave();
 
-  // Check if super_admin has review permissions from backend
-  React.useEffect(() => {
-    if (!isSuperAdminRole) return;
-
-    let isMounted = true;
-    const checkSuperAdminPermissions = async () => {
-      try {
-        // We'll use the pending approvals query to check permissions
-        // The usePendingApprovals hook will handle the API call
-      } catch {
-        if (isMounted) {
-          setSuperAdminReviewAllowed(false);
-        }
-      }
-    };
-
-    // Actually check by trying to fetch pending
-    // This is a bit of a hack - we can just check if the pending query succeeds
-    // For now, let's use a simpler approach
-    void checkSuperAdminPermissions();
-    return () => {
-      isMounted = false;
-    };
-  }, [isSuperAdminRole]);
-
   // Derive all role capabilities in a single capabilities object
   const capabilities = useMemo<LeaveCapabilities>(() => {
-    const superAllowed =
-      Boolean((ws.user as any)?.can_review_leaves) ||
-      Boolean((ws.user as any)?.can_review) ||
-      superAdminReviewAllowed;
-
-    const canReviewNow = isHrAdmin || isManager || (isSuperAdminRole && superAllowed);
-    const canViewAllBalancesFlag = canViewAllBalances(currentRole);
-    const canViewAllRequestsFlag = canViewAllRequests(currentRole);
-    const canApply = !noEmployeeProfile && !isSuperAdminRole;
+    const canReviewNow = isHrAdmin || isManager;
+    const canViewAllBalancesFlag = !isSuperAdminRole && canViewAllBalances(currentRole);
+    const canViewAllRequestsFlag = !isSuperAdminRole && canViewAllRequests(currentRole);
+    const canApply = !noEmployeeProfile && !isSuperAdminRole && !balancesError && !balancesLoading && balances.length > 0;
 
     return {
       canReview: canReviewNow,
@@ -105,7 +70,7 @@ export function LeavesPage() {
       canViewAllRequests: canViewAllRequestsFlag,
       canApply,
     };
-  }, [isHrAdmin, isManager, isSuperAdminRole, ws.user, superAdminReviewAllowed, noEmployeeProfile, currentRole]);
+  }, [isHrAdmin, isManager, isSuperAdminRole, noEmployeeProfile, currentRole, balancesError, balancesLoading, balances.length]);
 
   // Reset activeTab to "my-leaves" if the current tab is no longer allowed
   React.useEffect(() => {
@@ -117,14 +82,6 @@ export function LeavesPage() {
       setActiveTab("my-leaves");
     }
   }, [activeTab, capabilities.canReview, capabilities.canViewAllBalances, capabilities.canViewAllRequests]);
-
-  // Handle super_admin permissions check on pending query
-  React.useEffect(() => {
-    if (!isSuperAdminRole || !canReview) return;
-    
-    // We can check superAdminReviewAllowed by seeing if the pending query succeeds
-    // The hook will handle errors internally
-  }, [isSuperAdminRole, canReview]);
 
   // Approve action confirmed
   const handleApproveConfirm = async (id: string) => {
@@ -156,13 +113,9 @@ export function LeavesPage() {
     refetchPending();
   };
 
-  // Handle employee profile not found from balances query
   React.useEffect(() => {
-    if (balancesError) {
-      // We can't easily check the error here since useQuery doesn't expose the raw error in a simple way
-      // The error toast is shown by the mutation hook
-    }
-  }, [balancesError]);
+    setNoEmployeeProfile(isEmployeeProfileNotFound(balancesFailure));
+  }, [balancesFailure]);
 
   return (
     <>
@@ -264,7 +217,7 @@ export function LeavesPage() {
             {isSuperAdminRole ? (
               <div className="rounded-2xl border border-border bg-muted/50 p-8 text-center">
                 <p className="text-sm font-medium text-foreground">Super admins don't have personal leave balances</p>
-                <p className="text-xs text-muted-foreground mt-1">Use the "Review Requests" or "All Balances" tabs to manage organizational leave data.</p>
+                <p className="text-xs text-muted-foreground mt-1">Tenant leave management is unavailable to platform administrators.</p>
               </div>
             ) : (
               <>
@@ -343,6 +296,8 @@ export function LeavesPage() {
         onOpenChange={setApplyOpen}
         balances={balances}
         isHrAdmin={isHrAdmin}
+        balancesLoading={balancesLoading}
+        balancesError={balancesError}
         onSuccess={() => {
           refetchBalances();
           refetchHistory();

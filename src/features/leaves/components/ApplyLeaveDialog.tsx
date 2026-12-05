@@ -19,8 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Calendar, AlertTriangle, Info } from "lucide-react";
-import { toast } from "sonner";
-import { LEAVE_TYPES, type LeaveBalance } from "../types";
+import { type LeaveBalance } from "../types";
 import { calculateEstimatedDays, getTodayDateString, statusBadgeClass, normalizeLeaveType } from "../mappers";
 import { cn } from "@/lib/utils";
 import { useApplyLeave } from "@/hooks/useLeaves";
@@ -30,6 +29,8 @@ interface ApplyLeaveDialogProps {
   onOpenChange: (open: boolean) => void;
   balances: LeaveBalance[];
   isHrAdmin: boolean;
+  balancesLoading?: boolean;
+  balancesError?: boolean;
   onSuccess: () => void;
 }
 
@@ -38,15 +39,13 @@ export function ApplyLeaveDialog({
   onOpenChange,
   balances,
   isHrAdmin,
+  balancesLoading = false,
+  balancesError = false,
   onSuccess,
 }: ApplyLeaveDialogProps) {
-  // Build leave type options from balances (unique leave_type values), fallback to LEAVE_TYPES
+  // Only server-allocated leave types may be submitted.
   const leaveTypeOptions = useMemo(() => {
-    if (balances.length > 0) {
-      const uniqueTypes = Array.from(new Set(balances.map((b) => b.leave_type.trim())));
-      return uniqueTypes.length > 0 ? uniqueTypes : LEAVE_TYPES;
-    }
-    return LEAVE_TYPES;
+    return Array.from(new Set(balances.map((b) => b.leave_type.trim()).filter(Boolean)));
   }, [balances]);
 
   const [leaveType, setLeaveType] = useState<string>("");
@@ -69,7 +68,7 @@ export function ApplyLeaveDialog({
       const match = leaveTypeOptions.find((t) => normalizeLeaveType(t) === currentNormalized);
       setLeaveType(match ?? leaveTypeOptions[0]);
     } else if (!open) {
-      setLeaveType(leaveTypeOptions[0] ?? LEAVE_TYPES[0]);
+      setLeaveType("");
     }
   }, [open, leaveTypeOptions, leaveType]);
 
@@ -90,9 +89,8 @@ export function ApplyLeaveDialog({
 
   // Remaining balance of the selected type (case-insensitive, ignore spaces/underscores)
   const selectedBalance = balances.find((b) => normalizeLeaveType(b.leave_type) === normalizeLeaveType(leaveType));
-  const remainingDays = selectedBalance ? Number(selectedBalance.remaining_days) || 0 : 0;
-  const availableDays = selectedBalance?.available_days !== undefined ? Number(selectedBalance.available_days) : remainingDays;
-  const isExceedingAvailable = calculatedDays > 0 && calculatedDays > availableDays;
+  const availableDays = selectedBalance?.available_days;
+  const isExceedingAvailable = availableDays !== undefined && calculatedDays > 0 && calculatedDays > availableDays;
 
   // HR Admin can backdate; others cannot select dates earlier than today
   // Backend supports LEAVE_BACKDATE_DAYS = 30 for non-admin users
@@ -149,6 +147,11 @@ export function ApplyLeaveDialog({
       setReasonError(null);
     }
 
+    if (!leaveType || !selectedBalance || balancesLoading || balancesError) {
+      setDateError("Leave policy is unavailable. Please contact your HR administrator.");
+      hasError = true;
+    }
+
     if (hasError) {
       return;
     }
@@ -163,15 +166,10 @@ export function ApplyLeaveDialog({
       };
 
       await applyMutation.mutateAsync(payload);
-      toast.success("Leave request submitted successfully!");
       onOpenChange(false);
       onSuccess();
-    } catch (err: any) {
-      console.error("Error submitting leave request", err);
-      toast.error(
-        err?.message ||
-        "Failed to apply leave. Ensure you have sufficient available balance."
-      );
+    } catch {
+      // The mutation displays the server error; keep the form open for correction.
     }
   };
 
@@ -198,11 +196,11 @@ export function ApplyLeaveDialog({
               <span className="text-xs text-muted-foreground">
                 Available:{" "}
                 <span className="font-semibold text-foreground tabular-nums">
-                  {availableDays} days
+                  {balancesLoading ? "Loading..." : availableDays === undefined ? "Unavailable" : `${availableDays} days`}
                 </span>
               </span>
             </div>
-            <Select value={leaveType} onValueChange={setLeaveType}>
+            <Select value={leaveType} onValueChange={setLeaveType} disabled={balancesLoading || balancesError || leaveTypeOptions.length === 0}>
               <SelectTrigger id="apply-leave-type">
                 <SelectValue placeholder="Select type" />
               </SelectTrigger>
@@ -215,6 +213,11 @@ export function ApplyLeaveDialog({
               </SelectContent>
             </Select>
           </div>
+
+          {!balancesLoading && !balancesError && leaveTypeOptions.length === 0 && (
+            <p role="status" className="text-sm text-muted-foreground">Your leave policy has not been assigned. Please contact your HR administrator.</p>
+          )}
+          {balancesError && <p role="alert" className="text-sm text-destructive">Unable to load leave balances. Please retry from the leave dashboard.</p>}
 
           {/* Date pickers */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -344,7 +347,7 @@ export function ApplyLeaveDialog({
             </Button>
             <Button
               type="submit"
-              disabled={loading || calculatedDays <= 0 || reason.trim().length < 5}
+              disabled={loading || balancesLoading || balancesError || !selectedBalance || availableDays === undefined || calculatedDays <= 0 || reason.trim().length < 5}
             >
               {loading ? "Submitting..." : "Submit Application"}
             </Button>

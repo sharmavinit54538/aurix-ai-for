@@ -18,42 +18,32 @@ import {
   LeaveCancelResponse,
 } from "@/features/leaves/types";
 
-function unwrapData<T>(res: any): T {
-  const data = res?.data?.data ?? res?.data ?? res;
-  if (data && typeof data === "object" && "success" in data) {
-    if (data.success === false) {
-      throw new Error(data.message || "API request failed");
-    }
-    return data.data as T;
+function unwrapData<T>(res: unknown): T {
+  if (!res || typeof res !== "object" || !("success" in res)) {
+    throw new Error("Invalid leave API response");
   }
-  return data as T;
+  const envelope = res as { success: boolean; message?: string; data?: T };
+  if (!envelope.success) throw new Error(envelope.message || "Leave API request failed");
+  if (envelope.data === undefined || envelope.data === null) {
+    throw new Error("Leave API response is missing data");
+  }
+  return envelope.data;
 }
 
-function unwrapPaginated<T>(res: any): { items: T[]; meta: LeavePaginationMeta } {
-  const payload = res?.data?.data ?? res?.data ?? res;
-  if (payload && typeof payload === "object") {
-    if (payload.success === false) {
-      throw new Error(payload.message || "API request failed");
-    }
-    let items: T[] = [];
-    let meta: LeavePaginationMeta = { total: 0, page: 1, limit: 20, pages: 1 };
-    
-    if (Array.isArray(payload)) {
-      items = payload as T[];
-    } else if (Array.isArray(payload.items)) {
-      items = payload.items as T[];
-      meta = payload.meta ?? meta;
-    } else if (Array.isArray(payload.data)) {
-      items = payload.data as T[];
-      meta = payload.meta ?? meta;
-    } else if (Array.isArray(payload.leaves)) {
-      items = payload.leaves as T[];
-      meta = payload.meta ?? meta;
-    }
-    
-    return { items, meta };
-  }
-  return { items: [], meta: { total: 0, page: 1, limit: 20, pages: 1 } };
+function unwrapPaginated<T>(res: unknown): { items: T[]; meta: LeavePaginationMeta } {
+  const items = unwrapData<T[]>(res);
+  if (!Array.isArray(items)) throw new Error("Invalid leave list response");
+  const envelope = res as { meta?: Partial<LeavePaginationMeta> };
+  const meta = envelope.meta ?? {};
+  return {
+    items,
+    meta: {
+      total: meta.total ?? items.length,
+      page: meta.page ?? 1,
+      limit: meta.limit ?? items.length,
+      pages: meta.pages ?? (meta.limit ? Math.ceil((meta.total ?? items.length) / meta.limit) : 1),
+    },
+  };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -68,8 +58,9 @@ export async function getMyLeaveBalances(): Promise<LeaveBalance[]> {
   const res = await api.get("/leaves/balances", {
     headers: { "x-skip-cache": "true" },
   });
-  const data = unwrapData<LeaveBalanceResponse>(res);
-  return data.data || [];
+  const data = unwrapData<LeaveBalance[]>(res);
+  if (!Array.isArray(data)) throw new Error("Invalid leave balance response");
+  return data;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -83,8 +74,7 @@ export async function getMyLeaveBalances(): Promise<LeaveBalance[]> {
  */
 export async function applyLeave(payload: LeaveRequestCreate): Promise<LeaveRequestResponse> {
   const res = await api.post("/leaves/apply", payload);
-  const data = unwrapData<{ success: boolean; message: string; data: LeaveRequestResponse }>(res);
-  return data.data;
+  return unwrapData<LeaveRequestResponse>(res);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -115,8 +105,9 @@ export async function getPendingApprovals(): Promise<LeaveRequest[]> {
   const res = await api.get("/leaves/pending", {
     headers: { "x-skip-cache": "true" },
   });
-  const data = unwrapData<LeavePendingResponse>(res);
-  return data.data || [];
+  const data = unwrapData<LeaveRequest[]>(res);
+  if (!Array.isArray(data)) throw new Error("Invalid pending leave response");
+  return data;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -147,8 +138,9 @@ export async function getEmployeeLeaveBalances(employeeId: string): Promise<Leav
   const res = await api.get(`/leaves/balances/${employeeId}`, {
     headers: { "x-skip-cache": "true" },
   });
-  const data = unwrapData<LeaveBalanceResponse>(res);
-  return data.data || [];
+  const data = unwrapData<LeaveBalance[]>(res);
+  if (!Array.isArray(data)) throw new Error("Invalid employee leave balance response");
+  return data;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -187,8 +179,7 @@ export async function getAllLeaveRequests(params: LeaveAllRequestsParams = {}): 
  */
 export async function reviewLeave(leaveId: string, payload: LeaveReviewRequest): Promise<LeaveRequestResponse> {
   const res = await api.post(`/leaves/${leaveId}/review`, payload);
-  const data = unwrapData<LeaveReviewResponse>(res);
-  return data.data;
+  return unwrapData<LeaveRequestResponse>(res);
 }
 
 /**
@@ -215,10 +206,7 @@ export async function rejectLeave(leaveId: string, rejectionReason: string): Pro
  */
 export async function cancelLeave(leaveId: string): Promise<void> {
   const res = await api.post(`/leaves/${leaveId}/cancel`);
-  const data = unwrapData<LeaveCancelResponse>(res);
-  if (!data.success) {
-    throw new Error(data.message || "Failed to cancel leave request.");
-  }
+  unwrapData<LeaveRequestResponse>(res);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -238,5 +226,7 @@ export const leavesApi = {
   rejectLeave,
   cancelLeave,
 };
+
+export type { LeaveBalance, LeaveRequest, LeaveRequestCreate, LeaveRequestExtended, LeaveEmployee, LeaveAllRequestsParams } from "@/features/leaves/types";
 
 export default leavesApi;
