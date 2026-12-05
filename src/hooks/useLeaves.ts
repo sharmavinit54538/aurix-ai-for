@@ -34,10 +34,11 @@ export const leavesKeys = {
 // My Leave Balances
 // ─────────────────────────────────────────────────────────────
 
-export function useMyLeaveBalances() {
+export function useMyLeaveBalances(enabled = true) {
   return useQuery({
     queryKey: leavesKeys.balances(),
     queryFn: getMyLeaveBalances,
+    enabled,
     staleTime: 30_000,
   });
 }
@@ -66,10 +67,11 @@ export function useApplyLeave() {
 // My Leave History
 // ─────────────────────────────────────────────────────────────
 
-export function useMyLeaveHistory(page = 1, limit = 20) {
+export function useMyLeaveHistory(page = 1, limit = 20, enabled = true) {
   return useQuery({
     queryKey: leavesKeys.history(page, limit),
     queryFn: () => getMyLeaveHistory(page, limit),
+    enabled,
     staleTime: 30_000,
     placeholderData: (previousData) => previousData,
   });

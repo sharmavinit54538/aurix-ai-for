@@ -71,7 +71,8 @@ export function BalanceCards({
       {balances.map((b, index) => {
         const total = Number(b.total_days) || 0;
         const used = Number(b.used_days) || 0;
-        const remaining = Number(b.remaining_days) || 0;
+        const remaining = b.available_days ?? b.remaining_days;
+        const pending = b.pending_days ?? 0;
         const percentage = total > 0 ? Math.min(100, Math.max(0, (used / total) * 100)) : 0;
         const dotColor = getLeaveTypeDot(b.leave_type);
 
@@ -88,12 +89,12 @@ export function BalanceCards({
                 </CardDescription>
               </div>
               <CardTitle className="text-3xl font-display font-bold text-foreground mt-1 tabular-nums">
-                {remaining} <span className="text-sm font-normal text-muted-foreground">days left</span>
+                {remaining} <span className="text-sm font-normal text-muted-foreground">days available</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               <p className="text-xs text-muted-foreground">
-                Used: {used} / Total: {total} days
+                Used: {used} / Total: {total} days{pending > 0 ? ` · Pending: ${pending} days` : ""}
               </p>
               {/* Progress bar of used / total using primary token */}
               <Progress

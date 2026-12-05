@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render as testingRender, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import {
   mapLeave,
@@ -21,6 +22,14 @@ import { AllBalancesPanel } from "../components/AllBalancesPanel";
 import { AllRequestsPanel } from "../components/AllRequestsPanel";
 import { ApplyLeaveDialog } from "../components/ApplyLeaveDialog";
 import { api } from "@/api";
+
+const render: typeof testingRender = (ui, options) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return testingRender(ui, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    ...options,
+  });
+};
 
 // Mock @/api
 vi.mock("@/api", () => ({
@@ -521,7 +530,7 @@ describe("Leaves Feature Test Suite", () => {
 
       // Verify detailed balances render
       expect(screen.getByText("Viewing balances for Sarah Connor")).toBeInTheDocument();
-      expect(screen.getByText("10 remaining")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText("10 remaining")).toBeInTheDocument());
     });
 
     it("keeps previous employees list visible while new search is loading", async () => {
@@ -673,7 +682,7 @@ describe("Leaves Feature Test Suite", () => {
       expect(screen.queryByRole("option", { name: "Vacation Leave" })).not.toBeInTheDocument();
     });
 
-    it("falls back to LEAVE_TYPES constant when balances is empty", async () => {
+    it("shows an unassigned policy message when balances are empty", async () => {
       vi.mocked(api.post).mockResolvedValue({ success: true });
 
       render(
@@ -686,18 +695,15 @@ describe("Leaves Feature Test Suite", () => {
         />
       );
 
-      const selectTrigger = screen.getByRole("combobox");
-      fireEvent.click(selectTrigger);
-
-      expect(screen.getByRole("option", { name: "Sick Leave" })).toBeInTheDocument();
-      expect(screen.getByRole("option", { name: "Casual Leave" })).toBeInTheDocument();
-      expect(screen.getByRole("option", { name: "Vacation Leave" })).toBeInTheDocument();
+      expect(screen.getByText(/Your leave policy has not been assigned/)).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "Sick Leave" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Submit Application" })).toBeDisabled();
     });
 
     it("matches selected balance case-insensitively and ignoring spaces/underscores", async () => {
       const mockBalances = [
-        { leave_type: "Sick Leave", total_days: 10, used_days: 2, remaining_days: 8 },
-        { leave_type: "Casual_Leave", total_days: 12, used_days: 1, remaining_days: 11 },
+        { leave_type: "Sick Leave", total_days: 10, used_days: 2, remaining_days: 8, available_days: 8 },
+        { leave_type: "Casual_Leave", total_days: 12, used_days: 1, remaining_days: 11, available_days: 11 },
       ];
 
       vi.mocked(api.post).mockResolvedValue({ success: true });
@@ -718,16 +724,15 @@ describe("Leaves Feature Test Suite", () => {
       fireEvent.click(screen.getByRole("option", { name: "Sick Leave" }));
 
       // Should show remaining days from "Sick Leave" balance (8)
-      // Text is split across elements, query the parent span that contains "Remaining:"
-      const remainingLabel = screen.getByText("Remaining:").closest("span");
-      expect(remainingLabel).toHaveTextContent(/8\s*days/);
+      const availableLabel = screen.getByText("Available:").closest("span");
+      expect(availableLabel).toHaveTextContent(/8\s*days/);
 
       // Select "Casual_Leave" - should match "Casual_Leave" balance
       fireEvent.click(selectTrigger);
       fireEvent.click(screen.getByRole("option", { name: "Casual_Leave" }));
 
-      const remainingLabel2 = screen.getByText("Remaining:").closest("span");
-      expect(remainingLabel2).toHaveTextContent(/11\s*days/);
+      const availableLabel2 = screen.getByText("Available:").closest("span");
+      expect(availableLabel2).toHaveTextContent(/11\s*days/);
     });
   });
 
@@ -749,7 +754,7 @@ describe("Leaves Feature Test Suite", () => {
 
       // Should show error state, not the profile not found banner
       expect(screen.queryByText("Employee Profile Not Found")).not.toBeInTheDocument();
-      expect(screen.getByText("Failed to load leave balances")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText("Failed to load leave balances")).toBeInTheDocument());
     });
 
     it("shows Employee Profile Not Found banner when message contains the phrase", async () => {
@@ -1000,7 +1005,7 @@ describe("Leaves Feature Test Suite", () => {
       // Should debounce - wait a bit
       await waitFor(() => {
         expect(api.get).toHaveBeenCalledWith(
-          expect.stringContaining("q=john"),
+          expect.stringContaining("search=john"),
           { headers: { "x-skip-cache": "true" } }
         );
       }, { timeout: 500 });

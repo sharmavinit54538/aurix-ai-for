@@ -46,8 +46,8 @@ export function LeavesPage() {
   const [cancelTarget, setCancelTarget] = useState<LeaveRequest | null>(null);
 
   // TanStack Query hooks
-  const { data: balances = [], isLoading: balancesLoading, isError: balancesError, error: balancesFailure, refetch: refetchBalances } = useMyLeaveBalances();
-  const { data: historyData, isLoading: historyLoading, isError: historyError, refetch: refetchHistory } = useMyLeaveHistory(1, 20);
+  const { data: balances = [], isLoading: balancesLoading, isError: balancesError, error: balancesFailure, refetch: refetchBalances } = useMyLeaveBalances(!isSuperAdminRole);
+  const { data: historyData, isLoading: historyLoading, isError: historyError, refetch: refetchHistory } = useMyLeaveHistory(1, 20, !isSuperAdminRole);
   const history = historyData?.items || [];
 
   const canReview = isHrAdmin || isManager;
