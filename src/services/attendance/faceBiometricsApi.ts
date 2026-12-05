@@ -3,8 +3,6 @@ import { api, type RequestOptions } from "@/api";
 import {
   AttendanceTodayResponse,
   FaceAttendanceStatus,
-  FaceChallengeOperation,
-  FaceChallengeResponse,
   FaceEnrollResponse,
   FaceStatusResponse,
   TimelineEventItem,
@@ -17,6 +15,7 @@ import {
   mapAttendanceTodayFromFaceMe,
   mapTimelineFromFaceMe,
   parseTodayPunchData,
+  resolveOrganizationTimezone,
 } from "./helpers";
 import { fetchFaceMeRaw } from "./punchGeofenceApi";
 
@@ -175,11 +174,16 @@ export async function getFaceAttendanceStatus(options?: {
         if (faceStatus.enrolled_at) {
           status.enrolled_at = faceStatus.enrolled_at;
         }
-      } catch (faceStatusErr) {
+      } catch (faceStatusErr: any) {
         if (isCancellationError(faceStatusErr)) {
           throw faceStatusErr;
         }
+        const fsStatus = faceStatusErr?.response?.status || faceStatusErr?.status;
+        if (fsStatus === 401 || fsStatus === 403) {
+          throw faceStatusErr;
+        }
         status.faceRegistered = false;
+        status.errorCode = "STATUS_UNAVAILABLE";
       }
     }
 
@@ -201,16 +205,25 @@ export async function getFaceAttendanceStatus(options?: {
 export async function getConsolidatedFaceAttendanceState(options?: {
   timeZone?: string | null;
   signal?: AbortSignal;
+  forceRefresh?: boolean;
 }): Promise<ConsolidatedFaceAttendanceState> {
   try {
-    const rawRes = await fetchFaceMeRaw({ signal: options?.signal });
+    const rawRes = await fetchFaceMeRaw({
+      signal: options?.signal,
+      forceRefresh: options?.forceRefresh,
+    });
     const punchStatus = parseTodayPunchData(rawRes);
     const todayAttendance = mapAttendanceTodayFromFaceMe(rawRes);
-    const timeline = mapTimelineFromFaceMe(rawRes, options?.timeZone || todayAttendance.timezone);
     const faceAttendanceStatus = await getFaceAttendanceStatus({
       signal: options?.signal,
       rawResponse: rawRes,
     });
+    const resolvedTz = resolveOrganizationTimezone(
+      todayAttendance.timezone,
+      faceAttendanceStatus.timezone,
+      options?.timeZone
+    );
+    const timeline = mapTimelineFromFaceMe(rawRes, resolvedTz);
 
     todayAttendance.is_face_enrolled = faceAttendanceStatus.faceRegistered;
     todayAttendance.face_enrolled_at = faceAttendanceStatus.enrolled_at ?? todayAttendance.face_enrolled_at;
@@ -242,6 +255,12 @@ export async function getConsolidatedFaceAttendanceState(options?: {
         if (fsStatus === 401 || fsStatus === 403) {
           throw faceErr;
         }
+        // Unable to verify enrollment status when both /face/me (404) and /face-status fail
+        mappedStatus.faceRegistered = false;
+        mappedStatus.errorCode = "STATUS_UNAVAILABLE";
+        mappedStatus.message =
+          extractFaceApiError(faceErr) ||
+          "Unable to verify face enrollment status. Please try again.";
       }
     }
 
@@ -301,39 +320,6 @@ export async function getFaceStatus(options?: {
 }
 
 /**
- * Request a single-use server verification challenge token before live face capture submission.
- * Calls POST /api/v1/attendance/face/challenge.
- */
-export async function requestFaceVerificationChallenge(
-  operation: FaceChallengeOperation,
-  options?: { signal?: AbortSignal }
-): Promise<FaceChallengeResponse> {
-  const reqOpts: RequestOptions = {};
-  if (options?.signal) {
-    reqOpts.signal = options.signal;
-  }
-  const body = { operation };
-  const res: any =
-    Object.keys(reqOpts).length > 0
-      ? await api.post("attendance/face/challenge", body, reqOpts)
-      : await api.post("attendance/face/challenge", body);
-  const data = extractObjectPayload<any>(res);
-  const token = data?.challenge_token ?? res?.challenge_token;
-  if (!token || typeof token !== "string") {
-    throw new Error("Server did not return a valid face verification challenge.");
-  }
-  return {
-    challenge_token: token,
-    challenge_id: data?.challenge_id ? String(data.challenge_id) : undefined,
-    nonce: data?.nonce ? String(data.nonce) : undefined,
-    operation: String(data?.operation ?? operation),
-    expires_at: data?.expires_at ? String(data.expires_at) : undefined,
-    expires_in_seconds:
-      typeof data?.expires_in_seconds === "number" ? data.expires_in_seconds : undefined,
-  };
-}
-
-/**
  * Enroll / register the authenticated employee's face via Base64 snapshot.
  * Calls POST /api/v1/attendance/face-enroll (canonical endpoint).
  * Default allow_re_enroll: false to prevent accidental overwrites.
@@ -342,7 +328,7 @@ export async function requestFaceVerificationChallenge(
 export async function enrollFace(
   imageBase64: string,
   allowReEnroll: boolean = false,
-  options?: { idempotencyKey?: string; challengeToken?: string; signal?: AbortSignal }
+  options?: { idempotencyKey?: string; signal?: AbortSignal }
 ): Promise<FaceEnrollResponse> {
   try {
     const reqOpts: RequestOptions = {};
@@ -356,9 +342,6 @@ export async function enrollFace(
       image_base64: imageBase64,
       allow_re_enroll: allowReEnroll,
     };
-    if (options?.challengeToken) {
-      body.challenge_token = options.challengeToken;
-    }
     const res: any =
       Object.keys(reqOpts).length > 0
         ? await api.post("attendance/face-enroll", body, reqOpts)

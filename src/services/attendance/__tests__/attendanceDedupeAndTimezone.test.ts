@@ -228,4 +228,31 @@ describe("A13 & A16: Attendance API Deduplication, Timezone Formatting, and Idem
       headers: { "Idempotency-Key": "key-break-out" },
     });
   });
+
+  it("prioritizes backend organization timezone over fallback hints and surfaces STATUS_UNAVAILABLE when face-status fails on 404 face/me", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      success: true,
+      data: {
+        is_face_enrolled: true,
+        checked_in: true,
+        check_in_time: "2026-12-04T15:00:00Z", // 10:00 AM America/New_York
+        timezone: "America/New_York",
+      },
+    });
+
+    const state = await getConsolidatedFaceAttendanceState({
+      timeZone: "Asia/Kolkata",
+      forceRefresh: true,
+    });
+    expect(state.timeline[0].time.toLowerCase()).toContain("10:00");
+
+    // Now simulate 404 on face/me + 503 on face-status
+    vi.mocked(api.get)
+      .mockRejectedValueOnce({ response: { status: 404, data: { detail: "No attendance record for today" } } })
+      .mockRejectedValueOnce({ response: { status: 503, data: { detail: "Service unavailable" } } });
+
+    const unavailableState = await getConsolidatedFaceAttendanceState({ forceRefresh: true });
+    expect(unavailableState.faceAttendanceStatus.faceRegistered).toBe(false);
+    expect(unavailableState.faceAttendanceStatus.errorCode).toBe("STATUS_UNAVAILABLE");
+  });
 });

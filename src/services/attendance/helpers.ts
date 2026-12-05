@@ -520,16 +520,24 @@ export function mapAttendanceHistoryItems(
           : null;
     const workingHours = workingHoursRaw !== null ? Number(workingHoursRaw.toFixed(2)) : null;
 
-    const itemTz = resolveOrganizationTimezone(
-      typeof item.timezone === "string" ? item.timezone : undefined,
-      tz
-    );
+    const itemTzCandidate =
+      typeof item.timezone === "string" && isValidTimeZone(item.timezone)
+        ? item.timezone
+        : typeof payload?.timezone === "string" && isValidTimeZone(payload.timezone)
+          ? payload.timezone
+          : undefined;
+    const itemTz = resolveOrganizationTimezone(itemTzCandidate, tz);
+    const rawCheckIn = item.check_in_time || item.checkInTime || null;
+    const rawCheckOut = item.check_out_time || item.checkOutTime || null;
 
     return {
       id: item.id || item.attendance_id || `hist-${idx}-${dStr}`,
       date: dStr,
-      checkInTime: formatTimeInOrganizationTz(item.check_in_time || item.checkInTime, itemTz),
-      checkOutTime: formatTimeInOrganizationTz(item.check_out_time || item.checkOutTime, itemTz),
+      checkInTime: formatTimeInOrganizationTz(rawCheckIn, itemTz),
+      checkOutTime: formatTimeInOrganizationTz(rawCheckOut, itemTz),
+      rawCheckInTime: rawCheckIn,
+      rawCheckOutTime: rawCheckOut,
+      timezone: itemTzCandidate,
       workingHours,
       employeeName: item.employee_name || item.employeeName || "",
       status,
@@ -638,15 +646,6 @@ export function extractFaceApiError(err: any): string {
     return "Suspicious or mock location detected. Please disable GPS spoofing and try again.";
   }
 
-  if (code === "CHALLENGE_REQUIRED" || code === "CHALLENGE_INVALID") {
-    return detailMsg || "Verification challenge missing or invalid. Please retry live capture.";
-  }
-  if (code === "CHALLENGE_EXPIRED" || code === "CHALLENGE_ALREADY_USED") {
-    return "Verification challenge expired or already used. Please capture again to continue.";
-  }
-  if (code === "CHALLENGE_SCOPE_MISMATCH") {
-    return "Verification session mismatch. Please restart capture.";
-  }
   if (code === "LIVENESS_MODEL_UNAVAILABLE" || code === "BIOMETRIC_DECRYPTION_FAILED" || code === "BIOMETRIC_ENCRYPTION_FAILED") {
     return detailMsg || "Biometric security subsystem is temporarily unavailable. Contact your administrator.";
   }

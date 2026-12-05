@@ -37,6 +37,7 @@ import {
   extractErrorCode,
   extractFaceApiError,
   formatTimeInOrganizationTz,
+  isValidTimeZone,
   resolveOrganizationTimezone,
 } from "@/services/attendance";
 import { ConfirmAlertDialog } from "@/components/ui/confirm-alert-dialog";
@@ -523,6 +524,9 @@ function CheckInPage() {
   const enrollAbortControllerRef = useRef<AbortController | null>(null);
   const enrollSubmittingRef = useRef(false);
   const enrollIdempotencyKeyRef = useRef<string | null>(null);
+  const enrollSignatureRef = useRef<string | null>(null);
+  const enrollUncertainOutcomeRef = useRef(false);
+  const forceNextRefreshRef = useRef(false);
   const isMountedRef = useRef(true);
   const isEnrollModalOpenRef = useRef(showEnrollModal);
   isEnrollModalOpenRef.current = showEnrollModal;
@@ -612,7 +616,11 @@ function CheckInPage() {
 
     const requestWithTimeout = (constraints: MediaStreamConstraints) =>
       new Promise<MediaStream>((resolve, reject) => {
+        let settled = false;
         modalInitTimeoutRef.current = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          modalInitTimeoutRef.current = null;
           const timeoutErr = new Error(
             "Camera initialization timed out. Please verify camera permissions and device availability."
           );
@@ -627,6 +635,17 @@ function CheckInPage() {
               clearTimeout(modalInitTimeoutRef.current);
               modalInitTimeoutRef.current = null;
             }
+            if (settled) {
+              s.getTracks().forEach((track) => {
+                try {
+                  track.stop();
+                } catch {
+                  // Ignore track stop errors
+                }
+              });
+              return;
+            }
+            settled = true;
             resolve(s);
           })
           .catch((e) => {
@@ -634,6 +653,8 @@ function CheckInPage() {
               clearTimeout(modalInitTimeoutRef.current);
               modalInitTimeoutRef.current = null;
             }
+            if (settled) return;
+            settled = true;
             reject(e);
           });
       });
@@ -722,6 +743,7 @@ function CheckInPage() {
       if (!isMountedRef.current || generation !== cameraGenerationRef.current) {
         return;
       }
+      stopModalCamera();
       console.warn("Modal camera could not be started:", err);
       let errMsg = "Could not access camera. Please allow camera permissions.";
       if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
@@ -763,6 +785,9 @@ function CheckInPage() {
       void startModalCamera();
     } else {
       stopModalCamera();
+      enrollUncertainOutcomeRef.current = false;
+      enrollIdempotencyKeyRef.current = null;
+      enrollSignatureRef.current = null;
       setUploadedPhotoBase64(null);
       setEnrollError(null);
     }
@@ -905,12 +930,21 @@ function CheckInPage() {
         return null;
       }
 
-      const orgTzHint = resolveOrganizationTimezone(ws.company?.timezone);
+      const validCompanyTz = isValidTimeZone(ws.company?.timezone)
+        ? ws.company?.timezone
+        : undefined;
+      const orgTzHint = resolveOrganizationTimezone(validCompanyTz);
       const currentYear = getCurrentYearMonthDayInTz(orgTzHint).year;
+      const forceRefresh = forceNextRefreshRef.current;
+      forceNextRefreshRef.current = false;
 
       const [consolidatedRes, historyRes, holidaysRes, empRes] = await Promise.allSettled([
-        attendanceApi.getConsolidatedFaceAttendanceState({ timeZone: orgTzHint, signal }),
-        attendanceApi.getMyAttendanceHistory(1, 20, { timeZone: orgTzHint, signal }),
+        attendanceApi.getConsolidatedFaceAttendanceState({
+          timeZone: validCompanyTz,
+          signal,
+          forceRefresh,
+        }),
+        attendanceApi.getMyAttendanceHistory(1, 20, { timeZone: validCompanyTz, signal }),
         attendanceApi.getHolidays({ year: currentYear }),
         attendanceApi.resolveCurrentEmployee(),
       ]);
@@ -966,14 +1000,14 @@ function CheckInPage() {
       setEmployeeDetails(resolvedEmp);
     }
 
-    if (historyRes.status === "fulfilled" && historyRes.value?.items) {
-      setHistoryList(historyRes.value.items);
-    }
     if (holidaysRes.status === "fulfilled" && Array.isArray(holidaysRes.value)) {
       setHolidays(holidaysRes.value);
     }
 
     if (consolidatedRes.status === "rejected") {
+      if (historyRes.status === "fulfilled" && historyRes.value?.items) {
+        setHistoryList(historyRes.value.items);
+      }
       const err = consolidatedRes.reason;
       if (axios.isCancel(err) || err?.name === "AbortError") {
         return;
@@ -1035,7 +1069,9 @@ function CheckInPage() {
 
     setApiError(null);
     setFaceAttendanceStatus(fs);
-    if (fs.faceRegistered === true) {
+    if (fs.errorCode === "STATUS_UNAVAILABLE") {
+      setFaceEnrollmentState("STATUS_UNAVAILABLE");
+    } else if (fs.faceRegistered === true) {
       setFaceEnrollmentState("ENROLLED");
       setEnrolledAt(fs.enrolled_at || null);
     } else if (fs.faceRegistered === false) {
@@ -1046,6 +1082,28 @@ function CheckInPage() {
 
     setTodayAttendance(todayData);
     setTimeline(consolidated.timeline);
+
+    if (historyRes.status === "fulfilled" && historyRes.value?.items) {
+      const effectiveTz = resolveOrganizationTimezone(
+        todayData.timezone,
+        fs.timezone,
+        ws.company?.timezone
+      );
+      setHistoryList(
+        historyRes.value.items.map((item) => {
+          const itemTz = item.timezone || effectiveTz;
+          return {
+            ...item,
+            checkInTime: item.rawCheckInTime
+              ? formatTimeInOrganizationTz(item.rawCheckInTime, itemTz)
+              : item.checkInTime,
+            checkOutTime: item.rawCheckOutTime
+              ? formatTimeInOrganizationTz(item.rawCheckOutTime, itemTz)
+              : item.checkOutTime,
+          };
+        })
+      );
+    }
 
     // Derive attendance state directly from backend response
     let derivedState: AttendanceState = "NOT_CHECKED_IN";
@@ -1124,12 +1182,13 @@ function CheckInPage() {
       checkOutTime: checkOutTs,
       breakStartTime: breakStartTs,
     });
-  }, [bundleData, currentRole, isAuthorizedCompanyUser, isQueryLoading, isSuperAdminUser, stopModalCamera]);
+  }, [bundleData, currentRole, isAuthorizedCompanyUser, isQueryLoading, isSuperAdminUser, stopModalCamera, ws.company?.timezone]);
 
   const loadAttendanceState = useCallback(async () => {
     if (!isAuthorizedCompanyUserRef.current) return;
     setApiError(null);
-    await queryClient.invalidateQueries({ queryKey: ["attendance"] });
+    forceNextRefreshRef.current = true;
+    await queryClient.invalidateQueries({ queryKey: ["attendance"], refetchType: "none" });
     await refetchAttendanceBundle();
   }, [queryClient, refetchAttendanceBundle]);
 
@@ -1145,21 +1204,48 @@ function CheckInPage() {
     }
     const abortController = new AbortController();
     enrollAbortControllerRef.current = abortController;
-    const idempotencyKey = enrollIdempotencyKeyRef.current ?? generateIdempotencyKey();
+
+    const hadUncertainOutcome = enrollUncertainOutcomeRef.current;
+    if (hadUncertainOutcome && !allowReEnroll) {
+      try {
+        const fs = await attendanceApi.getFaceStatus({ signal: abortController.signal });
+        if (fs.is_enrolled || fs.faceRegistered) {
+          enrollIdempotencyKeyRef.current = null;
+          enrollSignatureRef.current = null;
+          enrollUncertainOutcomeRef.current = false;
+          stopModalCamera();
+          setShowEnrollModal(false);
+          setFaceEnrollmentState("ENROLLED");
+          await loadAttendanceState();
+          return;
+        }
+      } catch {
+        // Proceed with idempotent retry using preserved key
+      }
+    }
+
+    const requestSignature = `${allowReEnroll ? "1" : "0"}:${base64}`;
+    const canReuseKey =
+      hadUncertainOutcome &&
+      Boolean(enrollIdempotencyKeyRef.current) &&
+      enrollSignatureRef.current === requestSignature;
+    const idempotencyKey =
+      canReuseKey && enrollIdempotencyKeyRef.current
+        ? enrollIdempotencyKeyRef.current
+        : generateIdempotencyKey();
     enrollIdempotencyKeyRef.current = idempotencyKey;
+    enrollSignatureRef.current = requestSignature;
 
     try {
-      const challenge = await attendanceApi.requestFaceVerificationChallenge("FACE_ENROLL", {
-        signal: abortController.signal,
-      });
       const res = await attendanceApi.enrollFace(base64, allowReEnroll, {
         idempotencyKey,
-        challengeToken: challenge?.challenge_token,
         signal: abortController.signal,
       });
 
       // Immediately close camera and clean modal state on enrollment success
       enrollIdempotencyKeyRef.current = null;
+      enrollSignatureRef.current = null;
+      enrollUncertainOutcomeRef.current = false;
       stopModalCamera();
       setShowEnrollModal(false);
       setShowReEnrollConfirm(false);
@@ -1199,14 +1285,21 @@ function CheckInPage() {
 
       if (isAlreadyEnrolled && !allowReEnroll) {
         enrollIdempotencyKeyRef.current = null;
+        enrollSignatureRef.current = null;
+        enrollUncertainOutcomeRef.current = false;
         setPendingEnrollBase64(base64);
         setShowReEnrollConfirm(true);
         return;
       }
 
-      // On deterministic errors reset key; on network/5xx preserve or refresh status first
+      // On deterministic errors reset key; on network/5xx preserve key & refresh status first
       if (httpStatus && httpStatus < 500) {
         enrollIdempotencyKeyRef.current = null;
+        enrollSignatureRef.current = null;
+        enrollUncertainOutcomeRef.current = false;
+      } else {
+        enrollUncertainOutcomeRef.current = true;
+        void loadAttendanceState();
       }
 
       const msg =
@@ -1235,7 +1328,6 @@ function CheckInPage() {
       showToast(msg, "error");
       return;
     }
-    enrollIdempotencyKeyRef.current = null;
     // Use allowReEnroll: false for initial enrollment
     await executeEnrollFace(base64, false);
   }, [uploadedPhotoBase64, captureModalBase64, executeEnrollFace, showToast]);

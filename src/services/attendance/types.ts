@@ -198,22 +198,6 @@ export interface AttendanceAnalyticsFilters {
   viewMode?: "week" | "month" | string;
 }
 
-export type FaceChallengeOperation =
-  | "FACE_ENROLL"
-  | "FACE_CHECK_IN"
-  | "FACE_CHECK_OUT"
-  | "BREAK_START"
-  | "BREAK_END";
-
-export interface FaceChallengeResponse {
-  challenge_token: string;
-  challenge_id?: string;
-  nonce?: string;
-  operation: string;
-  expires_at?: string;
-  expires_in_seconds?: number;
-}
-
 export interface FaceStatusResponse {
   is_enrolled: boolean;
   enrolled_at?: string | null;
@@ -223,7 +207,6 @@ export interface FaceStatusResponse {
 export interface FaceEnrollmentRequest {
   image_base64: string;
   allow_re_enroll?: boolean;
-  challenge_token?: string;
   idempotency_key?: string;
 }
 
@@ -267,8 +250,6 @@ export interface CheckInPayload {
   };
   work_mode?: string;
   idempotencyKey?: string;
-  challengeToken?: string;
-  challenge_token?: string;
   signal?: AbortSignal;
 }
 
@@ -292,8 +273,6 @@ export interface CheckOutPayload {
   };
   work_mode?: string;
   idempotencyKey?: string;
-  challengeToken?: string;
-  challenge_token?: string;
   signal?: AbortSignal;
 }
 
@@ -377,6 +356,9 @@ export interface AttendanceHistoryItem {
   date: string;
   checkInTime: string | null;
   checkOutTime: string | null;
+  rawCheckInTime?: string | null;
+  rawCheckOutTime?: string | null;
+  timezone?: string;
   workingHours: number | null;
   breakDurationMinutes?: number | null;
   employeeName?: string;

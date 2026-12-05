@@ -415,23 +415,6 @@ export function FaceAttendanceDialog({
 
       try {
         const deviceInfo = typeof navigator !== "undefined" ? navigator.userAgent : "Browser";
-        const challengeOp =
-          modeRef.current === "check-in"
-            ? "FACE_CHECK_IN"
-            : modeRef.current === "check-out"
-              ? "FACE_CHECK_OUT"
-              : modeRef.current === "break-in"
-                ? "BREAK_START"
-                : "BREAK_END";
-        const challenge = await attendanceApi.requestFaceVerificationChallenge(challengeOp, {
-          signal: abortController.signal,
-        });
-        if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
-          stopCamera();
-          return;
-        }
-        const challengeToken = challenge?.challenge_token;
-
         let result: AttendancePunchResult;
         if (modeRef.current === "check-in") {
           result = await attendanceApi.checkIn({
@@ -442,7 +425,6 @@ export function FaceAttendanceDialog({
             deviceInfo,
             notes: notesRef.current,
             idempotencyKey,
-            challengeToken,
             signal: abortController.signal,
           });
         } else if (modeRef.current === "check-out") {
@@ -454,7 +436,6 @@ export function FaceAttendanceDialog({
             deviceInfo,
             notes: notesRef.current,
             idempotencyKey,
-            challengeToken,
             signal: abortController.signal,
           });
         } else if (modeRef.current === "break-in") {
@@ -466,7 +447,6 @@ export function FaceAttendanceDialog({
             deviceInfo,
             notes: notesRef.current,
             idempotencyKey,
-            challengeToken,
             signal: abortController.signal,
           });
         } else {
@@ -477,7 +457,6 @@ export function FaceAttendanceDialog({
             accuracy: currentCoords?.accuracy,
             deviceInfo,
             idempotencyKey,
-            challengeToken,
             signal: abortController.signal,
           });
         }
@@ -600,7 +579,11 @@ export function FaceAttendanceDialog({
       void requestLocation(generation);
 
       const stream = await new Promise<MediaStream>((resolve, reject) => {
+        let settled = false;
         initTimeoutTimerRef.current = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          initTimeoutTimerRef.current = null;
           const timeoutErr = new Error(
             "Camera initialization timed out. Please verify camera permissions and device availability."
           );
@@ -622,6 +605,17 @@ export function FaceAttendanceDialog({
               clearTimeout(initTimeoutTimerRef.current);
               initTimeoutTimerRef.current = null;
             }
+            if (settled) {
+              s.getTracks().forEach((track) => {
+                try {
+                  track.stop();
+                } catch {
+                  // Ignore track stop errors
+                }
+              });
+              return;
+            }
+            settled = true;
             resolve(s);
           })
           .catch((e) => {
@@ -629,6 +623,8 @@ export function FaceAttendanceDialog({
               clearTimeout(initTimeoutTimerRef.current);
               initTimeoutTimerRef.current = null;
             }
+            if (settled) return;
+            settled = true;
             reject(e);
           });
       });
@@ -832,7 +828,11 @@ export function FaceAttendanceDialog({
     let previousAuthUser = aurix.get().user;
     const unsubscribeAurix = aurix.subscribe(() => {
       const nextUser = aurix.get().user;
-      if (previousAuthUser && !nextUser) {
+      const nextRole = normalizeRole(nextUser?.role);
+      const stillAuthorized = Boolean(
+        nextUser && !isSuperAdmin(nextRole) && (!nextUser.role || isCompanyRole(nextRole))
+      );
+      if ((previousAuthUser && !nextUser) || !stillAuthorized) {
         stopCamera();
         if (isOpenRef.current) {
           onOpenChangeRef.current(false);
@@ -854,6 +854,15 @@ export function FaceAttendanceDialog({
       window.removeEventListener("ofc360:session-expired", handleSessionExpiredEvent);
     };
   }, [stopCamera]);
+
+  useEffect(() => {
+    if (!isAuthorizedUser) {
+      stopCamera();
+      if (isOpenRef.current) {
+        onOpenChangeRef.current(false);
+      }
+    }
+  }, [isAuthorizedUser, stopCamera]);
 
   const empName =
     punchResult?.employeeName ||

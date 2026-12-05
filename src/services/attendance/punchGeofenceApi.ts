@@ -74,12 +74,15 @@ function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<
  * Single-flight shared fetcher for GET /api/v1/attendance/face/me.
  * Prevents duplicate concurrent requests during the same refresh cycle.
  */
-export async function fetchFaceMeRaw(options?: { signal?: AbortSignal }): Promise<unknown> {
+export async function fetchFaceMeRaw(options?: {
+  signal?: AbortSignal;
+  forceRefresh?: boolean;
+}): Promise<unknown> {
   if (options?.signal?.aborted) {
     throw createAbortError();
   }
 
-  if (!inFlightFaceMeRequest) {
+  if (!inFlightFaceMeRequest || options?.forceRefresh) {
     const reqPromise = api.get("attendance/face/me").finally(() => {
       if (inFlightFaceMeRequest === reqPromise) {
         inFlightFaceMeRequest = null;
@@ -132,10 +135,6 @@ export async function checkIn(payload: CheckInPayload): Promise<AttendancePunchR
   if (payload.work_mode) {
     body.work_mode = payload.work_mode;
   }
-  const challengeToken = payload.challengeToken ?? payload.challenge_token;
-  if (challengeToken) {
-    body.challenge_token = challengeToken;
-  }
 
   try {
     const requestOptions = buildMutationRequestOptions(payload);
@@ -143,12 +142,13 @@ export async function checkIn(payload: CheckInPayload): Promise<AttendancePunchR
       ? await api.post("attendance/face/check-in", body, requestOptions)
       : await api.post("attendance/face/check-in", body);
     const data = extractObjectPayload<any>(res);
+    const checkInTimestamp = data.check_in_time || data.checkInTime || data.time || null;
     return {
       id: data.id || data.attendance_id || "",
       employeeId: data.employee_id || data.employeeId,
       employeeName: data.employee_name || data.employeeName,
-      time: data.check_in_time || data.time || new Date().toISOString(),
-      checkInTime: data.check_in_time || data.time || new Date().toISOString(),
+      time: checkInTimestamp || "",
+      checkInTime: checkInTimestamp,
       status: data.status || "checked-in",
       workingHours: data.working_hours ?? data.workingHours ?? null,
       success: true,
@@ -201,10 +201,6 @@ export async function checkOut(payload: CheckOutPayload): Promise<AttendancePunc
   if (payload.work_mode) {
     body.work_mode = payload.work_mode;
   }
-  const challengeToken = payload.challengeToken ?? payload.challenge_token;
-  if (challengeToken) {
-    body.challenge_token = challengeToken;
-  }
 
   try {
     const requestOptions = buildMutationRequestOptions(payload);
@@ -212,12 +208,13 @@ export async function checkOut(payload: CheckOutPayload): Promise<AttendancePunc
       ? await api.post("attendance/face/check-out", body, requestOptions)
       : await api.post("attendance/face/check-out", body);
     const data = extractObjectPayload<any>(res);
+    const checkOutTimestamp = data.check_out_time || data.checkOutTime || data.time || null;
     return {
       id: data.id || data.attendance_id || "",
       employeeId: data.employee_id || data.employeeId,
       employeeName: data.employee_name || data.employeeName,
-      time: data.check_out_time || data.time || new Date().toISOString(),
-      checkOutTime: data.check_out_time || data.time || new Date().toISOString(),
+      time: checkOutTimestamp || "",
+      checkOutTime: checkOutTimestamp,
       status: data.status || "checked-out",
       workingHours: data.working_hours ?? data.workingHours ?? null,
       success: true,
@@ -270,10 +267,6 @@ export async function startBreak(payload?: BreakPayload): Promise<AttendancePunc
   if (payload.work_mode) {
     body.work_mode = payload.work_mode;
   }
-  const challengeToken = payload.challengeToken ?? payload.challenge_token;
-  if (challengeToken) {
-    body.challenge_token = challengeToken;
-  }
 
   try {
     const requestOptions = buildMutationRequestOptions(payload);
@@ -283,7 +276,7 @@ export async function startBreak(payload?: BreakPayload): Promise<AttendancePunc
     const data = extractObjectPayload<any>(res);
     return {
       id: data.id || data.break_id || data.attendance_id || "",
-      time: data.time || data.break_start || new Date().toISOString(),
+      time: data.time || data.break_start || "",
       status: data.status || "on-break",
       success: true,
       message: res.message || data.message || "Break started successfully",
@@ -337,10 +330,6 @@ export async function endBreak(payload?: BreakPayload): Promise<AttendancePunchR
   if (payload.work_mode) {
     body.work_mode = payload.work_mode;
   }
-  const challengeToken = payload.challengeToken ?? payload.challenge_token;
-  if (challengeToken) {
-    body.challenge_token = challengeToken;
-  }
 
   try {
     const requestOptions = buildMutationRequestOptions(payload);
@@ -350,7 +339,7 @@ export async function endBreak(payload?: BreakPayload): Promise<AttendancePunchR
     const data = extractObjectPayload<any>(res);
     return {
       id: data.id || data.break_id || data.attendance_id || "",
-      time: data.time || data.break_end || new Date().toISOString(),
+      time: data.time || data.break_end || "",
       status: data.status || "checked-in",
       workingHours: data.working_hours ?? data.workingHours ?? null,
       success: true,
