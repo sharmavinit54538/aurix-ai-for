@@ -415,6 +415,22 @@ export function FaceAttendanceDialog({
 
       try {
         const deviceInfo = typeof navigator !== "undefined" ? navigator.userAgent : "Browser";
+        const challengeOp =
+          modeRef.current === "check-in"
+            ? "FACE_CHECK_IN"
+            : modeRef.current === "check-out"
+              ? "FACE_CHECK_OUT"
+              : modeRef.current === "break-in"
+                ? "BREAK_START"
+                : "BREAK_END";
+        const challenge = await attendanceApi.requestFaceVerificationChallenge(challengeOp, {
+          signal: abortController.signal,
+        });
+        if (!isMountedRef.current || !isOpenRef.current || generation !== cameraGenerationRef.current) {
+          stopCamera();
+          return;
+        }
+        const challengeToken = challenge?.challenge_token;
 
         let result: AttendancePunchResult;
         if (modeRef.current === "check-in") {
@@ -426,6 +442,7 @@ export function FaceAttendanceDialog({
             deviceInfo,
             notes: notesRef.current,
             idempotencyKey,
+            challengeToken,
             signal: abortController.signal,
           });
         } else if (modeRef.current === "check-out") {
@@ -437,6 +454,7 @@ export function FaceAttendanceDialog({
             deviceInfo,
             notes: notesRef.current,
             idempotencyKey,
+            challengeToken,
             signal: abortController.signal,
           });
         } else if (modeRef.current === "break-in") {
@@ -448,6 +466,7 @@ export function FaceAttendanceDialog({
             deviceInfo,
             notes: notesRef.current,
             idempotencyKey,
+            challengeToken,
             signal: abortController.signal,
           });
         } else {
@@ -458,6 +477,7 @@ export function FaceAttendanceDialog({
             accuracy: currentCoords?.accuracy,
             deviceInfo,
             idempotencyKey,
+            challengeToken,
             signal: abortController.signal,
           });
         }

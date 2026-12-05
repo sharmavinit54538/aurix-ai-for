@@ -132,6 +132,10 @@ export async function checkIn(payload: CheckInPayload): Promise<AttendancePunchR
   if (payload.work_mode) {
     body.work_mode = payload.work_mode;
   }
+  const challengeToken = payload.challengeToken ?? payload.challenge_token;
+  if (challengeToken) {
+    body.challenge_token = challengeToken;
+  }
 
   try {
     const requestOptions = buildMutationRequestOptions(payload);
@@ -196,6 +200,10 @@ export async function checkOut(payload: CheckOutPayload): Promise<AttendancePunc
   }
   if (payload.work_mode) {
     body.work_mode = payload.work_mode;
+  }
+  const challengeToken = payload.challengeToken ?? payload.challenge_token;
+  if (challengeToken) {
+    body.challenge_token = challengeToken;
   }
 
   try {
@@ -262,6 +270,10 @@ export async function startBreak(payload?: BreakPayload): Promise<AttendancePunc
   if (payload.work_mode) {
     body.work_mode = payload.work_mode;
   }
+  const challengeToken = payload.challengeToken ?? payload.challenge_token;
+  if (challengeToken) {
+    body.challenge_token = challengeToken;
+  }
 
   try {
     const requestOptions = buildMutationRequestOptions(payload);
@@ -324,6 +336,10 @@ export async function endBreak(payload?: BreakPayload): Promise<AttendancePunchR
   }
   if (payload.work_mode) {
     body.work_mode = payload.work_mode;
+  }
+  const challengeToken = payload.challengeToken ?? payload.challenge_token;
+  if (challengeToken) {
+    body.challenge_token = challengeToken;
   }
 
   try {

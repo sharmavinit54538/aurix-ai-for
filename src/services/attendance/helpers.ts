@@ -638,6 +638,34 @@ export function extractFaceApiError(err: any): string {
     return "Suspicious or mock location detected. Please disable GPS spoofing and try again.";
   }
 
+  if (code === "CHALLENGE_REQUIRED" || code === "CHALLENGE_INVALID") {
+    return detailMsg || "Verification challenge missing or invalid. Please retry live capture.";
+  }
+  if (code === "CHALLENGE_EXPIRED" || code === "CHALLENGE_ALREADY_USED") {
+    return "Verification challenge expired or already used. Please capture again to continue.";
+  }
+  if (code === "CHALLENGE_SCOPE_MISMATCH") {
+    return "Verification session mismatch. Please restart capture.";
+  }
+  if (code === "LIVENESS_MODEL_UNAVAILABLE" || code === "BIOMETRIC_DECRYPTION_FAILED" || code === "BIOMETRIC_ENCRYPTION_FAILED") {
+    return detailMsg || "Biometric security subsystem is temporarily unavailable. Contact your administrator.";
+  }
+  if (code === "FACE_PROCESSING_TIMEOUT") {
+    return "Face verification timed out under heavy load. Please try again.";
+  }
+  if (code === "UNAUTHORIZED_REMOTE_WORK" || code === "UNAUTHORIZED_FIELD_WORK") {
+    return detailMsg || "Remote or field work attendance is not authorized for your profile.";
+  }
+  if (code === "RE_ENROLLMENT_REQUIRES_HR_RESET") {
+    return detailMsg || "Re-enrolling face biometrics requires HR/Admin authorization or reset.";
+  }
+  if (code === "EMPLOYMENT_NOT_STARTED" || code === "EMPLOYEE_EXITED") {
+    return detailMsg || "Your current employment dates/status do not permit marking attendance.";
+  }
+  if (code === "PAYLOAD_TOO_LARGE" || status === 413) {
+    return "Captured face image is too large. Please capture again at standard resolution.";
+  }
+
   // Attendance state mappings
   if (code === "ALREADY_CHECKED_IN" || rawMsg.toLowerCase().includes("already checked in")) {
     return "You are already checked in for today.";

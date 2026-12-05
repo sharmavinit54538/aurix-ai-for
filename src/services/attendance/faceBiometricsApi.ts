@@ -3,6 +3,8 @@ import { api, type RequestOptions } from "@/api";
 import {
   AttendanceTodayResponse,
   FaceAttendanceStatus,
+  FaceChallengeOperation,
+  FaceChallengeResponse,
   FaceEnrollResponse,
   FaceStatusResponse,
   TimelineEventItem,
@@ -299,15 +301,48 @@ export async function getFaceStatus(options?: {
 }
 
 /**
+ * Request a single-use server verification challenge token before live face capture submission.
+ * Calls POST /api/v1/attendance/face/challenge.
+ */
+export async function requestFaceVerificationChallenge(
+  operation: FaceChallengeOperation,
+  options?: { signal?: AbortSignal }
+): Promise<FaceChallengeResponse> {
+  const reqOpts: RequestOptions = {};
+  if (options?.signal) {
+    reqOpts.signal = options.signal;
+  }
+  const body = { operation };
+  const res: any =
+    Object.keys(reqOpts).length > 0
+      ? await api.post("attendance/face/challenge", body, reqOpts)
+      : await api.post("attendance/face/challenge", body);
+  const data = extractObjectPayload<any>(res);
+  const token = data?.challenge_token ?? res?.challenge_token;
+  if (!token || typeof token !== "string") {
+    throw new Error("Server did not return a valid face verification challenge.");
+  }
+  return {
+    challenge_token: token,
+    challenge_id: data?.challenge_id ? String(data.challenge_id) : undefined,
+    nonce: data?.nonce ? String(data.nonce) : undefined,
+    operation: String(data?.operation ?? operation),
+    expires_at: data?.expires_at ? String(data.expires_at) : undefined,
+    expires_in_seconds:
+      typeof data?.expires_in_seconds === "number" ? data.expires_in_seconds : undefined,
+  };
+}
+
+/**
  * Enroll / register the authenticated employee's face via Base64 snapshot.
  * Calls POST /api/v1/attendance/face-enroll (canonical endpoint).
  * Default allow_re_enroll: false to prevent accidental overwrites.
- * Must explicitly pass allowReEnroll: true after authorized confirmation.
+ * Must explicitly pass allowReEnroll: true after HR reset / authorization.
  */
 export async function enrollFace(
   imageBase64: string,
   allowReEnroll: boolean = false,
-  options?: { idempotencyKey?: string; signal?: AbortSignal }
+  options?: { idempotencyKey?: string; challengeToken?: string; signal?: AbortSignal }
 ): Promise<FaceEnrollResponse> {
   try {
     const reqOpts: RequestOptions = {};
@@ -317,10 +352,13 @@ export async function enrollFace(
     if (options?.signal) {
       reqOpts.signal = options.signal;
     }
-    const body = {
+    const body: Record<string, any> = {
       image_base64: imageBase64,
       allow_re_enroll: allowReEnroll,
     };
+    if (options?.challengeToken) {
+      body.challenge_token = options.challengeToken;
+    }
     const res: any =
       Object.keys(reqOpts).length > 0
         ? await api.post("attendance/face-enroll", body, reqOpts)

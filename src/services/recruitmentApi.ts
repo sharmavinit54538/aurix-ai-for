@@ -249,12 +249,38 @@ export const recruitmentApi = {
     return res.data;
   },
 
-  generateJobDescription: async (payload: Record<string, unknown>, signal?: AbortSignal) => {
+  generateJobDescription: async (
+    payload: Record<string, unknown>, signal?: AbortSignal, onStatus?: (status: string) => void,
+  ) => {
     const res = await apiInstance.post(RECRUITMENT_ENDPOINTS.JOB_GENERATE_DESC, payload, {
       timeout: 120_000,
       signal,
+      headers: { Prefer: "respond-async" },
     });
-    return unwrapPayload(res);
+    if (res.status !== 202) return unwrapPayload(res);
+    const accepted = unwrapPayload(res) as { job_id: string; status: string };
+    const jobPath = `${RECRUITMENT_ENDPOINTS.JOB_GENERATE_DESC}/${encodeURIComponent(accepted.job_id)}`;
+    onStatus?.(accepted.status);
+    const deadline = Date.now() + 15 * 60_000;
+    try {
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        if (signal?.aborted) throw new Error("JD generation cancelled");
+        const statusRes = await apiInstance.get(jobPath, { signal });
+        const job = unwrapPayload(statusRes) as {
+          status: string; result?: Record<string, unknown>; error?: { message?: string };
+        };
+        onStatus?.(job.status);
+        if (job.status === "COMPLETED" && job.result) return job.result;
+        if (job.status === "FAILED") throw new Error(job.error?.message || "AI generation failed. Please retry or use the manual JD template.");
+        if (job.status === "CANCELLED") throw new Error("JD generation cancelled");
+      }
+      throw new Error("The AI is taking longer than expected. Please retry or use the manual JD template.");
+    } finally {
+      if (signal?.aborted) {
+        await apiInstance.delete(jobPath).catch(() => undefined);
+      }
+    }
   },
 
   modifyJobDescription: async (payload: {

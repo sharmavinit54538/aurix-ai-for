@@ -285,6 +285,7 @@ export function NewJobPage() {
   const [jdSyncToken, setJdSyncToken] = useState(0);
   const [hasGeneratedJd, setHasGeneratedJd] = useState(false);
   const [isGeneratingJd, setIsGeneratingJd] = useState(false);
+  const [jdGenerationStatus, setJdGenerationStatus] = useState<string | null>(null);
   const jdRequestController = useRef<AbortController | null>(null);
   const jdRequestInFlight = useRef(false);
   const [isRefiningJd, setIsRefiningJd] = useState(false);
@@ -408,6 +409,7 @@ export function NewJobPage() {
     const controller = new AbortController();
     jdRequestController.current = controller;
     setIsGeneratingJd(true);
+    setJdGenerationStatus("QUEUED");
     try {
       const expMinVal = Number(minExperience || 0);
       const expMaxVal = maxExperience.trim() ? Number(maxExperience) : undefined;
@@ -442,7 +444,7 @@ export function NewJobPage() {
         section: targetSection || undefined,
       };
 
-      const raw = (await recruitmentApi.generateJobDescription(payload, controller.signal)) as Record<string, unknown>;
+      const raw = (await recruitmentApi.generateJobDescription(payload, controller.signal, setJdGenerationStatus)) as Record<string, unknown>;
       if (controller.signal.aborted) return;
       const markdown = formatAiResponseToMarkdown(raw, parsedBenefits.length > 0);
       if (!markdown) {
@@ -492,23 +494,30 @@ export function NewJobPage() {
     } catch (err) {
       if (axios.isCancel(err) || controller.signal.aborted) return;
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      const responseData = axios.isAxiosError(err) ? err.response?.data : undefined;
+      const errorDetails = responseData && typeof responseData === "object" ? responseData as Record<string, unknown> : {};
+      const requestId = typeof errorDetails.request_id === "string" ? errorDetails.request_id : "";
       const msg = (axios.isAxiosError(err) && err.code === "ECONNABORTED") || status === 504
         ? "The AI is taking longer than expected. Please retry or use the manual JD template."
         : status === 429
           ? "The AI is busy. Please try again shortly."
           : status === 401 || status === 403
             ? "Your session does not allow JD generation. Please sign in with a recruitment account."
-            : status === 404 || status === 502 || status === 503
-              ? "The AI service is unavailable. Please retry or use the manual JD template."
+            : status === 502 && errorDetails.code === "AI_INVALID_OUTPUT"
+              ? "The AI could not produce a consistent JD. Please retry or use the manual JD template."
+              : status === 404 || status === 502 || status === 503
+                ? "The AI service is unavailable. Please retry or use the manual JD template."
               : !status && axios.isAxiosError(err)
                 ? "Network error while generating the JD. Check your connection and retry."
                 : getErrorMessage(err, "AI job description generation failed. Please retry or use the manual JD template.");
-      setJdAiError(msg);
-      toast.error(msg);
+      const displayMessage = requestId ? `${msg} Reference ID: ${requestId}` : msg;
+      setJdAiError(displayMessage);
+      toast.error(displayMessage);
     } finally {
       jdRequestInFlight.current = false;
       jdRequestController.current = null;
       setIsGeneratingJd(false);
+      setJdGenerationStatus(null);
     }
   };
 
@@ -1294,6 +1303,9 @@ export function NewJobPage() {
                   </>
                 )}
               </Button>
+              {isGeneratingJd && jdGenerationStatus && (
+                <span className="text-xs text-muted-foreground" role="status">{jdGenerationStatus === "QUEUED" ? "Queued" : jdGenerationStatus === "GENERATING" ? "Generating" : jdGenerationStatus === "VALIDATING" ? "Validating" : jdGenerationStatus}</span>
+              )}
               {isGeneratingJd && (
                 <Button type="button" variant="outline" size="sm" onClick={cancelGenerateJd}>
                   Cancel generation

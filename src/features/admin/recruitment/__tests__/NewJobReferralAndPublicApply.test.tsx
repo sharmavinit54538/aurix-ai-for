@@ -220,6 +220,7 @@ describe("Simplified Recruitment, Universal Jobs, Public Apply & Referrals", () 
           company_benefits: undefined,
         }),
         expect.any(AbortSignal),
+        expect.any(Function),
       );
       expect(screen.getByRole("button", { name: /Regenerate JD/i })).toBeInTheDocument();
     });

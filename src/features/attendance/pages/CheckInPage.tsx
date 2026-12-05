@@ -1149,8 +1149,12 @@ function CheckInPage() {
     enrollIdempotencyKeyRef.current = idempotencyKey;
 
     try {
+      const challenge = await attendanceApi.requestFaceVerificationChallenge("FACE_ENROLL", {
+        signal: abortController.signal,
+      });
       const res = await attendanceApi.enrollFace(base64, allowReEnroll, {
         idempotencyKey,
+        challengeToken: challenge?.challenge_token,
         signal: abortController.signal,
       });
 

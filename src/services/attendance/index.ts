@@ -14,6 +14,7 @@ import {
   getConsolidatedFaceAttendanceState,
   getFaceAttendanceStatus,
   getFaceStatus,
+  requestFaceVerificationChallenge,
   enrollFace,
 } from "./faceBiometricsApi";
 import {
@@ -89,6 +90,7 @@ export const attendanceApi = {
   getMyTodayStatus,
   getFaceAttendanceStatus,
   getFaceStatus,
+  requestFaceVerificationChallenge,
   enrollFace,
   checkIn,
   checkOut,

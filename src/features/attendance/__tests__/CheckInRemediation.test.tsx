@@ -250,10 +250,15 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
         checked_in: false,
         checked_out: false,
       });
-      mocks.apiPost.mockResolvedValueOnce({
-        success: true,
-        message: "Face successfully registered!",
-      });
+      mocks.apiPost
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-enroll-1", operation: "FACE_ENROLL" },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          message: "Face successfully registered!",
+        });
 
       renderWithQuery(<CheckInPage />);
 
@@ -285,10 +290,16 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
 
       await waitFor(() => {
         expect(mocks.apiPost).toHaveBeenCalledWith(
+          "attendance/face/challenge",
+          { operation: "FACE_ENROLL" },
+          expect.anything()
+        );
+        expect(mocks.apiPost).toHaveBeenCalledWith(
           "attendance/face-enroll",
           expect.objectContaining({
             image_base64: "data:image/jpeg;base64,fakeCapturedFrame",
             allow_re_enroll: false,
+            challenge_token: "ch-enroll-1",
           }),
           expect.objectContaining({
             headers: expect.objectContaining({
@@ -309,16 +320,21 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const inMedia = createMockMediaStream("checkin-track");
       mocks.getUserMedia.mockResolvedValueOnce(inMedia.stream);
-      mocks.apiPost.mockResolvedValueOnce({
-        success: true,
-        data: {
-          id: "att-1",
-          employee_id: "EMP-101",
-          employee_name: "Asha Rao",
-          check_in_time: "2026-12-04T04:00:00Z",
-          status: "checked-in",
-        },
-      });
+      mocks.apiPost
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-in-1", operation: "FACE_CHECK_IN" },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            id: "att-1",
+            employee_id: "EMP-101",
+            employee_name: "Asha Rao",
+            check_in_time: "2026-12-04T04:00:00Z",
+            status: "checked-in",
+          },
+        });
 
       const onSuccess = vi.fn();
       const { rerender } = render(
@@ -348,17 +364,22 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       // Now verify check-out closes camera too
       const outMedia = createMockMediaStream("checkout-track");
       mocks.getUserMedia.mockResolvedValueOnce(outMedia.stream);
-      mocks.apiPost.mockResolvedValueOnce({
-        success: true,
-        data: {
-          id: "att-1",
-          employee_id: "EMP-101",
-          employee_name: "Asha Rao",
-          check_out_time: "2026-12-04T12:30:00Z",
-          working_hours: 8.5,
-          status: "checked-out",
-        },
-      });
+      mocks.apiPost
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-out-1", operation: "FACE_CHECK_OUT" },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            id: "att-1",
+            employee_id: "EMP-101",
+            employee_name: "Asha Rao",
+            check_out_time: "2026-12-04T12:30:00Z",
+            working_hours: 8.5,
+            status: "checked-out",
+          },
+        });
 
       rerender(
         <FaceAttendanceDialog
@@ -449,7 +470,12 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       const media = createMockMediaStream("timeout-track");
       mocks.getUserMedia.mockResolvedValueOnce(media.stream);
       // Backend request hangs beyond VERIFICATION_TIMEOUT_MS (35s) after countdown captures frame
-      mocks.apiPost.mockImplementationOnce(() => new Promise(() => {}));
+      mocks.apiPost
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-timeout-1", operation: "FACE_CHECK_IN" },
+        })
+        .mockImplementationOnce(() => new Promise(() => {}));
 
       render(
         <FaceAttendanceDialog
@@ -709,12 +735,17 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       });
 
       let rejectEnroll!: (e: any) => void;
-      mocks.apiPost.mockImplementationOnce(
-        () =>
-          new Promise((_, reject) => {
-            rejectEnroll = reject;
-          })
-      );
+      mocks.apiPost
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-err-1", operation: "FACE_ENROLL" },
+        })
+        .mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              rejectEnroll = reject;
+            })
+        );
 
       renderWithQuery(<CheckInPage />);
       await waitFor(() => {
@@ -730,7 +761,10 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       fireEvent.click(submitBtn);
       fireEvent.click(submitBtn); // duplicate click while in-flight
 
-      expect(mocks.apiPost).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        const enrollCalls = mocks.apiPost.mock.calls.filter(([u]) => u === "attendance/face-enroll");
+        expect(enrollCalls).toHaveLength(1);
+      });
 
       await act(async () => {
         rejectEnroll({
@@ -759,12 +793,17 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       mocks.getUserMedia.mockResolvedValueOnce(media.stream);
 
       let rejectCheckIn!: (err: any) => void;
-      mocks.apiPost.mockImplementationOnce(
-        () =>
-          new Promise((_, reject) => {
-            rejectCheckIn = reject;
-          })
-      );
+      mocks.apiPost
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-idemp-1", operation: "FACE_CHECK_IN" },
+        })
+        .mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              rejectCheckIn = reject;
+            })
+        );
 
       setupAttendanceGetMocks({
         is_face_enrolled: true,
@@ -792,9 +831,11 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       });
 
       await waitFor(() => {
-        expect(mocks.apiPost).toHaveBeenCalledTimes(1);
+        const checkInCalls = mocks.apiPost.mock.calls.filter(([u]) => u === "attendance/face/check-in");
+        expect(checkInCalls).toHaveLength(1);
       });
-      const firstKey = mocks.apiPost.mock.calls[0]?.[2]?.headers?.["Idempotency-Key"];
+      const firstCheckInCalls = mocks.apiPost.mock.calls.filter(([u]) => u === "attendance/face/check-in");
+      const firstKey = firstCheckInCalls[0]?.[2]?.headers?.["Idempotency-Key"];
       expect(firstKey).toMatch(/^[0-9a-f-]{36}$/i);
 
       // Network failure (no HTTP status) triggers uncertain outcome sync & preserves idempotency key for safe retry
@@ -810,16 +851,21 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
 
       const retryMedia = createMockMediaStream("idemp-retry-track");
       mocks.getUserMedia.mockResolvedValueOnce(retryMedia.stream);
-      mocks.apiPost.mockResolvedValueOnce({
-        success: true,
-        data: {
-          id: "att-1",
-          employee_id: "EMP-101",
-          employee_name: "Asha Rao",
-          check_in_time: "2026-12-04T04:00:00Z",
-          status: "checked-in",
-        },
-      });
+      mocks.apiPost
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-idemp-2", operation: "FACE_CHECK_IN" },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            id: "att-1",
+            employee_id: "EMP-101",
+            employee_name: "Asha Rao",
+            check_in_time: "2026-12-04T04:00:00Z",
+            status: "checked-in",
+          },
+        });
 
       fireEvent.click(screen.getByRole("button", { name: /Try Again/i }));
 
@@ -831,9 +877,11 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       });
 
       await waitFor(() => {
-        expect(mocks.apiPost).toHaveBeenCalledTimes(2);
+        const checkInCalls = mocks.apiPost.mock.calls.filter(([u]) => u === "attendance/face/check-in");
+        expect(checkInCalls).toHaveLength(2);
       });
-      const retryKey = mocks.apiPost.mock.calls[1]?.[2]?.headers?.["Idempotency-Key"];
+      const finalCheckInCalls = mocks.apiPost.mock.calls.filter(([u]) => u === "attendance/face/check-in");
+      const retryKey = finalCheckInCalls[1]?.[2]?.headers?.["Idempotency-Key"];
       expect(retryKey).toBe(firstKey);
     }, 15_000);
 
@@ -972,5 +1020,75 @@ describe("OFC360 Attendance Remediation Regression Suite (A12, A13, A16, A17)", 
       });
       expect(screen.queryByRole("button", { name: /Face Check-In/i })).not.toBeInTheDocument();
     });
+
+    it("23. requests single-use verification challenges for check-in and refreshes challenge on expired retry", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const firstMedia = createMockMediaStream("ch-first");
+      const retryMedia = createMockMediaStream("ch-retry");
+      mocks.getUserMedia
+        .mockResolvedValueOnce(firstMedia.stream)
+        .mockResolvedValueOnce(retryMedia.stream);
+
+      mocks.apiPost
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-exp-1", operation: "FACE_CHECK_IN" },
+        })
+        .mockRejectedValueOnce({
+          response: {
+            status: 400,
+            data: { detail: { code: "CHALLENGE_EXPIRED", message: "Challenge expired" } },
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { challenge_token: "ch-fresh-2", operation: "FACE_CHECK_IN" },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            id: "att-fresh",
+            employee_id: "EMP-101",
+            check_in_time: "2026-12-04T04:15:00Z",
+            status: "checked-in",
+          },
+        });
+
+      render(
+        <FaceAttendanceDialog
+          open={true}
+          mode="check-in"
+          onOpenChange={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mocks.getUserMedia).toHaveBeenCalledTimes(1);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/challenge expired or already used/i)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Try Again/i })).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /Try Again/i }));
+      await waitFor(() => {
+        expect(mocks.getUserMedia).toHaveBeenCalledTimes(2);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+
+      await waitFor(() => {
+        const checkInCalls = mocks.apiPost.mock.calls.filter(([u]) => u === "attendance/face/check-in");
+        expect(checkInCalls).toHaveLength(2);
+        expect(checkInCalls[0]?.[1]?.challenge_token).toBe("ch-exp-1");
+        expect(checkInCalls[1]?.[1]?.challenge_token).toBe("ch-fresh-2");
+      });
+    }, 15_000);
   });
 });
