@@ -37,7 +37,7 @@ export function RejectDialog({
   }, [open]);
 
   const handleConfirm = async () => {
-    if (!targetLeave || !rejectionReason.trim()) return;
+    if (!targetLeave || rejectionReason.trim().length < 3 || loading) return;
     await onConfirm(targetLeave.id, rejectionReason.trim());
   };
 
@@ -82,7 +82,7 @@ export function RejectDialog({
           </Button>
           <Button
             variant="destructive"
-            disabled={loading || !rejectionReason.trim()}
+            disabled={loading || rejectionReason.trim().length < 3}
             className="gap-2"
             onClick={handleConfirm}
           >

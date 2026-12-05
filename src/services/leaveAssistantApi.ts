@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import { reviewLeave } from "@/services/leavesApi";
 import type {
   ApprovalSuggestionItem,
   LeaveAssistantCharts,
@@ -313,8 +314,7 @@ export const leaveAssistantApi = {
     leaveId: string,
     payload: { status: "APPROVED" | "REJECTED"; rejection_reason?: string },
   ): Promise<any> {
-    const res = await api.post<any>(`/api/v1/leaves/${leaveId}/review`, payload);
-    return unwrapPayload<any>(res);
+    return reviewLeave(leaveId, payload);
   },
 };
 

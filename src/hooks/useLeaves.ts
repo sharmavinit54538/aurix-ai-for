@@ -142,10 +142,10 @@ export function useApproveLeave() {
     mutationFn: (leaveId: string) => approveLeave(leaveId),
     onSuccess: () => {
       toast.success("Leave request approved.");
-      queryClient.invalidateQueries({ queryKey: leavesKeys.pending() });
-      queryClient.invalidateQueries({ queryKey: leavesKeys.allRequests({}) });
-      queryClient.invalidateQueries({ queryKey: leavesKeys.balances() });
-      queryClient.invalidateQueries({ queryKey: leavesKeys.history(1, 20) });
+      queryClient.invalidateQueries({ queryKey: leavesKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["manager"] });
+      queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      queryClient.invalidateQueries({ queryKey: ["payroll"] });
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to approve leave request.");
@@ -165,10 +165,10 @@ export function useRejectLeave() {
       rejectLeave(leaveId, rejectionReason),
     onSuccess: () => {
       toast.success("Leave request rejected.");
-      queryClient.invalidateQueries({ queryKey: leavesKeys.pending() });
-      queryClient.invalidateQueries({ queryKey: leavesKeys.allRequests({}) });
-      queryClient.invalidateQueries({ queryKey: leavesKeys.balances() });
-      queryClient.invalidateQueries({ queryKey: leavesKeys.history(1, 20) });
+      queryClient.invalidateQueries({ queryKey: leavesKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["manager"] });
+      queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      queryClient.invalidateQueries({ queryKey: ["payroll"] });
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to reject leave request.");

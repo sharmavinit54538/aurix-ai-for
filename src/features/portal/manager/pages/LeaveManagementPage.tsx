@@ -28,7 +28,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -280,7 +279,7 @@ export function LeaveManagementPage() {
                                   </Button>
                                   <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => {
                                     const reason = prompt("Rejection reason (required):");
-                                    if (reason) handleReview(req.id, "REJECTED", reason);
+                                    if (reason?.trim().length >= 3) handleReview(req.id, "REJECTED", reason);
                                   }}>
                                     <X className="mr-1 h-3 w-3" /> Reject
                                   </Button>
@@ -297,14 +296,6 @@ export function LeaveManagementPage() {
                                     <DropdownMenuItem>
                                       <Eye className="mr-2 h-4 w-4" /> View Details
                                     </DropdownMenuItem>
-                                    {req.status === "approved" && new Date(req.start_date) > new Date() && (
-                                      <DropdownMenuSeparator />
-                                    )}
-                                    {req.status === "approved" && new Date(req.start_date) > new Date() && (
-                                      <DropdownMenuItem onClick={() => handleReview(req.id, "REJECTED", prompt("Rejection reason:") || "Cancelled")}>
-                                        Cancel Approval
-                                      </DropdownMenuItem>
-                                    )}
                                   </DropdownMenuContent>
                                 </DropdownMenu>
                               )}

@@ -259,9 +259,10 @@ export function useReviewLeaveRequest(
   return useMutation({
     mutationFn: ({ leaveId, status, rejectionReason }) => managerApi.reviewLeaveRequest(leaveId, status, rejectionReason),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: managerQueryKeys.teamLeaveRequests() });
-      queryClient.invalidateQueries({ queryKey: managerQueryKeys.teamLeaveHistory() });
-      queryClient.invalidateQueries({ queryKey: managerQueryKeys.pendingApprovals() });
+      queryClient.invalidateQueries({ queryKey: managerQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["leaves"] });
+      queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      queryClient.invalidateQueries({ queryKey: ["payroll"] });
     },
     ...options,
   });

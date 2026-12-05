@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import { reviewLeave } from "@/services/leavesApi";
 import type {
   EmployeeSummary,
   AttendanceRecord,
@@ -467,8 +468,7 @@ export const managerApi = {
   },
 
   async reviewLeaveRequest(leaveId: string, status: "APPROVED" | "REJECTED", rejectionReason?: string): Promise<LeaveRequestResponse> {
-    const res = await api.post(`/manager/leaves/${leaveId}/review`, { status, rejection_reason: rejectionReason });
-    return unwrapData<LeaveRequestResponse>(res);
+    return reviewLeave(leaveId, { status, rejection_reason: rejectionReason });
   },
 
   async getPendingApprovals(): Promise<{

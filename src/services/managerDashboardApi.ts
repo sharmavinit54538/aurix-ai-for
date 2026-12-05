@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import { reviewLeave } from "@/services/leavesApi";
 import { normalizeRole } from "@/lib/roles";
 import type {
   ApprovalCategory,
@@ -745,10 +746,7 @@ export const managerDashboardApi = {
   }): Promise<void> {
     const { id, category, decision, remarks } = params;
     if (category === "leave") {
-      await api.post(`/leaves/${id}/review`, {
-        status: decision,
-        rejection_reason: remarks || undefined,
-      });
+      await reviewLeave(id, { status: decision, rejection_reason: remarks });
       return;
     }
     if (category === "timesheet") {

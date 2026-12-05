@@ -173,7 +173,7 @@ function setupDefaultApiResponses(overrides?: { failAttendance?: boolean }) {
       return {
         data: [
           {
-            id: "lv-1",
+            id: "11111111-2222-4333-8444-555555555555",
             employee_id: "emp-1",
             employee_name: "Priya Sharma",
             department: "Engineering",
@@ -418,9 +418,8 @@ describe("ManagerDashboard Redux & Components", () => {
     fireEvent.click(approveButtons[0]);
 
     await waitFor(() => {
-      expect(mockApiPost).toHaveBeenCalledWith("/leaves/lv-1/review", {
+      expect(mockApiPost).toHaveBeenCalledWith("/leaves/11111111-2222-4333-8444-555555555555/review", {
         status: "APPROVED",
-        rejection_reason: undefined,
       });
     });
   });
@@ -454,14 +453,14 @@ describe("ManagerDashboard Redux & Components", () => {
     const store = createTestStore();
     const p1 = store.dispatch(
       reviewManagerApproval({
-        id: "lv-1",
+        id: "11111111-2222-4333-8444-555555555555",
         category: "leave",
         decision: "APPROVED",
       }) as any,
     );
     const p2 = store.dispatch(
       reviewManagerApproval({
-        id: "lv-1",
+        id: "11111111-2222-4333-8444-555555555555",
         category: "leave",
         decision: "APPROVED",
       }) as any,

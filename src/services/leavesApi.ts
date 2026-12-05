@@ -178,7 +178,17 @@ export async function getAllLeaveRequests(params: LeaveAllRequestsParams = {}): 
  * Calls POST /api/v1/leaves/{leave_id}/review
  */
 export async function reviewLeave(leaveId: string, payload: LeaveReviewRequest): Promise<LeaveRequestResponse> {
-  const res = await api.post(`/leaves/${leaveId}/review`, payload);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leaveId)) {
+    throw new Error("Invalid leave request ID");
+  }
+  const rejectionReason = payload.rejection_reason?.trim();
+  if (payload.status === "REJECTED" && (!rejectionReason || rejectionReason.length < 3)) {
+    throw new Error("Rejection reason must be at least 3 characters.");
+  }
+  const body: LeaveReviewRequest = payload.status === "APPROVED"
+    ? { status: "APPROVED" }
+    : { status: "REJECTED", rejection_reason: rejectionReason };
+  const res = await api.post(`/leaves/${leaveId}/review`, body);
   return unwrapData<LeaveRequestResponse>(res);
 }
 

@@ -17,8 +17,9 @@ import {
   RefreshCw,
   MoreVertical,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api";
+import { reviewLeave } from "@/services/leavesApi";
 import { triggerAuthenticatedFileAction } from "@/api/authenticatedFile";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,6 +62,8 @@ const STATUS_CONFIG = {
 };
 
 export function ApprovalsCenterPage() {
+  const queryClient = useQueryClient();
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -96,10 +99,16 @@ export function ApprovalsCenterPage() {
   const pendingCount = allApprovals.filter((r) => r.status === "pending").length;
 
   const handleReview = async (request: any, status: "APPROVED" | "REJECTED", rejectionReason?: string) => {
+    if (reviewingId) return;
+    if (status === "REJECTED" && (rejectionReason?.trim().length ?? 0) < 3) {
+      toast.error("Rejection reason must be at least 3 characters.");
+      return;
+    }
+    setReviewingId(request.id);
     try {
       switch (request.type) {
         case "leave":
-          await api.post(`/leaves/${request.id}/review`, { status, rejection_reason: rejectionReason });
+          await reviewLeave(request.id, { status, rejection_reason: rejectionReason });
           break;
         case "attendance":
           if (status === "APPROVED") await api.post(`/manager/attendance/regularization/${request.id}/approve`);
@@ -125,9 +134,17 @@ export function ApprovalsCenterPage() {
       }
       toast.success(status === "APPROVED" ? "Request approved" : "Request rejected");
       refetch();
+      if (request.type === "leave") {
+        queryClient.invalidateQueries({ queryKey: ["leaves"] });
+        queryClient.invalidateQueries({ queryKey: ["manager"] });
+        queryClient.invalidateQueries({ queryKey: ["attendance"] });
+        queryClient.invalidateQueries({ queryKey: ["payroll"] });
+      }
       setSelectedRequest(null);
     } catch (err: any) {
       toast.error(err?.message || "Failed to review request");
+    } finally {
+      setReviewingId(null);
     }
   };
 
@@ -262,7 +279,7 @@ export function ApprovalsCenterPage() {
                             </Button>
                             <Button size="sm" variant="outline" className="h-8" onClick={() => {
                               const reason = prompt("Rejection reason (required):");
-                              if (reason) handleReview(req, "REJECTED", reason);
+                              if (reason?.trim().length >= 3) handleReview(req, "REJECTED", reason);
                             }}>
                               <X className="mr-1 h-3.5 w-3.5" /> Reject
                             </Button>
@@ -453,7 +470,7 @@ export function ApprovalsCenterPage() {
                   <div className="pt-4 border-t flex justify-end gap-2">
                     <Button variant="outline" onClick={() => {
                       const reason = prompt("Rejection reason (required):");
-                      if (reason) handleReview(selectedRequest, "REJECTED", reason);
+                      if (reason?.trim().length >= 3) handleReview(selectedRequest, "REJECTED", reason);
                     }}>
                       <X className="mr-2 h-4 w-4" /> Reject
                     </Button>
